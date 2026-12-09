@@ -122,11 +122,15 @@ let cv = null;
 const lib = () => cv || (cv = require('@napi-rs/canvas'));
 const small = new Map();
 const pathMod = require('path');
-const SRC_DIR = pathMod.join(__dirname, '..', '..', 'assets', 'icons', 'src');
+// the folder is «assets», but a misspelt «assests» upload also works (same as render.js)
+const SRC_DIRS = ['assets', 'assests'].map(d => pathMod.join(__dirname, '..', '..', d, 'icons', 'src'));
 /** A 32x32 pack sprite (assets/icons/src/<name>.png) with rarity sparkles, or null if there is none. */
 let packRaw = null;
 function fromPack(name, tier) {
-  if (!packRaw) { try { packRaw = JSON.parse(fs.readFileSync(pathMod.join(SRC_DIR, 'pack.json'), 'utf8')); } catch { packRaw = {}; } }
+  if (!packRaw) {
+    packRaw = {};
+    for (const d of SRC_DIRS) { try { packRaw = JSON.parse(fs.readFileSync(pathMod.join(d, 'pack.json'), 'utf8')); break; } catch { /* try the next folder */ } }
+  }
   if (!packRaw[name]) return null;
   const cv = lib(), c = cv.createCanvas(32, 32), g = c.getContext('2d');
   const im = g.createImageData(32, 32); im.data.set(Buffer.from(packRaw[name], 'base64')); g.putImageData(im, 0, 0);
