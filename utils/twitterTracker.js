@@ -435,11 +435,18 @@ async function pollAccount(account, channel, state) {
 
   const lastId = acctState.lastTweetId;
 
-  // First run for this account — just bookmark, don't post
+  // First run for this account — post only its newest tweet (not the whole
+  // backlog), then bookmark it so later polls pick up from there.
   if (!lastId) {
     acctState.lastTweetId = items[0].tweetId;
     saveState(state);
-    console.log(`[TwitterTracker] First run — bookmarked @${username} tweet ${items[0].tweetId}`);
+    console.log(`[TwitterTracker] First run — bookmarked @${username} tweet ${items[0].tweetId}, posting it now`);
+    try {
+      await postTweet(channel, items[0], account);
+      console.log(`[TwitterTracker] ✅ Posted @${username} tweet ${items[0].tweetId}`);
+    } catch (err) {
+      console.error(`[TwitterTracker] Send error (@${username} ${items[0].tweetId}):`, err.message);
+    }
     return BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
   }
 
