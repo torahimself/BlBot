@@ -1,17 +1,17 @@
 'use strict';
-
+ 
 const https   = require('https');
 const fs      = require('fs');
 const path    = require('path');
 const { execFile } = require('child_process');
 const { Scraper } = require('@the-convocation/twitter-scraper');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, AttachmentBuilder } = require('discord.js');
-
+ 
 // ── Config ────────────────────────────────────────────────────────────────────
 // Add or remove accounts here. Each needs a username (X handle) and display name.
 // All posts go to the same CHANNEL_ID.
 const CHANNEL_ID = '1437107048348123136';
-
+ 
 const ACCOUNTS = [
   {
     username:    'Michael8uo2',
@@ -25,8 +25,12 @@ const ACCOUNTS = [
     username:    'vxard8',
     displayName: 'Vxard',
   },
+  {
+    username:    'vxard9',
+    displayName: 'Vxard',
+  },
 ];
-
+ 
 // Base interval per account. Each account is polled on its OWN independent
 // schedule, offset from the others, so one account having an issue does not
 // block/delay the other.
@@ -37,9 +41,9 @@ const JITTER_MS        = 5 * 60 * 1000;  // ± up to 5 min random jitter
 const MAX_BACKOFF_MS   = 3 * 60 * 60 * 1000; // cap backoff at 3h
 const MIN_BACKOFF_MS   = 10 * 60 * 1000; // first backoff step 10 min
 const MAX_NEW_PER_POLL = 5;
-
+ 
 const STATE_FILE = path.join(__dirname, '../data/twitter_tracker.json');
-
+ 
 // ── Cookie-based auth ──────────────────────────────────────────────────────────
 // Upload your X/Twitter cookies via Pebble File Manager as:
 //     data/twitter_cookies.txt
@@ -58,62 +62,62 @@ const STATE_FILE = path.join(__dirname, '../data/twitter_tracker.json');
 // account, since automated use of any account carries some risk of that
 // account being flagged by X.
 const TWITTER_COOKIES_FILE = path.join(__dirname, '../data/twitter_cookies.txt');
-
+ 
 // Parses the standard Netscape cookies.txt format (what browser export
 // extensions produce) into "name=value" strings tough-cookie can parse.
 function parseNetscapeCookiesFile(filePath) {
   const raw = fs.readFileSync(filePath, 'utf8');
   const lines = raw.split('\n');
   const cookieStrings = [];
-
+ 
   for (let line of lines) {
     line = line.trim();
     if (!line) continue;
-
+ 
     // Lines can be prefixed with "#HttpOnly_" and are still valid data lines.
     if (line.startsWith('#HttpOnly_')) {
       line = line.slice('#HttpOnly_'.length);
     } else if (line.startsWith('#')) {
       continue; // regular comment line
     }
-
+ 
     const cols = line.split('\t');
     if (cols.length < 7) continue;
-
+ 
     const [, , , , , name, value] = cols;
     if (!name) continue;
-
+ 
     cookieStrings.push(`${name}=${value}`);
   }
-
+ 
   return cookieStrings;
 }
-
+ 
 const scraper = new Scraper();
 let scraperReady = false;
-
+ 
 async function initScraper() {
   if (!fs.existsSync(TWITTER_COOKIES_FILE)) {
     console.error('🐦 [TwitterTracker] Missing data/twitter_cookies.txt — upload your X/Twitter cookies via Pebble File Manager. See comments in utils/twitterTracker.js for instructions.');
     return false;
   }
-
+ 
   try {
     const cookieStrings = parseNetscapeCookiesFile(TWITTER_COOKIES_FILE);
-
+ 
     if (!cookieStrings.length) {
       console.error('🐦 [TwitterTracker] data/twitter_cookies.txt exists but no valid cookies could be parsed from it. Make sure it was exported in Netscape cookies.txt format.');
       return false;
     }
-
+ 
     await scraper.setCookies(cookieStrings);
     const loggedIn = await scraper.isLoggedIn();
-
+ 
     if (!loggedIn) {
       console.error('🐦 [TwitterTracker] Logged in check FAILED — cookies may be expired or invalid. Re-export fresh cookies from your browser and re-upload data/twitter_cookies.txt.');
       return false;
     }
-
+ 
     console.log('🐦 [TwitterTracker] ✅ Authenticated successfully via cookies.');
     return true;
   } catch (err) {
@@ -121,7 +125,7 @@ async function initScraper() {
     return false;
   }
 }
-
+ 
 // ── Persistence ───────────────────────────────────────────────────────────────
 // State is keyed by username: { "Michael8uo2": { lastTweetId, backoffMs, failCount } }
 function loadState() {
@@ -132,7 +136,7 @@ function loadState() {
   } catch { /* ignore */ }
   return {};
 }
-
+ 
 function saveState(state) {
   try {
     const dir = path.dirname(STATE_FILE);
@@ -142,7 +146,7 @@ function saveState(state) {
     console.error('[TwitterTracker] State save error:', e.message);
   }
 }
-
+ 
 function getAccountState(state, username) {
   const existing = state[username];
   // Migrate any older state formats automatically
@@ -153,7 +157,7 @@ function getAccountState(state, username) {
   }
   return state[username];
 }
-
+ 
 // ── Fetch timeline for one account (authenticated, no proxies needed) ────────
 async function fetchTimeline(username) {
   const raw = [];
@@ -164,17 +168,17 @@ async function fetchTimeline(username) {
     raw.push(tweet);
     if (raw.length >= 15) break;
   }
-
+ 
   const tweets = [];
   for (const t of raw) {
     if (!t.id) continue;
     if (t.isPin) continue;      // pinned tweet isn't necessarily the latest
     if (t.isRetweet) continue;
     if (t.isReply) continue;
-
+ 
     const images = (t.photos || []).map(p => p.url).filter(Boolean);
     const videoUrl = (t.videos && t.videos.length) ? t.videos[0].url : null;
-
+ 
     tweets.push({
       tweetId: t.id,
       tweetUrl: t.permanentUrl || `https://x.com/${username}/status/${t.id}`,
@@ -184,15 +188,15 @@ async function fetchTimeline(username) {
       pubDate: t.timeParsed || (t.timestamp ? new Date(t.timestamp * 1000) : null),
     });
   }
-
+ 
   // Sort newest-first by tweet ID (Twitter IDs are roughly chronological and
   // this avoids ever trusting positional order, which is what broke things
   // with the old syndication endpoint's pinned-tweet-first behavior).
   tweets.sort((a, b) => (BigInt(b.tweetId) > BigInt(a.tweetId) ? 1 : -1));
-
+ 
   return tweets;
 }
-
+ 
 // ── Discord embed ─────────────────────────────────────────────────────────────
 function buildEmbed(tweet, account) {
   const avatarUrl = `https://unavatar.io/x/${account.username}`;
@@ -205,13 +209,13 @@ function buildEmbed(tweet, account) {
     })
     .setTimestamp(tweet.pubDate || new Date())
     .setFooter({ text: `@${account.username}  •  X (Twitter)` });
-
+ 
   if (tweet.text)           embed.setDescription(tweet.text.slice(0, 4096));
   if (tweet.images.length)  embed.setImage(tweet.images[0]);
-
+ 
   return embed;
 }
-
+ 
 function buildRow(tweet) {
   const fixUrl = tweet.tweetUrl.replace('x.com', 'fixupx.com');
   return new ActionRowBuilder().addComponents(
@@ -227,12 +231,12 @@ function buildRow(tweet) {
       .setEmoji({ name: '▶️' }),
   );
 }
-
+ 
 // Discord's default (non-boosted) upload limit is 10MB. Stay safely under
 // that since we don't know the server's boost tier; if a video is bigger
 // than this, fall back to posting the plain link instead of failing silently.
 const MAX_ATTACHMENT_BYTES = 9 * 1024 * 1024; // 9MB safety margin
-
+ 
 function fetchBuffer(url, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { timeout: timeoutMs }, (res) => {
@@ -258,7 +262,7 @@ function fetchBuffer(url, timeoutMs = 20000) {
     req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
   });
 }
-
+ 
 // Posts one tweet to the channel. If it has a video/GIF, we download it
 // server-side and upload it as a native Discord attachment (no visible
 // link at all — Discord embeds can't play video via setImage, and
@@ -267,7 +271,7 @@ function fetchBuffer(url, timeoutMs = 20000) {
 // Falls back to a plain link if the file is too large or the download fails.
 async function postTweet(channel, tweet, account) {
   await channel.send({ embeds: [buildEmbed(tweet, account)], components: [buildRow(tweet)] });
-
+ 
   if (tweet.videoUrl) {
     let mp4Buffer;
     try {
@@ -277,7 +281,7 @@ async function postTweet(channel, tweet, account) {
       await channel.send({ content: tweet.videoUrl });
       return;
     }
-
+ 
     // Try to convert genuine (silent) GIFs into a real animated .gif so they
     // auto-loop with no player controls, like an actual GIF in Discord.
     // Real videos (with audio) are left as-is and uploaded as mp4.
@@ -289,7 +293,7 @@ async function postTweet(channel, tweet, account) {
         fs.writeFileSync(probePath, mp4Buffer);
         const isSilent = !(await hasAudioTrack(probePath));
         try { fs.unlinkSync(probePath); } catch { /* ignore */ }
-
+ 
         if (isSilent) {
           gifBuffer = await convertToGif(mp4Buffer, tweet.tweetId);
         }
@@ -297,7 +301,7 @@ async function postTweet(channel, tweet, account) {
         console.warn(`[TwitterTracker] GIF detection/conversion error for ${tweet.tweetId}: ${err.message}`);
       }
     }
-
+ 
     try {
       if (gifBuffer && gifBuffer.length <= MAX_ATTACHMENT_BYTES) {
         await channel.send({ files: [new AttachmentBuilder(gifBuffer, { name: `${tweet.tweetId}.gif` })] });
@@ -306,12 +310,12 @@ async function postTweet(channel, tweet, account) {
       if (gifBuffer) {
         console.warn(`[TwitterTracker] Converted GIF for ${tweet.tweetId} too large (${gifBuffer.length} bytes) — falling back to mp4.`);
       }
-
+ 
       if (mp4Buffer.length <= MAX_ATTACHMENT_BYTES) {
         await channel.send({ files: [new AttachmentBuilder(mp4Buffer, { name: `${tweet.tweetId}.mp4` })] });
         return;
       }
-
+ 
       throw new Error('TOO_LARGE');
     } catch (err) {
       console.warn(`[TwitterTracker] Could not upload media natively for ${tweet.tweetId} (${err.message}) — falling back to link.`);
@@ -319,7 +323,7 @@ async function postTweet(channel, tweet, account) {
     }
   }
 }
-
+ 
 // ── GIF detection + conversion ────────────────────────────────────────────────
 // X no longer hosts true .gif files — everything (real videos AND GIFs) gets
 // served as mp4. But X-originated GIFs are always silent (no audio track),
@@ -328,11 +332,11 @@ async function postTweet(channel, tweet, account) {
 // player controls, like a real GIF); videos with audio stay as mp4 uploads
 // since converting those would destructively strip their sound.
 const TMP_DIR = path.join(__dirname, '../tmp');
-
+ 
 function ensureTmpDir() {
   if (!fs.existsSync(TMP_DIR)) fs.mkdirSync(TMP_DIR, { recursive: true });
 }
-
+ 
 function runFfmpegTool(bin, args, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     execFile(bin, args, { timeout: timeoutMs, maxBuffer: 1024 * 1024 * 20 }, (err, stdout) => {
@@ -341,9 +345,9 @@ function runFfmpegTool(bin, args, timeoutMs = 30000) {
     });
   });
 }
-
+ 
 let ffmpegAvailable = null; // cached after first check
-
+ 
 async function checkFfmpegAvailable() {
   if (ffmpegAvailable !== null) return ffmpegAvailable;
   try {
@@ -357,14 +361,14 @@ async function checkFfmpegAvailable() {
   }
   return ffmpegAvailable;
 }
-
+ 
 async function hasAudioTrack(filePath) {
   const out = await runFfmpegTool('ffprobe', [
     '-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', filePath,
   ], 10000);
   return out.split('\n').map(s => s.trim()).includes('audio');
 }
-
+ 
 // Converts a silent mp4 buffer into an animated GIF buffer via ffmpeg's
 // two-pass palette method (much better quality/size than naive single-pass).
 // Returns null on any failure so the caller can fall back to mp4 upload.
@@ -373,23 +377,23 @@ async function convertToGif(mp4Buffer, id) {
   const inputPath   = path.join(TMP_DIR, `${id}_in.mp4`);
   const palettePath = path.join(TMP_DIR, `${id}_palette.png`);
   const outputPath  = path.join(TMP_DIR, `${id}_out.gif`);
-
+ 
   try {
     fs.writeFileSync(inputPath, mp4Buffer);
-
+ 
     await runFfmpegTool('ffmpeg', [
       '-i', inputPath,
       '-vf', 'fps=15,scale=480:-1:flags=lanczos,palettegen',
       '-y', palettePath,
     ]);
-
+ 
     await runFfmpegTool('ffmpeg', [
       '-i', inputPath,
       '-i', palettePath,
       '-filter_complex', 'fps=15,scale=480:-1:flags=lanczos[x];[x][1:v]paletteuse',
       '-y', outputPath,
     ]);
-
+ 
     return fs.readFileSync(outputPath);
   } catch (err) {
     console.warn(`[TwitterTracker] GIF conversion failed for ${id}: ${err.message}`);
@@ -400,15 +404,15 @@ async function convertToGif(mp4Buffer, id) {
     }
   }
 }
-
-
+ 
+ 
 // Returns the delay (ms) to wait before polling this account again.
 async function pollAccount(account, channel, state) {
   const username = account.username;
   const acctState = getAccountState(state, username);
-
+ 
   console.log(`[TwitterTracker] Polling @${username}...`);
-
+ 
   let items;
   try {
     items = await fetchTimeline(username);
@@ -422,19 +426,19 @@ async function pollAccount(account, channel, state) {
     saveState(state);
     return BASE_INTERVAL_MS + acctState.backoffMs + Math.floor(Math.random() * JITTER_MS);
   }
-
+ 
   // Success — reset backoff/failcount
   acctState.backoffMs = 0;
   acctState.failCount = 0;
-
+ 
   if (!items.length) {
     console.log(`[TwitterTracker] @${username} checked — no original tweets found (all pinned/retweets/replies, or empty timeline)`);
     saveState(state);
     return BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
   }
-
+ 
   const lastId = acctState.lastTweetId;
-
+ 
   // First run for this account — post only its newest tweet (not the whole
   // backlog), then bookmark it so later polls pick up from there.
   if (!lastId) {
@@ -449,7 +453,7 @@ async function pollAccount(account, channel, state) {
     }
     return BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
   }
-
+ 
   const newTweets = [];
   // Tweet IDs only ever increase, so anything at or below the bookmark is
   // already posted. (Matching only on equality re-posted old tweets whenever
@@ -460,11 +464,11 @@ async function pollAccount(account, channel, state) {
     if (isNumericId(item.tweetId) && isNumericId(lastId) && BigInt(item.tweetId) <= BigInt(lastId)) break;
     newTweets.push(item);
   }
-
+ 
   if (newTweets.length) {
     acctState.lastTweetId = items[0].tweetId;
     saveState(state);
-
+ 
     const toPost = newTweets.reverse().slice(-MAX_NEW_PER_POLL);
     for (const tweet of toPost) {
       try {
@@ -479,18 +483,18 @@ async function pollAccount(account, channel, state) {
     console.log(`[TwitterTracker] @${username} checked — no new tweets (latest seen: ${items[0].tweetId}, tracking since: ${lastId})`);
     saveState(state);
   }
-
+ 
   return BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
 }
-
+ 
 // ── Start ─────────────────────────────────────────────────────────────────────
 let _started = false;
-
+ 
 function scheduleAccountLoop(account, client, state, initialDelayMs) {
   const loop = async () => {
     const channel = client.channels.cache.get(CHANNEL_ID);
     let nextDelay = BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
-
+ 
     if (!channel) {
       console.error(`[TwitterTracker] Channel ${CHANNEL_ID} not found — retrying in 10 min`);
       nextDelay = 10 * 60 * 1000;
@@ -504,35 +508,36 @@ function scheduleAccountLoop(account, client, state, initialDelayMs) {
         console.error(`[TwitterTracker] Unexpected error for @${account.username}:`, err.message);
       }
     }
-
+ 
     setTimeout(loop, nextDelay);
   };
-
+ 
   setTimeout(loop, initialDelayMs);
 }
-
+ 
 async function startTracker(client) {
   if (_started) return;
   _started = true;
-
+ 
   const names = ACCOUNTS.map(a => `@${a.username}`).join(', ');
   console.log(`🐦 [TwitterTracker] Starting up — will track ${names} → channel #${CHANNEL_ID}`);
-
+ 
   scraperReady = await initScraper();
-
+ 
   const state = loadState();
-
+ 
   if (!scraperReady) {
     console.error('🐦 [TwitterTracker] Skipping normal poll scheduling until authentication succeeds. Set TWITTER_COOKIES and restart the bot.');
     return;
   }
-
+ 
   console.log(`🐦 [TwitterTracker] Tracking ${names} (independent ~${BASE_INTERVAL_MS / 60000} min schedules per account)`);
-
+ 
   ACCOUNTS.forEach((account, i) => {
     const stagger = 20_000 + (i * (5 * 60 * 1000) / Math.max(ACCOUNTS.length, 1));
     scheduleAccountLoop(account, client, state, stagger);
   });
 }
-
+ 
 module.exports = { startTracker };
+ 
