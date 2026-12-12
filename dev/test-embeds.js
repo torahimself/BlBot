@@ -168,6 +168,25 @@ t('FxTwitter v1 shape (retweets field) also works', () => {
   assert.strictEqual(tw.stats.reposts, 7);
   assert.strictEqual(tw.url, 'https://x.com/a/status/1');
 });
+t('vxTwitter answer → card tweet (video, photo, quote)', () => {
+  const tw = fx.normaliseVx({
+    tweetID: '5', user_screen_name: 'a', user_name: 'A', text: 'hi', likes: 3, retweets: 1, replies: 0, date_epoch: 1765000000,
+    user_profile_image_url: 'https://pbs.twimg.com/profile_images/1/x_normal.jpg',
+    media_extended: [{ type: 'video', url: 'https://video.twimg.com/v.mp4', thumbnail_url: 't' }, { type: 'image', url: 'https://pbs.twimg.com/media/i.jpg' }],
+    qrt: { tweetID: '4', user_screen_name: 'b', user_name: 'B', text: 'q', media_extended: [] },
+  });
+  assert.strictEqual(tw.videos[0].variants[0].url, 'https://video.twimg.com/v.mp4');
+  assert.strictEqual(tw.photos[0].url, 'https://pbs.twimg.com/media/i.jpg?name=large');
+  assert.strictEqual(tw.quote.author.handle, 'b');
+  assert.strictEqual(tw.author.avatar, 'https://pbs.twimg.com/profile_images/1/x_200x200.jpg');
+  assert.strictEqual(fx.normaliseVx({ error: 'x' }), null);
+});
+t('FxTwitter v2 video with only a top-level url still gets a variant; HTML/empty answers give null', () => {
+  const tw = fx.normalise({ id: '1', author: { screen_name: 'a' }, media: { videos: [{ type: 'video', url: 'https://video.twimg.com/a.mp4' }] } });
+  assert.strictEqual(tw.videos[0].variants.length, 1);
+  assert.strictEqual(fx.normalise(null), null);
+  assert.strictEqual(fx.normalise({ code: 404 }), null);
+});
 t('status id from links', () => {
   assert.strictEqual(fx.statusIdFrom('https://x.com/a/status/12345?s=1'), '12345');
   assert.strictEqual(fx.statusIdFrom('https://x.com/a'), null);

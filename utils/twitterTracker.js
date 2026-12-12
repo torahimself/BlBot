@@ -6,6 +6,7 @@ const { Scraper } = require('@the-convocation/twitter-scraper');
 const { TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { buildTweetCard, prepareMedia, decodeEntities } = require('./social/tweetCard.js');
 const { uploadLimit } = require('./social/media.js');
+const { setAccountFetcher } = require('./social/fxtwitter.js');
 
 // ── Config ────────────────────────────────────────────────────────────────────
 // Add or remove accounts here. Each needs a username (X handle) and display name.
@@ -158,6 +159,7 @@ async function getProfile(account) {
     console.warn(`[TwitterTracker] profile fetch failed for @${account.username}: ${err.message}`);
   }
   const entry = { avatar: avatar || (hit && hit.avatar) || `https://unavatar.io/x/${account.username}`, at: Date.now() };
+  if (profileCache.size > 300) profileCache.clear();
   profileCache.set(account.username, entry);
   return entry;
 }
@@ -346,6 +348,21 @@ async function pollAccount(account, channel, state) {
   }
   return BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
 }
+
+// ── Backup reader for the link embedder ──────────────────────────────────────
+// When the public APIs can't be reached from the host, X links members post
+// are read with this logged-in account instead (one request per link).
+async function fetchForEmbed(id) {
+  if (!scraperReady) throw new Error('tracker not logged in');
+  const t = await scraper.getTweet(id);
+  if (!t || !t.id) return null;
+  const handle = t.username || 'i';
+  const profile = await getProfile({ username: handle });
+  const tweet = toCardTweet(t, { username: handle, displayName: t.name || handle }, profile);
+  if (t.isReply) tweet.replyingTo = t.__raw_UNSTABLE?.in_reply_to_screen_name || null;
+  return tweet;
+}
+setAccountFetcher(fetchForEmbed);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 let _started = false;
