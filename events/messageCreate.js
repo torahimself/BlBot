@@ -6,6 +6,8 @@ const blocklist = require('../utils/blocklist.js');
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
+    // Anti-nuke: counts @everyone/@here pings by the watched user (does nothing for anyone else).
+    try { await require('../utils/antinuke').onMessage(message); } catch (err) { console.error('[AntiNuke] message check failed:', err); }
     if (!message.author || message.author.bot) return;
     if (typeof message.content !== 'string' || message.content.startsWith('/')) return;
 

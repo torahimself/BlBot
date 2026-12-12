@@ -144,4 +144,54 @@ module.exports = {
     // action reminder instead of attempting it.
     xpBotId: "1247628715618336808",
   },
+
+  // Anti-nuke guard — watches ONLY the users listed in watchedUserIds.
+  // Everyone else (other members of the Lord role included) is never affected.
+  // Actions are read from the server's audit log as they happen; the bot reacts
+  // right after (it cannot block an action in advance). See utils/antinuke/.
+  antiNuke: {
+    enabled: true,
+    watchedUserIds: [
+      "1028722215967002706",
+    ],
+    // Removed from the watched user as soon as any rule fires ("Lord").
+    watchedRoleId: "1402931973550248038",
+    // Every guard action, allowed or not, is logged here.
+    logChannelId: "1529394281662648360",
+    // The bot's own role. Deleting or editing it is reverted and punished at once.
+    botRoleId: "1357706426952454277",
+    // When a rule fires, also take away any other role of theirs that grants one
+    // of these permissions (otherwise a second admin role would keep them armed).
+    alsoRemoveRolesWithPermissions: ["Administrator"],
+    // true = also jail them with the existing jail system (all roles saved and
+    // swapped for the jail role, restorable with /unjail). Off by default: the
+    // request was to remove the role.
+    jailOnTrigger: false,
+    // Staff roles, found by name (case, fancy fonts and emojis are ignored, a
+    // name only has to contain one of these). Giving or removing them is a
+    // violation, and members who hold them are protected from ban/kick/timeout.
+    staffRoleNames: [
+      "store manager", "overseer", "admin", "moderator", "store clerk",
+      "girls helper", "girls manager", "لجنة توثيق", "helper", "reporter",
+    ],
+    // Extra staff roles by ID (optional, adds to the names above).
+    staffRoleIds: [],
+    // Permissions that count as "dangerous" when given to a role.
+    dangerousPermissions: [
+      "Administrator", "ManageGuild", "ManageRoles", "ManageChannels", "ManageWebhooks",
+      "BanMembers", "KickMembers", "ModerateMembers",
+    ],
+    // Counted rules: the rule fires on the first action ABOVE max inside windowMs.
+    limits: {
+      roleDelete: { max: 2, windowMs: 3 * 60 * 1000 },  // 3rd role delete in 3 min fires
+      create:     { max: 5, windowMs: 2 * 60 * 1000 },  // 6th channel/role creation in 2 min fires
+      everyone:   { max: 3, windowMs: 5 * 60 * 1000 },  // 4th @everyone/@here in 5 min fires
+      ban:        { max: 2, windowMs: 5 * 60 * 1000 },
+      kick:       { max: 2, windowMs: 5 * 60 * 1000 },
+      timeout:    { max: 5, windowMs: 5 * 60 * 1000 },
+    },
+    // Any edit of an existing role (name, color, permissions, icon…) is always
+    // reverted. true = it also fires the rule; false = revert and log only.
+    punishRoleEdits: true,
+  },
 };

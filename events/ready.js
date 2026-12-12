@@ -107,6 +107,13 @@ module.exports = {
       console.error('❌ Error starting Twitter tracker:', error);
     }
 
+    // Anti-nuke guard for the watched user (config.antiNuke)
+    try {
+      require('../utils/antinuke').start(client);
+    } catch (error) {
+      console.error('❌ Error starting anti-nuke guard:', error);
+    }
+
     console.log('🤖 Bot is fully operational!');
   },
 };

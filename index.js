@@ -32,6 +32,8 @@ const client = new Client({
     // Required for voice join/leave events — without it voiceStateUpdate never
     // fires and nobody earns coins for time spent in voice.
     GatewayIntentBits.GuildVoiceStates,
+    // Required for audit-log events (anti-nuke guard) and ban events.
+    GatewayIntentBits.GuildModeration,
   ],
 });
 
