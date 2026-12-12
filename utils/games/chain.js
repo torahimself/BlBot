@@ -38,7 +38,8 @@ function turnMs(n) { return Math.max(c.minTurnMs, c.turnMs - n * c.speedUpMs); }
 
 async function start(s) {
   const start = STARTERS[Math.floor(Math.random() * STARTERS.length)];
-  const order = [...s.ids].sort(() => Math.random() - 0.5);
+  const order = [...s.ids];
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   const alive = new Set(order);
   const solo = order.length === 1;
   const used = new Set([keyOf(start)]);
@@ -47,7 +48,9 @@ async function start(s) {
   s.data.current = null;
   s.data.words = 0;
 
-  await s.channel.send({ content: `🔗 **سلسلة كلمات** — كل كلمة تبدأ بآخر حرف من الكلمة السابقة · ${solo ? 'العب وحدك واجعل السلسلة أطول ما يمكن' : 'من يتأخر يخرج، وآخر لاعب يفوز'}\nالكلمة الأولى: **${start}**`, allowedMentions: { parse: [] } });
+  await s.channel.send({ content: s.T(
+    `🔗 **Word chain** — each word starts with the last letter of the previous one · ${solo ? 'play alone and make the chain as long as you can' : 'too slow and you are out; the last player wins'}\n-# The words are **Arabic** (at least 3 letters, no repeats).\nFirst word: **${start}**`,
+    `🔗 **سلسلة كلمات** — كل كلمة تبدأ بآخر حرف من الكلمة السابقة · ${solo ? 'العب وحدك واجعل السلسلة أطول ما يمكن' : 'من يتأخر يخرج، وآخر لاعب يفوز'}\n-# كلمات عربية من 3 حروف على الأقل، بدون تكرار.\nالكلمة الأولى: **${start}**`), allowedMentions: { parse: [] } });
   await sleep(c.introMs || 2500);
 
   while (s.status === 'running' && (solo || alive.size > 1) && words < c.maxWords) {
@@ -59,7 +62,9 @@ async function start(s) {
     const finished = new Promise(res => { cur.done = res; });
     s.data.current = cur;
     s.data.used = used;
-    await s.channel.send({ embeds: [new EmbedBuilder().setColor(0x5865F2).setDescription(`🎯 دور ${s.mention(who)}\nاكتب كلمة تبدأ بحرف **${need}**  (بعد «${prev}»)\n⏱️ ${Math.round(ms / 1000)} ثانية`)], allowedMentions: { users: [who] } });
+    await s.channel.send({ content: s.mention(who), embeds: [new EmbedBuilder().setColor(0x5865F2).setDescription(s.T(
+      `🎯 ${s.mention(who)}'s turn\nType a word that starts with **${need}**  (after «${prev}»)\n⏱️ ${Math.round(ms / 1000)} seconds`,
+      `🎯 دور ${s.mention(who)}\nاكتب كلمة تبدأ بحرف **${need}**  (بعد «${prev}»)\n⏱️ ${Math.round(ms / 1000)} ثانية`))], allowedMentions: { users: [who] } }).catch(() => {});
     const t = setTimeout(() => cur.done(), ms);
     s.timers.add(t);
     await finished;
@@ -75,7 +80,7 @@ async function start(s) {
       if (!need) need = firstLetterOf(cur.word);
     } else {
       alive.delete(who);
-      await s.channel.send({ content: `⌛ ${s.mention(who)} تأخر وخرج من اللعبة!${solo ? ` سلسلتك: **${words}** كلمة.` : ''}`, allowedMentions: { parse: [] } });
+      await s.channel.send({ content: s.T(`⌛ ${s.mention(who)} ran out of time and is out!${solo ? ` Your chain: **${words}** words.` : ''}`, `⌛ ${s.mention(who)} تأخر وخرج من اللعبة!${solo ? ` سلسلتك: **${words}** كلمة.` : ''}`), allowedMentions: { parse: [] } });
       if (solo) break;
       await sleep(1200);
     }
@@ -87,8 +92,8 @@ async function start(s) {
   const fin = await s.finish({ winners, active: order.filter(id => s.players.get(id).active) });
   if (!fin) return;
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle('🏁 انتهت السلسلة')
-      .setDescription(`🔗 طول السلسلة: **${words}** كلمة\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(' و ')}` : 'لا يوجد فائز'}${solo && !winners.length ? `\n-# تحتاج ${c.soloWinAt} كلمات على الأقل لتفوز وحدك.` : ''}${fin.noteText}`)],
+    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 The chain is over', '🏁 انتهت السلسلة'))
+      .setDescription(`${s.T(`🔗 Chain length: **${words}** words`, `🔗 طول السلسلة: **${words}** كلمة`)}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${solo && !winners.length ? s.T(`\n-# You need at least ${c.soloWinAt} words to win alone.`, `\n-# تحتاج ${c.soloWinAt} كلمات على الأقل لتفوز وحدك.`) : ''}${fin.noteText}`)],
     allowedMentions: { parse: [] },
   });
 }
@@ -110,7 +115,8 @@ function onMessage(s, message) {
 }
 
 module.exports = {
-  type: 'chain', title: 'سلسلة كلمات', emoji: '🔗', min: c.min, max: c.max,
+  type: 'chain', title: 'سلسلة كلمات', titleEn: 'Word chain', emoji: '🔗', min: c.min, max: c.max,
   blurb: 'كل كلمة تبدأ بآخر حرف من الكلمة السابقة. من يتأخر يخرج، وآخر لاعب يفوز!',
+  blurbEn: 'Each (Arabic) word starts with the last letter of the one before. Too slow and you are out — last player wins!',
   start, onMessage, check, lastLetter,
 };

@@ -6,8 +6,8 @@ const blocklist = require('../utils/blocklist.js');
 module.exports = {
   name: 'messageCreate',
   async execute(message) {
-    if (message.author.bot) return;
-    if (message.content.startsWith('/')) return;
+    if (!message.author || message.author.bot) return;
+    if (typeof message.content !== 'string' || message.content.startsWith('/')) return;
 
     // Blocked members get nothing from the bot (see /blocked-users.js). Only a game command earns the one "no access" DM.
     if (blocklist.isBlocked(message.author.id)) {
@@ -18,17 +18,19 @@ module.exports = {
     if (message.guild) require('../utils/economy/engine/streaks.js').touch(message.author.id).catch(() => {});   // any message keeps the daily streak
 
     // ── Party games: triggers (.علم .مافيا .انسان …) and in-game answers ──
-    await partyGames.handleMessage(message);
+    // Each step is isolated: a game error must not stop link embeds or coins (and the other way round).
+    try { await partyGames.handleMessage(message); } catch (err) { console.error('[Games] message handling failed:', err); }
 
     // ── Link embed (Twitter / TikTok / Instagram) ──────────────────────────
     // If a supported link is found and the user has the embed role,
     // the original message is deleted and reposted with a proxy URL.
     // We return early so the deleted message doesn't earn coins.
-    const embedded = await handleLinkEmbed(message);
+    let embedded = false;
+    try { embedded = await handleLinkEmbed(message); } catch (err) { console.error('[Embed] link embed failed:', err); }
     if (embedded) return;
 
     // ── Economy: eligible typing earns coins (filters, caps, boosts, drops,
     // milestones and event points are all handled inside the engine) ───────
-    await activity.onMessage(message, message.client);
+    try { await activity.onMessage(message, message.client); } catch (err) { console.error('[Economy] message activity failed:', err); }
   },
 };

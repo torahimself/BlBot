@@ -12,11 +12,14 @@ const cfg = require('./config.js');
 
 const m = cfg.mafia;
 const ROLES = {
-  mafia:     { ar: 'مافيا',  emoji: '🔪', team: 'mafia', blurb: 'اقتل مواطنًا كل ليلة دون أن يكشفك أحد. اعرف زملاءك من القائمة.' },
-  doctor:    { ar: 'طبيب',   emoji: '🩺', team: 'town',  blurb: 'اختر كل ليلة لاعبًا لتحميه من القتل (لا يمكنك حماية نفس الشخص ليلتين متتاليتين).' },
-  detective: { ar: 'محقق',   emoji: '🕵️', team: 'town',  blurb: 'اختر كل ليلة لاعبًا لتعرف هل هو مافيا أم لا.' },
-  citizen:   { ar: 'مواطن',  emoji: '🧑', team: 'town',  blurb: 'ابحث عن المافيا وصوّت لإقصائهم في النهار.' },
+  mafia:     { ar: 'مافيا',  en: 'Mafia',     emoji: '🔪', team: 'mafia', blurb: 'اقتل مواطنًا كل ليلة دون أن يكشفك أحد. اعرف زملاءك من القائمة.', blurbEn: 'Kill a citizen every night without being caught. Your partners are listed below.' },
+  doctor:    { ar: 'طبيب',   en: 'Doctor',    emoji: '🩺', team: 'town',  blurb: 'اختر كل ليلة لاعبًا لتحميه من القتل (لا يمكنك حماية نفس الشخص ليلتين متتاليتين).', blurbEn: 'Every night pick a player to protect from the kill (not the same person two nights in a row).' },
+  detective: { ar: 'محقق',   en: 'Detective', emoji: '🕵️', team: 'town',  blurb: 'اختر كل ليلة لاعبًا لتعرف هل هو مافيا أم لا.', blurbEn: 'Every night pick a player to find out whether they are mafia.' },
+  citizen:   { ar: 'مواطن',  en: 'Citizen',   emoji: '🧑', team: 'town',  blurb: 'ابحث عن المافيا وصوّت لإقصائهم في النهار.', blurbEn: 'Find the mafia and vote them out during the day.' },
 };
+const roleName = (s, role) => (s.lang === 'en' ? ROLES[role].en : ROLES[role].ar);
+const roleNameL = (lang, role) => (lang === 'en' ? ROLES[role].en : ROLES[role].ar);
+const UL = (interaction) => require('../i18n.js').of(interaction);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 function mafiaCount(n) { return Math.max(1, Math.floor(n / 4)); }   // 5–7 → 1, 8–11 → 2, 12–15 → 3, 16–19 → 4, 20 → 5
@@ -81,6 +84,7 @@ function playerMenu(s, customId, placeholder, ids, extra = []) {
 function waitFor(s, ms, holder, key) {
   return new Promise((resolve) => {
     holder[key] = resolve;
+    s.data.waiting = resolve;          // cleanup() frees a waiting loop when the game is stopped
     const t = setTimeout(resolve, ms);
     s.timers.add(t);
     holder[key + 'Timer'] = t;
@@ -94,14 +98,14 @@ async function night(s, n) {
   d.night.needed = needed;
 
   const msg = await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x2C2F33).setTitle(`🌙 الليل ${n}`)
-      .setDescription('حلّ الظلام على المدينة...\nاضغط **استخدم قدرتك** (الجميع يضغط، حتى المواطنين، حتى لا يُكشف أحد).')
-      .setFooter({ text: `${Math.round(m.nightMs / 1000)} ثانية` })],
-    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${s.id}:act`).setLabel('استخدم قدرتك').setEmoji('🌙').setStyle(ButtonStyle.Secondary))],
-  });
+    embeds: [new EmbedBuilder().setColor(0x2C2F33).setTitle(s.T(`🌙 Night ${n}`, `🌙 الليل ${n}`))
+      .setDescription(s.T('Darkness falls on the town…\nPress **Use your ability** (everyone presses, citizens too, so nobody is given away).', 'حلّ الظلام على المدينة...\nاضغط **استخدم قدرتك** (الجميع يضغط، حتى المواطنين، حتى لا يُكشف أحد).'))
+      .setFooter({ text: s.T(`${Math.round(m.nightMs / 1000)} seconds`, `${Math.round(m.nightMs / 1000)} ثانية`) })],
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${s.id}:act`).setLabel(s.T('Use your ability', 'استخدم قدرتك')).setEmoji('🌙').setStyle(ButtonStyle.Secondary))],
+  }).catch(() => null);
   await waitFor(s, m.nightMs, d.night, 'done');
   clearTimeout(d.night.doneTimer); s.timers.delete(d.night.doneTimer);
-  await msg.edit({ components: [] }).catch(() => {});
+  if (msg) await msg.edit({ components: [] }).catch(() => {});
 
   const kill = plurality([...d.night.kills.values()]);
   const res = resolveNight({ kill, save: d.night.save });
@@ -113,38 +117,42 @@ async function night(s, n) {
 async function day(s, n, res) {
   const d = s.data;
   let text;
+  const head = s.T(`☀️ **Day ${n}**`, `☀️ **النهار ${n}**`);
   if (res.dead) {
     d.alive.delete(res.dead);
-    text = `☀️ **النهار ${n}**\n💀 وُجد ${s.mention(res.dead)} مقتولًا... وكان **${ROLES[d.roles.get(res.dead)].emoji} ${ROLES[d.roles.get(res.dead)].ar}**.`;
+    const r = d.roles.get(res.dead);
+    text = `${head}\n` + s.T(`💀 ${s.mention(res.dead)} was found dead… they were **${ROLES[r].emoji} ${roleName(s, r)}**.`, `💀 وُجد ${s.mention(res.dead)} مقتولًا... وكان **${ROLES[r].emoji} ${roleName(s, r)}**.`);
   } else if (res.saved) {
-    text = `☀️ **النهار ${n}**\n🩺 حاولت المافيا القتل لكن **الطبيب أنقذ الضحية**! لم يمت أحد.`;
+    text = `${head}\n` + s.T('🩺 The mafia tried to kill, but **the doctor saved the victim**! Nobody died.', '🩺 حاولت المافيا القتل لكن **الطبيب أنقذ الضحية**! لم يمت أحد.');
   } else {
-    text = `☀️ **النهار ${n}**\n😴 مرّت الليلة بسلام — لم يمت أحد.`;
+    text = `${head}\n` + s.T('😴 A quiet night — nobody died.', '😴 مرّت الليلة بسلام — لم يمت أحد.');
   }
   await s.channel.send({ content: text, allowedMentions: { parse: [] } });
   let w = winner(aliveIds(s), d.roles);
   if (w) return w;
 
-  await s.channel.send({ content: `💬 **النقاش** (${Math.round(m.talkMs / 1000)} ثانية) — من المافيا؟\n👥 الأحياء: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`, allowedMentions: { parse: [] } });
-  await sleep(m.talkMs);
+  await s.channel.send({ content: s.T(`💬 **Discussion** (${Math.round(m.talkMs / 1000)} seconds) — who is the mafia?\n👥 Alive: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`, `💬 **النقاش** (${Math.round(m.talkMs / 1000)} ثانية) — من المافيا؟\n👥 الأحياء: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`), allowedMentions: { parse: [] } });
+  await new Promise((resolve) => { const t = setTimeout(resolve, m.talkMs); s.timers.add(t); s.data.waiting = resolve; });
   if (s.status !== 'running') return null;
 
   d.vote = { votes: new Map(), done: null };
   const vmsg = await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0xED4245).setTitle('🗳️ التصويت').setDescription('اختر من تريد إقصاءه (تستطيع تغيير صوتك). التعادل = لا أحد يُقصى.').setFooter({ text: `${Math.round(m.voteMs / 1000)} ثانية` })],
-    components: [playerMenu(s, `pg:${s.id}:vsel`, 'صوّت لإقصاء...', aliveIds(s), [{ label: 'تخطّي (لا أحد)', value: 'skip' }])],
-  });
+    embeds: [new EmbedBuilder().setColor(0xED4245).setTitle(s.T('🗳️ The vote', '🗳️ التصويت')).setDescription(s.T('Pick who to vote out (you can change your vote). A tie = nobody is out.', 'اختر من تريد إقصاءه (تستطيع تغيير صوتك). التعادل = لا أحد يُقصى.')).setFooter({ text: s.T(`${Math.round(m.voteMs / 1000)} seconds`, `${Math.round(m.voteMs / 1000)} ثانية`) })],
+    components: [playerMenu(s, `pg:${s.id}:vsel`, s.T('Vote someone out…', 'صوّت لإقصاء...'), aliveIds(s), [{ label: s.T('Skip (nobody)', 'تخطّي (لا أحد)'), value: 'skip' }])],
+  }).catch(() => null);
   await waitFor(s, m.voteMs, d.vote, 'done');
   clearTimeout(d.vote.doneTimer); s.timers.delete(d.vote.doneTimer);
-  await vmsg.edit({ components: [] }).catch(() => {});
+  if (vmsg) await vmsg.edit({ components: [] }).catch(() => {});
+  if (s.status !== 'running') return null;
 
   const out = voteResult([...d.vote.votes.values()]);
   d.vote = null;
   if (out) {
     d.alive.delete(out);
-    await s.channel.send({ content: `⚖️ قرّر الجميع إقصاء ${s.mention(out)} — وكان **${ROLES[d.roles.get(out)].emoji} ${ROLES[d.roles.get(out)].ar}**.`, allowedMentions: { parse: [] } });
+    const r = d.roles.get(out);
+    await s.channel.send({ content: s.T(`⚖️ The town voted out ${s.mention(out)} — they were **${ROLES[r].emoji} ${roleName(s, r)}**.`, `⚖️ قرّر الجميع إقصاء ${s.mention(out)} — وكان **${ROLES[r].emoji} ${roleName(s, r)}**.`), allowedMentions: { parse: [] } });
   } else {
-    await s.channel.send('⚖️ لم يُقصَ أحد (تعادل أو تخطّي).');
+    await s.channel.send(s.T('⚖️ Nobody was voted out (a tie or skip).', '⚖️ لم يُقصَ أحد (تعادل أو تخطّي).'));
   }
   return winner(aliveIds(s), d.roles);
 }
@@ -156,11 +164,11 @@ async function start(s) {
   d.lastSave = null;
   const k = mafiaCount(s.ids.length);
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x99AAB5).setTitle('🎭 مافيا')
-      .setDescription(`اللاعبون: ${s.ids.length} — **${k}** مافيا · طبيب · محقق · والبقية مواطنون.\nاضغط الزر لتعرف دورك (يظهر لك وحدك).`)],
-    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${s.id}:role`).setLabel('اعرف دورك').setEmoji('🎭').setStyle(ButtonStyle.Primary))],
+    embeds: [new EmbedBuilder().setColor(0x99AAB5).setTitle(s.T('🎭 Mafia', '🎭 مافيا'))
+      .setDescription(s.T(`Players: ${s.ids.length} — **${k}** mafia · a doctor · a detective · the rest are citizens.\nPress the button to see your role (only you can see it). The role button works all game long.`, `اللاعبون: ${s.ids.length} — **${k}** مافيا · طبيب · محقق · والبقية مواطنون.\nاضغط الزر لتعرف دورك (يظهر لك وحدك). الزر يعمل طوال اللعبة.`))],
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${s.id}:role`).setLabel(s.T('See your role', 'اعرف دورك')).setEmoji('🎭').setStyle(ButtonStyle.Primary))],
   });
-  await sleep(12000);
+  await new Promise((resolve) => { const t = setTimeout(resolve, 12000); s.timers.add(t); s.data.waiting = resolve; });
 
   let win = null;
   for (let n = 1; n <= 20 && !win; n++) {
@@ -173,12 +181,13 @@ async function start(s) {
 
   const teamWin = win || 'town';
   const winners = s.ids.filter(id => ROLES[d.roles.get(id)].team === teamWin);
-  const reveal = s.ids.map(id => `${ROLES[d.roles.get(id)].emoji} ${s.mention(id)} — ${ROLES[d.roles.get(id)].ar}${d.alive.has(id) ? '' : ' 💀'}`).join('\n');
-  const fin = await s.finish({ winners, active: s.ids });
+  const reveal = s.ids.map(id => `${ROLES[d.roles.get(id)].emoji} ${s.mention(id)} — ${roleName(s, d.roles.get(id))}${d.alive.has(id) ? '' : ' 💀'}`).join('\n');
+  // Only players who really played (pressed something) count as active for the event — not everyone in the lobby.
+  const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id) && s.players.get(id).active) });
   if (!fin) return;
   await s.channel.send({
     embeds: [new EmbedBuilder().setColor(teamWin === 'town' ? 0x57F287 : 0xED4245)
-      .setTitle(teamWin === 'town' ? '🏆 فاز المواطنون!' : '🔪 فازت المافيا!')
+      .setTitle(teamWin === 'town' ? s.T('🏆 The town wins!', '🏆 فاز المواطنون!') : s.T('🔪 The mafia wins!', '🔪 فازت المافيا!'))
       .setDescription(`${reveal}${fin.noteText}`)],
     allowedMentions: { parse: [] },
   });
@@ -187,47 +196,52 @@ async function start(s) {
 async function onComponent(s, interaction, action) {
   const d = s.data;
   const uid = interaction.user.id;
-  if (!s.players.has(uid)) return interaction.reply({ content: '❌ أنت لست من اللاعبين.', flags: 64 });
+  const lang = UL(interaction);
+  const T = (en, ar) => (lang === 'en' ? en : ar);    // private replies: the clicker's language
+  if (!s.players.has(uid)) return interaction.reply({ content: T('❌ You are not one of the players.', '❌ أنت لست من اللاعبين.'), flags: 64 });
   s.markActive(uid);
 
   if (action === 'role') {
-    if (!d.roles) return interaction.reply({ content: '⏳ لم تبدأ اللعبة بعد.', flags: 64 });
+    if (!d.roles) return interaction.reply({ content: T('⏳ The game has not started yet.', '⏳ لم تبدأ اللعبة بعد.'), flags: 64 });
     const role = d.roles.get(uid);
     const info = ROLES[role];
     let extra = '';
     if (role === 'mafia') {
       const mates = s.ids.filter(id => d.roles.get(id) === 'mafia' && id !== uid);
-      extra = mates.length ? `\n🤝 زملاؤك: ${mates.map(i => `<@${i}>`).join(' ')}` : '\n(أنت المافيا الوحيد)';
+      extra = mates.length ? T(`\n🤝 Your partners: ${mates.map(i => `<@${i}>`).join(' ')}`, `\n🤝 زملاؤك: ${mates.map(i => `<@${i}>`).join(' ')}`) : T('\n(You are the only mafia)', '\n(أنت المافيا الوحيد)');
     }
-    return interaction.reply({ content: `${info.emoji} دورك: **${info.ar}**\n${info.blurb}${extra}`, flags: 64, allowedMentions: { parse: [] } });
+    const dead = d.alive && !d.alive.has(uid) ? T('\n💀 You are out of the game.', '\n💀 أنت خارج اللعبة.') : '';
+    return interaction.reply({ content: `${info.emoji} ${T('Your role', 'دورك')}: **${roleNameL(lang, role)}**\n${lang === 'en' ? info.blurbEn : info.blurb}${extra}${dead}`, flags: 64, allowedMentions: { parse: [] } });
   }
 
   if (action === 'act') {
-    if (!d.night) return interaction.reply({ content: '☀️ ليس وقت الليل.', flags: 64 });
-    if (!d.alive.has(uid)) return interaction.reply({ content: '💀 أنت خارج اللعبة.', flags: 64 });
+    if (!d.night) return interaction.reply({ content: T("☀️ It isn't night.", '☀️ ليس وقت الليل.'), flags: 64 });
+    if (!d.alive.has(uid)) return interaction.reply({ content: T('💀 You are out of the game.', '💀 أنت خارج اللعبة.'), flags: 64 });
     const role = d.roles.get(uid);
     const targets = aliveIds(s).filter(id => !(role === 'mafia' && d.roles.get(id) === 'mafia'));
-    const placeholder = role === 'mafia' ? 'اختر الضحية...' : role === 'doctor' ? 'اختر من تحميه...' : role === 'detective' ? 'اختر من تحقق منه...' : 'اختر لاعبًا...';
-    const list = role === 'doctor' ? aliveIds(s) : (role === 'detective' ? aliveIds(s).filter(id => id !== uid) : (role === 'mafia' ? targets : aliveIds(s).filter(id => id !== uid)));
-    return interaction.reply({ content: '🌙 اختر:', components: [playerMenu(s, `pg:${s.id}:nsel`, placeholder, list)], flags: 64 });
+    const placeholder = role === 'mafia' ? T('Pick the victim…', 'اختر الضحية...') : role === 'doctor' ? T('Pick who to protect…', 'اختر من تحميه...') : role === 'detective' ? T('Pick who to investigate…', 'اختر من تحقق منه...') : T('Pick a player…', 'اختر لاعبًا...');
+    // The doctor cannot pick last night's patient again, so that player is simply not in the list.
+    const list = role === 'doctor' ? aliveIds(s).filter(id => id !== d.lastSave) : (role === 'detective' ? aliveIds(s).filter(id => id !== uid) : (role === 'mafia' ? targets : aliveIds(s).filter(id => id !== uid)));
+    if (!list.length) return interaction.reply({ content: T('🌙 Nothing to pick tonight.', '🌙 لا يوجد ما تختاره الليلة.'), flags: 64 });
+    return interaction.reply({ content: T('🌙 Choose:', '🌙 اختر:'), components: [playerMenu(s, `pg:${s.id}:nsel`, placeholder, list)], flags: 64 });
   }
 
   if (action === 'nsel') {
-    if (!d.night) return interaction.update({ content: '☀️ انتهى الليل.', components: [] });
-    if (!d.alive.has(uid)) return interaction.update({ content: '💀 أنت خارج اللعبة.', components: [] });
+    if (!d.night) return interaction.update({ content: T('☀️ The night is over.', '☀️ انتهى الليل.'), components: [] });
+    if (!d.alive.has(uid)) return interaction.update({ content: T('💀 You are out of the game.', '💀 أنت خارج اللعبة.'), components: [] });
     const target = interaction.values[0];
     const role = d.roles.get(uid);
-    if (!d.alive.has(target)) return interaction.update({ content: '❌ هذا اللاعب غير موجود.', components: [] });
-    let msg = '✅ تم تسجيل اختيارك.';
-    if (role === 'mafia' && d.roles.get(target) !== 'mafia') { d.night.kills.set(uid, target); msg = `🔪 اخترت ${s.name(target)}.`; }
+    if (!d.alive.has(target)) return interaction.update({ content: T('❌ That player is not in the game.', '❌ هذا اللاعب غير موجود.'), components: [] });
+    let msg = T('✅ Your choice is saved.', '✅ تم تسجيل اختيارك.');
+    if (role === 'mafia' && d.roles.get(target) !== 'mafia') { d.night.kills.set(uid, target); msg = T(`🔪 You picked ${s.name(target)}.`, `🔪 اخترت ${s.name(target)}.`); }
     else if (role === 'doctor') {
-      if (target === d.lastSave) return interaction.update({ content: '❌ لا يمكنك حماية نفس الشخص ليلتين متتاليتين — اضغط الزر مرة أخرى.', components: [] });
-      d.night.save = target; msg = `🩺 ستحمي ${s.name(target)}.`;
+      if (target === d.lastSave) return interaction.update({ content: T('❌ You cannot protect the same person two nights in a row — press the button again.', '❌ لا يمكنك حماية نفس الشخص ليلتين متتاليتين — اضغط الزر مرة أخرى.'), components: [] });
+      d.night.save = target; msg = T(`🩺 You will protect ${s.name(target)}.`, `🩺 ستحمي ${s.name(target)}.`);
     } else if (role === 'detective') {
       if (!d.night.probe) {
         d.night.probe = target;
-        msg = `🕵️ ${s.name(target)}: **${d.roles.get(target) === 'mafia' ? 'مافيا 🔪' : 'ليس مافيا ✅'}**`;
-      } else msg = '🕵️ لقد حققت هذه الليلة بالفعل.';
+        msg = `🕵️ ${s.name(target)}: **${d.roles.get(target) === 'mafia' ? T('Mafia 🔪', 'مافيا 🔪') : T('not mafia ✅', 'ليس مافيا ✅')}**`;
+      } else msg = T('🕵️ You already investigated tonight.', '🕵️ لقد حققت هذه الليلة بالفعل.');
     }
     d.night.acted.add(uid);
     await interaction.update({ content: msg, components: [] });
@@ -236,17 +250,25 @@ async function onComponent(s, interaction, action) {
   }
 
   if (action === 'vsel') {
-    if (!d.vote) return interaction.reply({ content: '⌛ انتهى التصويت.', flags: 64 });
-    if (!d.alive.has(uid)) return interaction.reply({ content: '💀 الأموات لا يصوّتون.', flags: 64 });
+    if (!d.vote) return interaction.reply({ content: T('⌛ The vote is over.', '⌛ انتهى التصويت.'), flags: 64 });
+    if (!d.alive.has(uid)) return interaction.reply({ content: T('💀 The dead do not vote.', '💀 الأموات لا يصوّتون.'), flags: 64 });
     const target = interaction.values[0];
+    if (target !== 'skip' && !d.alive.has(target)) return interaction.reply({ content: T('❌ That player is not in the game.', '❌ هذا اللاعب غير موجود.'), flags: 64 });
     d.vote.votes.set(uid, target);
-    await interaction.reply({ content: target === 'skip' ? '✅ صوّتّ للتخطّي.' : `✅ صوّتّ ضد ${s.name(target)}.`, flags: 64 });
+    await interaction.reply({ content: target === 'skip' ? T('✅ You voted to skip.', '✅ صوّتّ للتخطّي.') : T(`✅ You voted against ${s.name(target)}.`, `✅ صوّتّ ضد ${s.name(target)}.`), flags: 64 });
     if (aliveIds(s).every(id => d.vote.votes.has(id))) d.vote.done();
   }
 }
 
+// Session ended (stop, crash, time limit): free whatever the game loop is waiting on.
+function cleanup(s) {
+  const w = s.data && s.data.waiting;
+  if (typeof w === 'function') { s.data.waiting = null; try { w(); } catch (_) { /* ignore */ } }
+}
+
 module.exports = {
-  type: 'mafia', title: 'مافيا', emoji: '🎭', min: m.min, max: m.max,
+  type: 'mafia', title: 'مافيا', titleEn: 'Mafia', emoji: '🎭', min: m.min, max: m.max,
   blurb: 'لعبة خداع: المافيا تقتل ليلًا والمواطنون يصوّتون نهارًا. الأدوار سرّية وتُعرض بزر!',
-  start, onComponent, assignRoles, winner, plurality, voteResult, resolveNight, mafiaCount, ROLES,
+  blurbEn: 'A game of lies: the mafia kills at night, the town votes by day. Roles are secret and shown with a button!',
+  start, onComponent, cleanup, assignRoles, winner, plurality, voteResult, resolveNight, mafiaCount, ROLES,
 };

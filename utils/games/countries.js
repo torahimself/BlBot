@@ -198,13 +198,25 @@ PW|بالاو|Palau|نغيرولمود|Ngerulmud||oc|
 `;
 
 const CONTINENTS = { as: 'آسيا', af: 'أفريقيا', eu: 'أوروبا', na: 'أمريكا الشمالية والوسطى', sa: 'أمريكا الجنوبية', oc: 'أوقيانوسيا' };
+const CONTINENTS_EN = { as: 'Asia', af: 'Africa', eu: 'Europe', na: 'North & Central America', sa: 'South America', oc: 'Oceania' };
 
 // 'SA' → 🇸🇦 (regional-indicator letters; Discord draws them as the flag).
 const flagEmoji = (code) => [...code.toUpperCase()].map(c => String.fromCodePoint(0x1F1E6 + c.charCodeAt(0) - 65)).join('');
 
+// Extra spellings people really type: short English names and Arabic written in Latin letters («masr»).
+const EXTRA = {
+  EG: ['masr', 'misr', 'msr'], SA: ['saudi', 'saudia', 'el saudia', 'alsaudia', 'السعوديه'], AE: ['emirates', 'emarat', 'el emarat', 'alemarat'],
+  KW: ['kwt', 'el kuwait'], LB: ['lebnan', 'lubnan', 'libnan'], SY: ['suria', 'sorya', 'souria', 'syria arab republic'],
+  IQ: ['el3raq', 'el iraq', 'al iraq', 'iraaq'], JO: ['urdun', 'el urdon', 'al urdun', 'ordon'], PS: ['falastin', 'filastin', 'phalastine'],
+  MA: ['maghrib', 'el maghrib', 'al maghrib', 'marocco'], DZ: ['jazair', 'el djazair', 'djazair', 'aljazair'], TN: ['tunis'], LY: ['libia'],
+  YE: ['yaman', 'el yaman'], QA: ['qatr', 'katar'], BH: ['bahrein', 'el bahrain'], OM: ['3oman', 'omaan'], SD: ['soudan', 'el sudan'],
+  TR: ['turkiye', 'turkia', 'torkia'], GB: ['great britain', 'u.k', 'britania'], US: ['u.s.a', 'u.s', 'the us', 'the usa', 'the united states'],
+  KR: ['korea'], CN: ['prc'], NL: ['the netherlands'], CZ: ['czech'], PH: ['the philippines'],
+};
+
 const COUNTRIES = RAW.trim().split('\n').map((line) => {
   const [code, ar, en, capAr, capEn, aliases, cont, easy] = line.split('|');
-  const names = [ar, en, ...(aliases ? aliases.split(',') : [])].map(s => s.trim()).filter(Boolean);
+  const names = [ar, en, ...(aliases ? aliases.split(',') : []), ...(EXTRA[code] || [])].map(s => s.trim()).filter(Boolean);
   const keys = [...new Set(names.map(normalize).filter(Boolean))];
   return { code, ar, en, capAr, capEn, continent: cont, continentAr: CONTINENTS[cont], easy: easy === 'e', flag: flagEmoji(code), keys };
 }).filter(c => c.code !== 'XK' || true);
@@ -242,4 +254,4 @@ function pick(list, n, rng = Math.random) {
   return pool.slice(0, n);
 }
 
-module.exports = { COUNTRIES, FLAGGABLE, CONTINENTS, flagEmoji, matches, isPlace, pick };
+module.exports = { COUNTRIES, FLAGGABLE, CONTINENTS, CONTINENTS_EN, flagEmoji, matches, isPlace, pick };

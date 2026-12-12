@@ -60,7 +60,9 @@ async function gateInteraction(interaction) {
     }
 
     if (isCmd && !staffCmd && interaction.options && interaction.options.data) {
-      const hit = interaction.options.data.some(o => o.type === 6 && o.user && o.user.id !== uid && ids.has(o.user.id));
+      // Subcommands (like /gift potion) keep their options one or two levels down, so look there too.
+      const flat = (list) => (list || []).flatMap(o => [o, ...flat(o.options)]);
+      const hit = flat(interaction.options.data).some(o => o.type === 6 && o.user && o.user.id !== uid && ids.has(o.user.id));
       if (hit) {
         await interaction.reply({ content: '❌ You can\'t do that with this user.', flags: 64 }).catch(() => {});
         return true;

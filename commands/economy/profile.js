@@ -10,7 +10,8 @@ module.exports = {
 
   async execute(interaction) {
     const user = interaction.options.getUser('user') || interaction.user;
-    if (user.bot) return interaction.editReply('❌ Bots do not have a profile.');
+    const lang = require('../../utils/i18n.js').of(interaction);
+    if (user.bot) return interaction.editReply(lang === 'ar' ? '❌ البوتات ليس لها ملف شخصي.' : '❌ Bots do not have a profile.');
 
     // Prefer the server nickname when the member is in this server.
     let name = user.globalName || user.username;
@@ -26,12 +27,12 @@ module.exports = {
     // A picture in the member's own style; the classic embed is the fallback (no canvas module, or any error).
     try {
       const data = await views.profileData(user.id);
-      const payload = await ui.profilePayload({ viewerId: interaction.user.id, userId: user.id, name, avatarUrl, data });
+      const payload = await ui.profilePayload({ viewerId: interaction.user.id, userId: user.id, name, avatarUrl, data, lang });
       if (payload) return interaction.editReply(payload);
     } catch (err) {
       console.error('[UI] profile picture failed, using the embed:', err);
     }
-    const embed = await views.buildProfile(user.id, name, avatarUrl);
+    const embed = await views.buildProfile(user.id, name, avatarUrl, lang);
     await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
   },
 };

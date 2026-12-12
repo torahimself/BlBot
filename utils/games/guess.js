@@ -23,17 +23,28 @@ function questions(mode, rounds, rng = Math.random) {
 }
 
 const maskOf = (name) => [...name].map(ch => (ch === ' ' ? '   ' : '﹏')).join(' ');
+const { CONTINENTS_EN } = require('./countries.js');
+/** «مصر · Egypt» — the answer always shows both names, the game's language first. */
+const bothNames = (s, c) => (s.lang === 'en' ? `${c.en} · ${c.ar}` : `${c.ar} · ${c.en}`);
+const firstOf = (name, lang) => (lang === 'ar' && name.startsWith('ال') ? name.slice(2, 3) : [...name][0]);
 
 function promptEmbed(s, q, n, total, hint) {
   const c = q.country;
-  const e = new EmbedBuilder().setColor(0xFEE75C).setTitle(`🌍 الجولة ${n}/${total}`);
+  const T = (en, ar) => s.T(en, ar);
+  const e = new EmbedBuilder().setColor(0xFEE75C).setTitle(T(`🌍 Round ${n}/${total}`, `🌍 الجولة ${n}/${total}`));
   if (s.options.mode === 'capital') {
-    e.setDescription(`🏛️ **${c.capAr}** هي عاصمة أي دولة؟\n\nاكتب اسم الدولة في الشات!`);
+    e.setDescription(T(`🏛️ **${c.capEn}** is the capital of which country?\n\nType the country in the chat (English or Arabic)!`, `🏛️ **${c.capAr}** هي عاصمة أي دولة؟\n\nاكتب اسم الدولة في الشات (عربي أو إنجليزي)!`));
   } else {
-    e.setDescription(`# ${c.flag}\nما اسم هذه الدولة؟ اكتبها في الشات!`);
+    e.setDescription(T(`# ${c.flag}\nWhich country is this? Type it in the chat (English or Arabic)!`, `# ${c.flag}\nما اسم هذه الدولة؟ اكتبها في الشات (عربي أو إنجليزي)!`));
   }
-  if (hint) e.addFields({ name: '💡 تلميح', value: `القارة: **${c.continentAr}**\nالاسم: ${maskOf(c.ar)}  (${[...c.ar].filter(x => x !== ' ').length} حروف)\nيبدأ بحرف **${[...c.ar][0] === 'ا' && c.ar.startsWith('ال') ? c.ar.slice(2, 3) : [...c.ar][0]}**` });
-  e.setFooter({ text: `لديك ${Math.round(g.roundMs / 1000)} ثانية` });
+  if (hint) {
+    const name = s.lang === 'en' ? c.en : c.ar;
+    const letters = [...name].filter(x => x !== ' ').length;
+    e.addFields({ name: T('💡 Hint', '💡 تلميح'), value: T(
+      `Continent: **${CONTINENTS_EN[c.continent]}**\nName: ${maskOf(name)}  (${letters} letters)\nStarts with **${firstOf(name, 'en')}**`,
+      `القارة: **${c.continentAr}**\nالاسم: ${maskOf(name)}  (${letters} حروف)\nيبدأ بحرف **${firstOf(name, 'ar')}**`) });
+  }
+  e.setFooter({ text: T(`You have ${Math.round(g.roundMs / 1000)} seconds`, `لديك ${Math.round(g.roundMs / 1000)} ثانية`) });
   return e;
 }
 
@@ -50,7 +61,7 @@ async function start(s) {
   s.data.current = null;
   const qs = questions(mode, rounds).map(country => ({ country }));
 
-  await s.channel.send({ content: `🌍 **خمّن الدولة** — ${mode === 'capital' ? 'من العاصمة' : 'من العلم'} · ${rounds} جولات · أول إجابة صحيحة تأخذ النقطة!`, allowedMentions: { parse: [] } });
+  await s.channel.send({ content: s.T(`🌍 **Guess the country** — ${mode === 'capital' ? 'from the capital' : 'from the flag'} · ${rounds} rounds · the first right answer takes the point! (English or Arabic)`, `🌍 **خمّن الدولة** — ${mode === 'capital' ? 'من العاصمة' : 'من العلم'} · ${rounds} جولات · أول إجابة صحيحة تأخذ النقطة! (عربي أو إنجليزي)`), allowedMentions: { parse: [] } });
   await sleep(2500);
 
   for (let i = 0; i < qs.length; i++) {
@@ -73,12 +84,13 @@ async function start(s) {
 
     if (cur.winner) {
       s.data.scores.set(cur.winner, (s.data.scores.get(cur.winner) || 0) + 1);
-      await s.channel.send({ content: `✅ ${s.mention(cur.winner)} أجاب صحيحًا: **${q.country.ar}** ${q.country.flag}  (+1)`, allowedMentions: { parse: [] } });
+      const cap = s.options.mode === 'capital' ? '' : s.T(` — capital: ${q.country.capEn}`, ` — العاصمة: ${q.country.capAr}`);
+      await s.channel.send({ content: s.T(`✅ ${s.mention(cur.winner)} got it: **${bothNames(s, q.country)}** ${q.country.flag}  (+1)${cap}`, `✅ ${s.mention(cur.winner)} أجاب صحيحًا: **${bothNames(s, q.country)}** ${q.country.flag}  (+1)${cap}`), allowedMentions: { parse: [] } });
     } else {
-      await s.channel.send(`⌛ انتهى الوقت! الجواب: **${q.country.ar}** ${q.country.flag}`);
+      await s.channel.send({ content: s.T(`⌛ Time's up! The answer: **${bothNames(s, q.country)}** ${q.country.flag}`, `⌛ انتهى الوقت! الجواب: **${bothNames(s, q.country)}** ${q.country.flag}`), allowedMentions: { parse: [] } });
     }
     if ((i + 1) % 4 === 0 && i + 1 < qs.length) {
-      await s.channel.send({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle('📊 النتائج حتى الآن').setDescription(scoreboard(s))], allowedMentions: { parse: [] } });
+      await s.channel.send({ embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(s.T('📊 Scores so far', '📊 النتائج حتى الآن')).setDescription(scoreboard(s))], allowedMentions: { parse: [] } });
     }
     await sleep(2500);
   }
@@ -90,8 +102,8 @@ async function start(s) {
   const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
   if (!fin) return;
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle('🏁 انتهت اللعبة')
-      .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(' و ')}` : 'لا يوجد فائز'}${fin.noteText}`)],
+    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
+      .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
     allowedMentions: { parse: [] },
   });
 }
@@ -112,7 +124,8 @@ function onMessage(s, message) {
 }
 
 module.exports = {
-  type: 'guess', title: 'خمّن الدولة', emoji: '🌍', min: g.min, max: g.max,
+  type: 'guess', title: 'خمّن الدولة', titleEn: 'Guess the country', emoji: '🌍', min: g.min, max: g.max,
   blurb: 'تظهر أعلام (أو عواصم) وعلى اللاعبين تخمين الدولة بأسرع ما يمكن. الأكثر نقاطًا يفوز!',
+  blurbEn: 'Flags (or capitals) appear and players race to name the country — in English or Arabic. Most points wins!',
   start, onMessage, questions,
 };

@@ -15,10 +15,13 @@ module.exports = {
       .addChoices({ name: 'On', value: 'on' }, { name: 'Off', value: 'off' })),
 
   async execute(interaction) {
+    const i18n = require('../../utils/i18n.js');
+    const T = i18n.T(i18n.of(interaction));
     const on = interaction.options.getString('notifications') === 'on';
     await drops.setDmPref(interaction.user.id, on);
     await interaction.editReply(on
-      ? '🔔 Random-drop DMs are **on**. You will be told when you find something.'
-      : '🔕 Random-drop DMs are **off**. You will still receive your drops — check **/inventory** — you just will not be messaged about them.\n-# This only affects drop messages, never moderation notices.');
+      ? T('🔔 Random-drop DMs are **on**. You will be told when you find something.', '🔔 رسائل الهدايا العشوائية **مفعّلة**. سأخبرك عندما تجد شيئًا.')
+      : T('🔕 Random-drop DMs are **off**. You will still receive your drops — check **/inventory** — you just will not be messaged about them.\n-# This only affects drop messages, never moderation notices.',
+          '🔕 رسائل الهدايا العشوائية **متوقفة**. ستصلك هداياك — انظر **/inventory** — لكن بدون رسالة.\n-# هذا يخص رسائل الهدايا فقط، وليس تنبيهات الإدارة.'));
   },
 };

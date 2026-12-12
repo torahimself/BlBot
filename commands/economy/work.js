@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const db = require('../../utils/economy/database.js');
+const i18n = require('../../utils/i18n.js');
 const allowedChannels = ['1415933682748751923', '1464140979148689550'];
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -23,8 +24,9 @@ module.exports = {
         .setDefaultMemberPermissions(PermissionFlagsBits.SendMessages),
 
     async execute(interaction) {
+        const lang = i18n.of(interaction), T = i18n.T(lang);
         if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(`❌ This command can only be used in <#1415933682748751923> or <#1464140979148689550>.`);
+            return interaction.editReply(i18n.onlyIn(lang, allowedChannels));
         }
 
         const userId = interaction.user.id;
@@ -54,14 +56,14 @@ module.exports = {
                 const timeLeft = Math.max(0, lastWorkTime + COOLDOWN_MS - now);
                 const hoursLeft = Math.floor(timeLeft / (1000 * 60 * 60));
                 const minutesLeft = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
-                return interaction.editReply(`⏰ You can work again in **${hoursLeft}h ${minutesLeft}m**.`);
+                return interaction.editReply(T(`⏰ You can work again in **${hoursLeft}h ${minutesLeft}m** (<t:${Math.floor((lastWorkTime + COOLDOWN_MS) / 1000)}:t>).`, `⏰ يمكنك العمل مرة أخرى بعد **${hoursLeft} ساعة و${minutesLeft} دقيقة** (<t:${Math.floor((lastWorkTime + COOLDOWN_MS) / 1000)}:t>).`));
             }
 
             console.log(`[WORK] ${userId} earned ${reward} (lastWorkTime -> ${now})`);
-            await interaction.editReply(`💼 You worked hard and earned **${reward}** coins! ${isAdmin ? '' : 'Come back tomorrow for more.'}`);
+            await interaction.editReply(T(`💼 You worked hard and earned **${reward}** coins! ${isAdmin ? '' : 'Come back tomorrow for more.'}`, `💼 عملت بجد وكسبت **${reward}** عملة! ${isAdmin ? '' : 'عد غدًا للمزيد.'}`) + i18n.firstTimeHint(interaction));
         } catch (err) {
             console.error('[WORK] Failed:', err);
-            await interaction.editReply('❌ Something went wrong while working. Please try again.');
+            await interaction.editReply(T('❌ Something went wrong while working. Please try again.', '❌ حدث خطأ أثناء العمل. حاول مرة أخرى.'));
         }
     }
 };

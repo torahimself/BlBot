@@ -175,6 +175,11 @@ const settings = {
     event_halloween2026_bronze: { name: 'Pumpkin Warden',    emoji: '🎃', eventName: 'Halloween Haunting', tierLabel: 'Bronze', tierEmoji: '🥉', rank: 1 },
     event_halloween2026_silver: { name: 'Crypt Keeper',      emoji: '🕸️', eventName: 'Halloween Haunting', tierLabel: 'Silver', tierEmoji: '🥈', rank: 2 },
     event_halloween2026_gold:   { name: 'Phantom Sovereign', emoji: '👻', eventName: 'Halloween Haunting', tierLabel: 'Gold',   tierEmoji: '🥇', rank: 3 },
+    event_christmas2026_bronze: { name: 'Gingerbread Pal',   emoji: 'ico:xm_t1', eventName: 'Winter Wonderland', tierLabel: 'Bronze', tierEmoji: '🥉', rank: 1 },
+    event_christmas2026_silver: { name: 'Snow Buddy',        emoji: 'ico:xm_t2', eventName: 'Winter Wonderland', tierLabel: 'Silver', tierEmoji: '🥈', rank: 2 },
+    event_christmas2026_gold:   { name: 'Wreath Keeper',     emoji: 'ico:xm_t3', eventName: 'Winter Wonderland', tierLabel: 'Gold',   tierEmoji: '🥇', rank: 3 },
+    // Only ONE member can ever own this: the first to reach the maximum Cookies in the event.
+    event_christmas2026_star:   { name: 'Star of Winter',    emoji: 'ico:xm_t4', eventName: 'Winter Wonderland', tierLabel: 'First to the max', tierEmoji: '⭐', rank: 4 },
   },
 
   // ── Night roles ───────────────────────────────────────────────────────────
@@ -197,8 +202,10 @@ const settings = {
   // For the next season (Christmas …) copy the block, give it a new id + dates and point `current` at it.
   // Item `kind`: 'title' (shows next to the name), 'theme' (card colours — defined in utils/ui/themes.js with the
   // same id in `shop`), 'background' (picture behind the card — defined in utils/ui/backgrounds.js with unlock {shop: id}).
+  // Item kind 'extra' = a card sticker (Festive Hat, Gift …): owners wear one on their /profile picture, picked in
+  // /profile → Customize → Sticker. The hat sits on top of the avatar; the others sit at its bottom corner.
   seasonalShop: {
-    current: 'autumn-2026',
+    current: 'winter-2026',
     list: {
       'autumn-2026': {
         id: 'autumn-2026',
@@ -220,7 +227,33 @@ const settings = {
           { id: 'theme_mist',    kind: 'theme', price: 9000,  name: 'Paper Lantern',     emoji: 'ico:s_lantern', blurb: 'A warm paper-and-ink light card drawn like a contour map.' },
           // card backgrounds
           { id: 'bg_leaves',     kind: 'background', price: 12000, name: 'Leaf Skeletons', emoji: 'ico:s_veins', blurb: 'Glowing leaf-vein networks under dark water.' },
-          { id: 'bg_harvest',    kind: 'background', price: 18000, name: 'Black Sun Harvest', emoji: 'ico:s_eclipse', blurb: 'An eclipse over burning wheat fields.' },
+          { id: 'bg_harvest',    kind: 'background', price: 18000, name: 'Sacrificial Star', emoji: 'ico:s_eclipse', blurb: 'An eclipse over burning wheat fields.' },
+        ],
+      },
+      'winter-2026': {
+        id: 'winter-2026',
+        name: 'Winter Market',
+        emoji: 'ico:xm_shop',
+        // Opens with the Christmas event and stays open 3 days after it ends, so members can spend the coins the
+        // event pays out. Keep startAt the same as events.list['christmas-2026'].startAt when you move the dates.
+        startAt: '2026-12-20T00:00:00+03:00',    // Sun 20 Dec 2026 00:00 Riyadh
+        durationDays: 10,                         // closes Wed 30 Dec 00:00 Riyadh
+        announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
+        items: [
+          // card colours
+          { id: 'xm_theme_cane',   kind: 'theme', price: 6000,  name: 'Candy Cane',     emoji: 'ico:xm_th1', blurb: 'Red and white stripes, sweet as peppermint.' },
+          { id: 'xm_theme_cocoa',  kind: 'theme', price: 6000,  name: 'Hot Cocoa',      emoji: 'ico:xm_th2', blurb: 'Warm chocolate brown with marshmallow cream.' },
+          { id: 'xm_theme_bauble', kind: 'theme', price: 9000,  name: 'Frosted Bauble', emoji: 'ico:xm_th3', blurb: 'Icy blue glass with a silver frost.' },
+          { id: 'xm_theme_pine',   kind: 'theme', price: 9000,  name: 'Snowy Pine',     emoji: 'ico:xm_th4', blurb: 'Deep evergreen dusted with fresh snow.' },
+          // card backgrounds
+          // (pictures: assests/backgrounds/xm_pixel_snowfall.png and xm_neon_snowflakes.jpg; delete a line to drop one)
+          { id: 'xm_bg_pixelsnow', kind: 'background', price: 15000, name: 'Pixel Snowfall',  emoji: 'ico:xm_snow', blurb: 'Pixel snow drifting down a twilight-blue sky.' },
+          { id: 'xm_bg_neonsnow',  kind: 'background', price: 15000, name: 'Neon Snowflakes', emoji: 'ico:xm_snow', blurb: 'Glowing blue and pink snowflakes in the dark.' },
+          // card stickers (extras): wear one on your profile picture
+          { id: 'xm_x_hat',        kind: 'extra', price: 5000,  name: 'Festive Hat',       emoji: 'ico:xm_hat',     blurb: 'A red-and-white hat that sits on your avatar.' },
+          { id: 'xm_x_gift',       kind: 'extra', price: 4000,  name: 'Gift Box',          emoji: 'ico:xm_gift',    blurb: 'A wrapped present next to your avatar.' },
+          { id: 'xm_x_snow',       kind: 'extra', price: 3000,  name: 'Snowflake',         emoji: 'ico:xm_snow',    blurb: 'A sparkling snowflake next to your avatar.' },
+          { id: 'xm_x_pudding',    kind: 'extra', price: 4000,  name: 'Christmas Pudding', emoji: 'ico:xm_pudding', blurb: 'A plum pudding with holly, next to your avatar.' },
         ],
       },
     },
@@ -232,7 +265,9 @@ const settings = {
   events: {
     // Halloween 2026 is over and its rewards were paid, so nothing is active. The block below is kept as a
     // TEMPLATE: copy it for Christmas, then set `current` to the new id (the /event command comes back by itself).
-    current: null,
+    // Christmas 2026 is set up below. Change its startAt / durationDays to move it (keep the Winter Market's startAt
+    // the same). Before the start /event shows a countdown; Cookies count only between start and end.
+    current: 'christmas-2026',
     list: {
       'halloween-2026': {
         id: 'halloween-2026',
@@ -280,6 +315,48 @@ const settings = {
             title: { id: 'event_halloween2026_gold',   name: 'Phantom Sovereign', emoji: '👻' } },
         ],
       },
+      'christmas-2026': {
+        id: 'christmas-2026',
+        name: 'Winter Wonderland',
+        nameAr: 'أرض العجائب الشتوية',
+        emoji: '🎄',
+        color: 0xC0392B,                           // embed colour (Halloween used orange)
+        // The event's points. Halloween's were Candy 🍬.
+        unit: { name: 'Cookies', nameAr: 'كوكيز', emoji: '🍪' },
+        // Starts Sun 20 Dec 2026 00:00 Riyadh and runs 7 days (ends Sun 27 Dec 00:00), so Christmas Day is inside
+        // it. Change this line to move it.
+        startAt: '2026-12-20T00:00:00+03:00',
+        durationDays: 7,   // 20 Dec 00:00 → 27 Dec 00:00 Riyadh
+        progressChannelId: null,
+        announceChannelId: null,
+        // The first member to reach the maximum (100 Cookies) gets a shout-out here AND the one-of-a-kind title below.
+        firstTo100ChannelId: '1371848739156922399',
+        firstTo100MentionUserId: '1498610562819690616',
+        firstTo100Title: { id: 'event_christmas2026_star', name: 'Star of Winter', emoji: 'ico:xm_t4' },
+        // Same scoring as Halloween: 30 voice + 30 typing + 40 party games = 100 max per member.
+        points: {
+          voiceMax: 30,
+          textMax: 30,
+          gamesMax: 40,
+          voiceMinutesPerPoint: 8,    // 30 Cookies = 4 h of eligible voice
+          textCharsPerPoint: 120,     // 30 Cookies = 3,600 eligible characters
+          pointsPerGame: 5,           // each finished party game = 5 Cookies (8 games = 40)
+          gamesPerDayMax: 3,
+          qualifyAt: 40,
+        },
+        // Cumulative, like Halloween: reaching Gold pays Bronze + Silver + Gold to everyone with 40+ Cookies.
+        tiers: [
+          { key: 'bronze', label: 'Bronze', emoji: '🥉', target: 3000,
+            coins: 9500,  textPotions: 1, voicePotions: 1,
+            title: { id: 'event_christmas2026_bronze', name: 'Gingerbread Pal', emoji: 'ico:xm_t1' } },
+          { key: 'silver', label: 'Silver', emoji: '🥈', target: 5000,
+            coins: 15000, textPotions: 1, voicePotions: 1,
+            title: { id: 'event_christmas2026_silver', name: 'Snow Buddy',      emoji: 'ico:xm_t2' } },
+          { key: 'gold',   label: 'Gold',   emoji: '🥇', target: 7500,
+            coins: 30000, textPotions: 2, voicePotions: 2,
+            title: { id: 'event_christmas2026_gold',   name: 'Wreath Keeper',   emoji: 'ico:xm_t3' } },
+        ],
+      },
     },
   },
 };
@@ -312,9 +389,10 @@ function validate(s = settings) {
   const ev = s.events.list[s.events.current];
   if (ev) {
     const tg = ev.tiers.map(t => t.target);
-    if (!(tg[0] < tg[1] && tg[1] < tg[2])) problems.push('event tier targets must increase');
+    if (!tg.length || tg.some((x, i) => i && !(x > tg[i - 1]))) problems.push('event tier targets must increase');
     if (!Number.isFinite(Date.parse(ev.startAt))) problems.push('event startAt is not a valid date');
     for (const t of ev.tiers) if (!s.eventTitles[t.title.id]) problems.push(`title ${t.title.id} is missing from eventTitles`);
+    if (ev.firstTo100Title && !s.eventTitles[ev.firstTo100Title.id]) problems.push(`title ${ev.firstTo100Title.id} is missing from eventTitles`);
   }
   if (problems.length) throw new Error('Invalid economy settings:\n - ' + problems.join('\n - '));
   return true;

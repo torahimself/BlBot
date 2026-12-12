@@ -10,6 +10,7 @@ const cfg = require('./config.js');
 const { foldLetters } = require('./arabic.js');
 const session = require('./session.js');
 const dbx = require('../economy/engine/dbx.js');
+const i18n = require('../i18n.js');
 
 const GAMES = {
   guess:      () => require('./guess.js'),
@@ -27,8 +28,11 @@ const fold = (w) => foldLetters(String(w || '').toLowerCase()).replace(/\s+/g, '
 const WORDS = new Map();
 for (const [type, words] of Object.entries(cfg.trigger.words)) for (const w of words) WORDS.set(fold(w), type);
 
-/** → { type, bet } | { error } | null (not a trigger) */
-function parseTrigger(content) {
+/**
+ * → { type, bet[, wordLang] } | { type, error } | null (not a trigger).
+ * wordLang 'en' when the game word was English («.flag»). `lang` picks the language of an error.
+ */
+function parseTrigger(content, lang) {
   const sign = cfg.trigger.sign;
   if (typeof content !== 'string' || !content.startsWith(sign)) return null;
   const parts = content.slice(sign.length).trim().split(/\s+/).filter(Boolean);
@@ -40,19 +44,22 @@ function parseTrigger(content) {
     if (type) rest = parts.slice(2);
   }
   if (!type) return null;
+  const wordLang = /^[a-z_]+$/i.test(parts[0]) ? 'en' : null;
+  const L = lang || wordLang || i18n.DEFAULT;
+  const withLang = (o) => (wordLang ? { ...o, wordLang } : o);
   // ".انسان حيوان نبات جماد بلاد 200" — the category words are decoration.
   if (type === 'categories') while (rest.length && ['حيوان', 'نبات', 'جماد', 'بلاد'].includes(fold(rest[0]))) rest.shift();
   let bet = 0;
   if (rest.length) {
     const n = parseAmount(rest[0]);
-    if (n === null) return { type, bet: 0 };                         // a plain word after the trigger: just a free game
+    if (n === null) return withLang({ type, bet: 0 });                // a plain word after the trigger: just a free game
     if (!(n >= cfg.trigger.minBet)) {
-      return { type, error: `❌ أقل رهان هو **${cfg.trigger.minBet}** عملة (أو اتركه فارغًا للعب المجاني).` };
+      return withLang({ type, error: i18n.tr(L, `❌ The smallest bet is **${cfg.trigger.minBet}** coins (or leave it out for a free game).`, `❌ أقل رهان هو **${cfg.trigger.minBet}** عملة (أو اتركه فارغًا للعب المجاني).`) });
     }
-    if (!Number.isSafeInteger(n)) return { type, error: '❌ هذا الرقم كبير جدًا.' };
+    if (!Number.isSafeInteger(n)) return withLang({ type, error: i18n.tr(L, '❌ That number is too big.', '❌ هذا الرقم كبير جدًا.') });
     bet = n;
   }
-  return { type, bet };
+  return withLang({ type, bet });
 }
 
 /**
@@ -81,23 +88,25 @@ function isHelpCommand(content) {
   return parts.length === 1 && HELP_WORDS.has(fold(parts[0]));
 }
 
-function helpEmbed() {
+function helpEmbed(lang = 'ar') {
   const { EmbedBuilder } = require('discord.js');
   const sg = cfg.trigger.sign;
-  const n = (d) => (d.min <= 1 ? `1–${d.max}` : `${d.min}–${d.max}`) + ' لاعبين';
-  const line = (emoji, title, cmd, d, text) => `${emoji} **${title}** — \`${sg}${cmd}\` · ${n(d)}\n${text}`;
-  return new EmbedBuilder().setColor(0x5865F2).setTitle('🎮 الألعاب')
+  const T = i18n.T(lang);
+  const n = (d) => (d.min <= 1 ? `1–${d.max}` : `${d.min}–${d.max}`) + T(' players', ' لاعبين');
+  const line = (emoji, title, cmd, cmdEn, d, text) => `${emoji} **${title}** — \`${sg}${cmd}\` ${T('or', 'أو')} \`${sg}${cmdEn}\` · ${n(d)}\n${text}`;
+  return new EmbedBuilder().setColor(0x5865F2).setTitle(T('🎮 Games', '🎮 الألعاب'))
     .setDescription([
-      line('🌍', 'أعلام', 'علم', cfg.guess, 'خمّن الدولة من علمها، الأسرع يفوز.'),
-      line('🏛️', 'عواصم', 'عاصمة', cfg.guess, 'خمّن الدولة من عاصمتها.'),
-      line('📍', 'جيو', 'جيو', cfg.geo, 'صورة من مكان حقيقي — اكتب اسم الدولة، والأقرب يأخذ نقاط أكثر.'),
-      line('🔤', 'ريبليكا', 'ريبليكا', cfg.categories, 'إنسان حيوان نبات جماد بلاد: حرف وخمس فئات، اكتب كلمة صحيحة بالحرف في 15 ثانية.'),
-      line('⚡', 'أسرع كتابة', 'كتابة', cfg.typing, 'اكتب الجملة قبل الجميع.'),
-      line('🧮', 'حساب سريع', 'حساب', cfg.math, 'مسائل حساب تصعب، أول إجابة صحيحة تفوز.'),
-      line('🔗', 'سلسلة كلمات', 'سلسلة', cfg.chain, 'كلمة تبدأ بآخر حرف من التي قبلها، ومن يتأخر يخرج.'),
-      line('🎡', 'روليت الطرد', 'روليت', cfg.roulette, 'العجلة تختار لاعبًا يطرد غيره، آخر من يبقى يفوز.'),
-      line('🎭', 'مافيا', 'مافيا', cfg.mafia, 'المافيا تقتل ليلًا والمواطنون يصوّتون نهارًا.'),
-    ].join('\n\n') + `\n\n💰 أضف رهانًا بعد الأمر: \`${sg}علم 500\` · ⏹️ \`${sg}توقف\` يوقف لعبتك`);
+      line('🌍', T('Flags', 'أعلام'), 'علم', 'flag', cfg.guess, T('Guess the country from its flag — fastest answer wins.', 'خمّن الدولة من علمها، الأسرع يفوز.')),
+      line('🏛️', T('Capitals', 'عواصم'), 'عاصمة', 'capital', cfg.guess, T('Guess the country from its capital city.', 'خمّن الدولة من عاصمتها.')),
+      line('📍', T('Geo', 'جيو'), 'جيو', 'geo', cfg.geo, T('A photo from a real place — type the country; closer guesses score more.', 'صورة من مكان حقيقي — اكتب اسم الدولة، والأقرب يأخذ نقاط أكثر.')),
+      line('🔤', T('Replica (letters)', 'ريبليكا'), 'ريبليكا', 'letters', cfg.categories, T('Human, animal, plant, object, country: one letter, five categories — answer in Arabic within 15 seconds.', 'إنسان حيوان نبات جماد بلاد: حرف وخمس فئات، اكتب كلمة صحيحة بالحرف في 15 ثانية.')),
+      line('⚡', T('Typing race', 'أسرع كتابة'), 'كتابة', 'typing', cfg.typing, T('Type the sentence before everyone else (English sentences in English games).', 'اكتب الجملة قبل الجميع.')),
+      line('🧮', T('Quick maths', 'حساب سريع'), 'حساب', 'math', cfg.math, T('Sums that get harder — first right answer wins.', 'مسائل حساب تصعب، أول إجابة صحيحة تفوز.')),
+      line('🔗', T('Word chain', 'سلسلة كلمات'), 'سلسلة', 'chain', cfg.chain, T('Each word starts with the last letter of the one before; too slow and you are out.', 'كلمة تبدأ بآخر حرف من التي قبلها، ومن يتأخر يخرج.')),
+      line('🎡', T('Elimination wheel', 'روليت الطرد'), 'روليت', 'roulette', cfg.roulette, T('The wheel picks a player who kicks someone out — last one standing wins.', 'العجلة تختار لاعبًا يطرد غيره، آخر من يبقى يفوز.')),
+      line('🎭', T('Mafia', 'مافيا'), 'مافيا', 'mafia', cfg.mafia, T('The mafia kills at night, the town votes by day.', 'المافيا تقتل ليلًا والمواطنون يصوّتون نهارًا.')),
+    ].join('\n\n') + T(`\n\n💰 Add a bet after the command: \`${sg}flag 500\` · ⏹️ \`${sg}stop\` stops your game\n🌐 Answers count in Arabic **and** English · language: **/settings**`,
+                         `\n\n💰 أضف رهانًا بعد الأمر: \`${sg}علم 500\` · ⏹️ \`${sg}توقف\` يوقف لعبتك\n🌐 الإجابات تُقبل بالعربية **و**الإنجليزية · اللغة: **/settings**`));
 }
 
 /** ".توقف" → true (the message is the stop command). */
@@ -143,8 +152,7 @@ function stoppables(channelId, s) {
 }
 
 async function stopOne(t, message) {
-  const stoppedBy = `⏹️ أوقفها <@${message.author.id}>.`;
-  if (t.kind === 'session') return t.s.abort(stoppedBy);
+  if (t.kind === 'session') return t.s.abort(t.s.T(`⏹️ Stopped by <@${message.author.id}>.`, `⏹️ أوقفها <@${message.author.id}>.`));
   const client = message.client;
   if (t.kind === 'game') {
     const gm = require('../economy/gameManager.js');
@@ -152,7 +160,7 @@ async function stopOne(t, message) {
     const ch = message.channel;
     const msg = g.messageId && ch.messages ? await ch.messages.fetch(g.messageId).catch(() => null) : null;
     // Hands every stake back once (paidOut guard), cancels the timers and frees the players.
-    await gm.refundGame(g, client, `⏹️ أوقفها ${message.author.username}`);
+    await gm.refundGame(g, client, i18n.tr(g.lang || i18n.DEFAULT, `⏹️ Stopped by ${message.author.username}`, `⏹️ أوقفها ${message.author.username}`));
     if (msg) await msg.edit({ components: [] }).catch(() => {});
     return;
   }
@@ -162,7 +170,8 @@ async function stopOne(t, message) {
   const msg = d.messageId && message.channel.messages ? await message.channel.messages.fetch(d.messageId).catch(() => null) : null;
   dm.deleteDuel(d.id);
   if (d.started && d.amount > 0) await stakes.refundStakes([d.initiatorId, d.targetId], d.amount).catch(e => console.error('[Stop] duel refund failed:', e));
-  if (msg) await msg.edit({ content: `⏹️ تم إيقاف اللعبة.${d.started && d.amount > 0 ? ' 💸 تم إرجاع الرهانات.' : ''}`, components: [] }).catch(() => {});
+  const DT = i18n.T(d.lang || i18n.DEFAULT);
+  if (msg) await msg.edit({ content: DT('⏹️ The game was stopped.', '⏹️ تم إيقاف اللعبة.') + (d.started && d.amount > 0 ? DT(' 💸 Bets refunded.', ' 💸 تم إرجاع الرهانات.') : ''), components: [] }).catch(() => {});
 }
 
 /** Stops whatever game is running in this channel. Returns true when the message was a stop command. */
@@ -173,7 +182,7 @@ async function handleStop(message, s) {
   const mine = list.filter(t => staff || t.hosts.includes(message.author.id) || (t.kind === 'duel' && t.d.targetId === message.author.id));
   if (!mine.length) {
     const owner = list[0].owner;
-    const note = await message.reply({ content: `⛔ فقط من بدأ اللعبة (<@${owner}>) أو المشرف يستطيع إيقافها.`, allowedMentions: { parse: [] } }).catch(() => null);
+    const note = await message.reply({ content: i18n.tr(i18n.of(message), `⛔ Only the member who started the game (<@${owner}>) or a moderator can stop it.`, `⛔ فقط من بدأ اللعبة (<@${owner}>) أو المشرف يستطيع إيقافها.`), allowedMentions: { parse: [] } }).catch(() => null);
     if (note && typeof note.delete === 'function') setTimeout(() => note.delete().catch(() => {}), 6000);
     return true;
   }
@@ -188,7 +197,7 @@ const channelAllowed = (id) => !cfg.channels || !cfg.channels.length || cfg.chan
 async function startFromMessage(message, trig) {
   const def = GAMES[trig.type]();
   if (def.precheck) {                                       // e.g. the street-photo game needs its API token
-    const problem = def.precheck();
+    const problem = def.precheck(i18n.of(message.author.id, trig.wordLang));
     if (problem) { await message.reply({ content: problem, allowedMentions: { parse: [] } }).catch(() => {}); return { ok: false, silent: true }; }
   }
   const adapter = {
@@ -198,7 +207,9 @@ async function startFromMessage(message, trig) {
     editReply: (payload) => message.channel.send(payload),
   };
   const options = trig.type === 'capital' ? { mode: 'capital' } : {};
-  const r = await session.create({ type: def.type, def, interaction: adapter, bet: trig.bet, options });
+  // The game's language: the starter's /settings choice; without one, an English game word («.flag») means English.
+  const lang = i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (trig.wordLang || i18n.of(message.author.id));
+  const r = await session.create({ type: def.type, def, interaction: adapter, bet: trig.bet, options, lang });
   if (!r.ok && !r.silent) await message.reply({ content: r.error, allowedMentions: { parse: [] } }).catch(() => {});
   return r;
 }
@@ -215,21 +226,25 @@ async function handleMessage(message) {
 
     if (isStopCommand(message.content)) return await handleStop(message, s);
 
+    const whereGames = (lang) => i18n.tr(lang, '🎮 Games only work in: ', '🎮 الألعاب فقط في: ') + require('../gameChannels.js').IDS.map(id => `<#${id}>`).join(' • ');
     if (isHelpCommand(message.content)) {
+      const word = message.content.slice(cfg.trigger.sign.length).trim();
+      const lang = i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (/^[a-z]+$/i.test(word) ? 'en' : i18n.of(message.author.id));
       if (!channelAllowed(message.channel.id)) {
-        const note = await message.reply({ content: `🎮 الألعاب فقط في: ${require('../gameChannels.js').IDS.map(id => `<#${id}>`).join(' • ')}`, allowedMentions: { parse: [] } }).catch(() => null);
+        const note = await message.reply({ content: whereGames(lang), allowedMentions: { parse: [] } }).catch(() => null);
         if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
         return true;
       }
-      await message.reply({ embeds: [helpEmbed()], allowedMentions: { parse: [] } }).catch(() => {});
+      await message.reply({ embeds: [helpEmbed(lang)], allowedMentions: { parse: [] } }).catch(() => {});
       return true;
     }
 
-    const trig = parseTrigger(message.content);
-    if (!trig) return false;
+    const first = parseTrigger(message.content);
+    if (!first) return false;
+    const trig = i18n.hasChosen(message.author.id) ? parseTrigger(message.content, i18n.of(message.author.id)) : first;
     if (!channelAllowed(message.channel.id)) {
       // Tell them where games live (the notice removes itself so the channel stays clean).
-      const note = await message.reply({ content: `🎮 الألعاب فقط في: ${require('../gameChannels.js').IDS.map(id => `<#${id}>`).join(' • ')}`, allowedMentions: { parse: [] } }).catch(() => null);
+      const note = await message.reply({ content: whereGames(i18n.of(message.author.id, trig.wordLang)), allowedMentions: { parse: [] } }).catch(() => null);
       if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
       return true;
     }
@@ -247,8 +262,9 @@ async function handleInteraction(interaction) {
     const [, id, ...rest] = String(interaction.customId).split(':');
     const action = rest.join(':');
     const s = session.getSession(id);
+    const U = i18n.T(i18n.of(interaction));        // private replies: the clicker's language
     const reply = (content) => interaction.reply({ content, flags: 64 }).catch(() => {});
-    if (!s || s.status === 'done') return reply('⌛ هذه اللعبة انتهت.');
+    if (!s || s.status === 'done') return reply(U('⌛ This game has ended.', '⌛ هذه اللعبة انتهت.'));
 
     if (s.status === 'lobby' && ['join', 'leave', 'start', 'cancel'].includes(action)) {
       const uid = interaction.user.id;
@@ -260,31 +276,31 @@ async function handleInteraction(interaction) {
         await interaction.deferUpdate().catch(() => {});
         if (s.bet > 0 && typeof interaction.followUp === 'function') {       // proof that the bet was taken
           const bal = await require('../economy/shopManager.js').getBalance(uid).catch(() => null);
-          interaction.followUp({ content: `💰 تم سحب **${s.bet}** عملة كرهان${bal === null ? '' : ` — رصيدك الآن **${bal}**`}. الفائز يأخذ الجائزة كاملة.`, flags: 64 }).catch(() => {});
+          interaction.followUp({ content: U(`💰 **${s.bet}** coins were taken as your bet${bal === null ? '' : ` — your balance is now **${bal}**`}. The winner takes the whole pot.`, `💰 تم سحب **${s.bet}** عملة كرهان${bal === null ? '' : ` — رصيدك الآن **${bal}**`}. الفائز يأخذ الجائزة كاملة.`), flags: 64 }).catch(() => {});
         }
         return s.refreshLobby();
       }
       if (action === 'leave') {
-        if (!s.players.has(uid)) return reply('❌ أنت لست في اللوبي.');
+        if (!s.players.has(uid)) return reply(U('❌ You are not in the lobby.', '❌ أنت لست في اللوبي.'));
         await s.removePlayer(uid);
         await interaction.deferUpdate().catch(() => {});
         return s.refreshLobby();
       }
-      if (uid !== s.hostId) return reply('❌ فقط المضيف يستطيع ذلك.');
+      if (uid !== s.hostId) return reply(U('❌ Only the host can do that.', '❌ فقط المضيف يستطيع ذلك.'));
       if (action === 'cancel') {
         await interaction.deferUpdate().catch(() => {});
-        return s.abort('ألغى المضيف اللعبة.');
+        return s.abort(s.T('The host cancelled the game.', 'ألغى المضيف اللعبة.'));
       }
-      if (s.players.size < s.def.min) return reply(`❌ نحتاج ${s.def.min} لاعبين على الأقل.`);
+      if (s.players.size < s.def.min) return reply(U(`❌ At least ${s.def.min} players are needed.`, `❌ نحتاج ${s.def.min} لاعبين على الأقل.`));
       await interaction.deferUpdate().catch(() => {});
       return s.start();
     }
 
-    if (s.status !== 'running' || !s.def.onComponent) return reply('⌛ هذا الزر لم يعد متاحًا.');
+    if (s.status !== 'running' || !s.def.onComponent) return reply(U('⌛ This button is no longer active.', '⌛ هذا الزر لم يعد متاحًا.'));
     return await s.def.onComponent(s, interaction, action);
   } catch (err) {
     console.error('[Party] interaction failed:', err);
-    if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: '❌ حدث خطأ.', flags: 64 }).catch(() => {});
+    if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: i18n.tr(i18n.of(interaction), '❌ Something went wrong.', '❌ حدث خطأ.'), flags: 64 }).catch(() => {});
   }
 }
 

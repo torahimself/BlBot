@@ -24,22 +24,32 @@ const g = () => cfg.geo;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 const NOT_CONFIGURED = '⚙️ لعبة **جيو** غير مفعّلة — لا يوجد مصدر صور (انظر GEO_SETUP.md).';
+const NOT_CONFIGURED_EN = '⚙️ The **Geo** game is not set up — there is no photo source (see GEO_SETUP.md).';
+const { CONTINENTS_EN } = require('./countries.js');
 
 const maskOf = (name) => [...name].map(ch => (ch === ' ' ? '   ' : '﹏')).join(' ');
-const firstLetterOf = (ar) => (ar.startsWith('ال') ? ar.slice(2, 3) : [...ar][0]);
+const firstLetterOf = (name) => (name.startsWith('ال') ? name.slice(2, 3) : [...name][0]);
 const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
 
-function roundEmbed(q, n, total, hintLevel, withMap = false) {
+function roundEmbed(q, n, total, hintLevel, withMap = false, lang = 'ar') {
   const c = q.country;
-  const e = new EmbedBuilder().setColor(0x2ECC71).setTitle(`📍 الجولة ${n}/${total}`)
-    .setDescription(
+  const T = (en, ar) => (lang === 'en' ? en : ar);
+  const e = new EmbedBuilder().setColor(0x2ECC71).setTitle(T(`📍 Round ${n}/${total}`, `📍 الجولة ${n}/${total}`))
+    .setDescription(T(
+      '**Where was this photo taken?**\n' +
+      'Type the **country** in the chat (English or Arabic) — your first valid country is final, and two players can\'t pick the same one.\n' +
+      `The right country = **${score.MAX}** points; the closer you are, the more you get.`,
       '**أين التقطت هذه الصورة؟**\n' +
       'اكتب **اسم الدولة** في الشات (عربي أو إنجليزي) — أول اختيار صحيح الكتابة هو اختيارك النهائي، ولا يمكن لاعبين اثنين اختيار الدولة نفسها.\n' +
-      `الدولة الصحيحة = **${score.MAX}** نقطة، والأقرب إليها يأخذ نقاطًا أقل.`)
+      `الدولة الصحيحة = **${score.MAX}** نقطة، والأقرب إليها يأخذ نقاطًا أقل.`))
     .setImage(q.image.url)
-    .setFooter({ text: `${q.credit || '📷'} · لديك ${Math.round(g().roundMs / 1000)} ثانية` });
-  if (hintLevel >= 1) e.addFields({ name: '💡 تلميح ١', value: `القارة: **${c.continentAr}**` });
-  if (hintLevel >= 2) e.addFields({ name: '💡 تلميح ٢', value: `${maskOf(c.ar)}  (${[...c.ar].filter(x => x !== ' ').length} حروف)\nيبدأ بحرف **${firstLetterOf(c.ar)}**` });
+    .setFooter({ text: `${q.credit || '📷'} · ${T(`you have ${Math.round(g().roundMs / 1000)} seconds`, `لديك ${Math.round(g().roundMs / 1000)} ثانية`)}` });
+  if (hintLevel >= 1) e.addFields({ name: T('💡 Hint 1', '💡 تلميح ١'), value: T(`Continent: **${CONTINENTS_EN[c.continent]}**`, `القارة: **${c.continentAr}**`) });
+  if (hintLevel >= 2) {
+    const name = lang === 'en' ? c.en : c.ar;
+    const len = [...name].filter(x => x !== ' ').length;
+    e.addFields({ name: T('💡 Hint 2', '💡 تلميح ٢'), value: T(`${maskOf(name)}  (${len} letters)\nStarts with **${firstLetterOf(name)}**`, `${maskOf(name)}  (${len} حروف)\nيبدأ بحرف **${firstLetterOf(name)}**`) });
+  }
   return e;
 }
 
@@ -74,7 +84,8 @@ async function start(s) {
   let failures = 0;
 
   await s.channel.send({
-    content: `📍 **جيو** — ${rounds} جولات · صورة من مكان حقيقي وعليكم تخمين **الدولة**! اكتب اسم الدولة، أول اختيار هو النهائي، ولا تتكرر الدولة بين اللاعبين. الدولة الصحيحة = **${score.MAX}** نقطة.`,
+    content: s.T(`📍 **Geo** — ${rounds} rounds · a photo from a real place: guess the **country**! Type it (English or Arabic); your first pick is final and no two players can take the same country. The right country = **${score.MAX}** points.`,
+                 `📍 **جيو** — ${rounds} جولات · صورة من مكان حقيقي وعليكم تخمين **الدولة**! اكتب اسم الدولة (عربي أو إنجليزي)، أول اختيار هو النهائي، ولا تتكرر الدولة بين اللاعبين. الدولة الصحيحة = **${score.MAX}** نقطة.`),
     allowedMentions: { parse: [] },
   });
   await sleep(g().introMs);
@@ -84,8 +95,8 @@ async function start(s) {
     const q = await photos.findPhoto({ used });
     if (!q) {
       failures++;
-      await s.channel.send('⚠️ تعذّر جلب صورة لهذه الجولة.').catch(() => {});
-      if (failures >= 2) return s.abort('تعذّر جلب الصور — تم إلغاء اللعبة.');   // two rounds in a row
+      await s.channel.send(s.T('⚠️ Could not get a photo for this round.', '⚠️ تعذّر جلب صورة لهذه الجولة.')).catch(() => {});
+      if (failures >= 2) return s.abort(s.T('Could not get photos — the game was cancelled.', 'تعذّر جلب الصور — تم إلغاء اللعبة.'));   // two rounds in a row
       continue;
     }
     failures = 0;
@@ -96,9 +107,10 @@ async function start(s) {
     cur.finish = () => { if (!cur.resolved) { cur.resolved = true; cur.done(); } };
     s.data.current = cur;
 
-    const msg = await s.channel.send({ embeds: [roundEmbed(q, i + 1, rounds, 0)] });
-    const t1 = setTimeout(() => { if (!cur.resolved) msg.edit({ embeds: [roundEmbed(q, i + 1, rounds, 1)] }).catch(() => {}); }, Math.floor(g().roundMs / 3));
-    const t2 = setTimeout(() => { if (!cur.resolved) msg.edit({ embeds: [roundEmbed(q, i + 1, rounds, 2)] }).catch(() => {}); }, Math.floor(g().roundMs * 2 / 3));
+    const msg = await s.channel.send({ embeds: [roundEmbed(q, i + 1, rounds, 0, false, s.lang)] }).catch(() => null);
+    if (!msg) { cur.resolved = true; s.data.current = null; failures++; if (failures >= 2) return s.abort(s.T('Could not post the photo — the game was cancelled.', 'تعذّر نشر الصورة — تم إلغاء اللعبة.')); continue; }
+    const t1 = setTimeout(() => { if (!cur.resolved) msg.edit({ embeds: [roundEmbed(q, i + 1, rounds, 1, false, s.lang)] }).catch(() => {}); }, Math.floor(g().roundMs / 3));
+    const t2 = setTimeout(() => { if (!cur.resolved) msg.edit({ embeds: [roundEmbed(q, i + 1, rounds, 2, false, s.lang)] }).catch(() => {}); }, Math.floor(g().roundMs * 2 / 3));
     const end = setTimeout(() => cur.finish(), g().roundMs);
     cur.timers.push(t1, t2, end);
     for (const t of cur.timers) s.timers.add(t);
@@ -124,8 +136,8 @@ async function start(s) {
   const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
   if (!fin) return;
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle('🏁 انتهت اللعبة')
-      .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(' و ')}` : 'لا يوجد فائز'}${fin.noteText}`)],
+    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
+      .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
     allowedMentions: { parse: [] },
   }).catch(() => {});
 }
@@ -134,13 +146,14 @@ async function showResult(s, cur, rows, n, total) {
   const q = cur.q, truth = q.image;
   const link = mapLink(truth);
   const guessed = rows.filter(r => r.pin);
-  const lines = guessed.map((r, k) => `${NUM[k] || '▫️'} ${s.mention(r.id)} — ${r.pin.label} · ${r.right ? '✅ **صحيح**' : (r.km != null ? `**${score.formatKm(r.km)}** عن المكان الحقيقي` : '')} · **+${r.pts}**`);
+  const lines = guessed.map((r, k) => `${NUM[k] || '▫️'} ${s.mention(r.id)} — ${r.pin.label} · ${r.right ? s.T('✅ **right!**', '✅ **صحيح**') : (r.km != null ? s.T(`**${score.formatKm(r.km, 'en')}** from the real spot`, `**${score.formatKm(r.km)}** عن المكان الحقيقي`) : '')} · **+${r.pts}**`);
   const silent = rows.filter(r => !r.pin).map(r => s.mention(r.id));
-  if (silent.length) lines.push(`💤 ${silent.join(' ')} — لم يختاروا دولة (+0)`);
+  if (silent.length) lines.push(s.T(`💤 ${silent.join(' ')} — no country picked (+0)`, `💤 ${silent.join(' ')} — لم يختاروا دولة (+0)`));
 
+  const both = s.lang === 'en' ? `${q.country.en} · ${q.country.ar}` : `${q.country.ar} · ${q.country.en}`;
   const embed = new EmbedBuilder().setColor(guessed.length ? 0x2ECC71 : 0xE67E22)
-    .setTitle(`✅ الجواب: ${q.country.ar} ${q.country.flag} — الجولة ${n}/${total}`)
-    .setDescription(`${lines.join('\n') || 'لم يختر أحد دولة.'}${link ? `\n\n🌍 [الموقع الحقيقي على الخريطة](${link})${truth.page ? ` · [الصورة](${truth.page})` : ''}` : ''}`);
+    .setTitle(s.T(`✅ Answer: ${both} ${q.country.flag} — round ${n}/${total}`, `✅ الجواب: ${both} ${q.country.flag} — الجولة ${n}/${total}`))
+    .setDescription(`${lines.join('\n') || s.T('Nobody picked a country.', 'لم يختر أحد دولة.')}${link ? s.T(`\n\n🌍 [The real spot on the map](${link})${truth.page ? ` · [the photo](${truth.page})` : ''}`, `\n\n🌍 [الموقع الحقيقي على الخريطة](${link})${truth.page ? ` · [الصورة](${truth.page})` : ''}`) : ''}`);
 
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
   if (guessed.length && truth.lat != null) {
@@ -149,7 +162,7 @@ async function showResult(s, cur, rows, n, total) {
     if (png) {
       payload.files = [new AttachmentBuilder(png, { name: 'geo-result.png' })];
       embed.setImage('attachment://geo-result.png');
-      embed.setFooter({ text: '⭐ الموقع الحقيقي · الأرقام = ترتيب الدبابيس' });
+      embed.setFooter({ text: s.T('⭐ the real spot · numbers = pin order', '⭐ الموقع الحقيقي · الأرقام = ترتيب الدبابيس') });
     }
   }
   await s.channel.send(payload).catch(async () => { await s.channel.send({ embeds: [embed.setImage(null)], allowedMentions: { parse: [] } }).catch(() => {}); });
@@ -179,15 +192,15 @@ function onMessage(s, message) {
   const country = guess.parseGuess(message.content);
   if (!country) return;                                   // not a country → completely ignored
   if (cur.taken.has(country.code)) {                      // already someone's → say so, keep the player free to choose another
-    note(s, message, `⛔ **${country.ar}** اختارها لاعب آخر — اختر دولة أخرى.`);
+    note(s, message, s.T(`⛔ **${country.en}** was already taken by another player — pick a different country.`, `⛔ **${country.ar}** اختارها لاعب آخر — اختر دولة أخرى.`));
     return;
   }
   cur.taken.set(country.code, uid);
-  const pin = guess.pinOf(country);
+  const pin = guess.pinOf(country, s.lang);
   cur.guesses.set(uid, pin);
   s.markActive(uid);
   message.react('📍').catch(() => {});
-  note(s, message, `📍 تم تثبيت اختيارك: **${pin.label}**`);
+  note(s, message, s.T(`📍 Your pick is locked in: **${pin.label}**`, `📍 تم تثبيت اختيارك: **${pin.label}**`));
 
   // Everybody has chosen → the round closes right away (nobody can change anything anymore).
   if (s.ids.every(id => cur.guesses.has(id))) {
@@ -199,9 +212,10 @@ function onMessage(s, message) {
 }
 
 module.exports = {
-  type: 'geo', title: 'جيو — خمّن مكان الصورة', emoji: '📍', min: cfg.geo.min, max: cfg.geo.max,
-  blurb: 'تظهر صورة من مكان حقيقي في العالم. اكتب اسم الدولة — أول اختيار نهائي، ولا تتكرر الدولة بين اللاعبين. الدولة الصحيحة 40 نقطة!',
-  start, onMessage, precheck: () => (photos.isConfigured() ? null : NOT_CONFIGURED),
+  type: 'geo', title: 'جيو — خمّن مكان الصورة', titleEn: 'Geo — where was this photo taken?', emoji: '📍', min: cfg.geo.min, max: cfg.geo.max,
+  blurb: 'تظهر صورة من مكان حقيقي في العالم. اكتب اسم الدولة (عربي أو إنجليزي) — أول اختيار نهائي، ولا تتكرر الدولة بين اللاعبين. الدولة الصحيحة 40 نقطة!',
+  blurbEn: 'A photo from a real place in the world appears. Type the country (English or Arabic) — your first pick is final and no two players share a country. The right country is 40 points!',
+  start, onMessage, precheck: (lang) => (photos.isConfigured() ? null : (lang === 'en' ? NOT_CONFIGURED_EN : NOT_CONFIGURED)),
   // exported for tests
   findPhoto: (o) => photos.findPhoto(o), buildUrl: (...a) => photos.buildUrl(...a), bboxAround: (...a) => photos.bboxAround(...a),
   setFetch: net.setFetch, isConfigured: () => photos.isConfigured(), NOT_CONFIGURED, resolveRound,

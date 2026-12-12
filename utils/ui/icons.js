@@ -1,5 +1,6 @@
 'use strict';
-// BlBot's own icon set — pixel art drawn by code (see ./pixel.js), so it is original (no stock emoji).
+// BlBot's icon set: free pixel-art packs (assests/icons/src/pack.json, see assests/icons/CREDITS.md), with
+// code-drawn sprites (./pixel.js) as the fallback for any icon the packs don't cover.
 // Every icon is a 24x24 sprite: dark outline, drop shadow, light/mid/dark shading; rarity adds sparkles.
 //
 //   • On the picture cards a title's `emoji` can be "ico:<name>"; render.js's emoji() paints it from here.
@@ -55,7 +56,6 @@ const ICONS = {
   s_veins:   ['leaf',     '#2dd4bf', '#115e59', 'silver'],
   s_eclipse: ['eclipse',  '#fbbf24', '#451a03', 'gold'],
   s_glass:   ['gem',      '#f472b6', '#4338ca', 'silver'],
-  s_topo:    ['topo',     '#f5d78a', '#92400e', 'silver'],
   s_season:  ['leaf',     '#ffb347', '#b45309', 'gold'],
   // gothic / cute extras — not used by the bot yet, ready for titles, badges and shop items
   x_heart:   ['heart',    '#ff5fa2', '#c01a63', 'bronze'],
@@ -72,38 +72,46 @@ const ICONS = {
   x_shroom:  ['shroom',   '#ef4444', '#fff', 'bronze'],
   x_rose:    ['rose',     '#e11d48', '#9f1239', 'silver'],
   x_coffin:  ['coffin',   '#a0602a', '#5b3416', 'silver'],
-  x_dagger:  ['dagger',   '#c4cfe2', '#be123c', 'gold'],
-  x_eye:     ['eye',      '#a855f7', '#4c1d95', 'gold'],
   x_book:    ['book',     '#7c3aed', '#4c1d95', 'gold'],
   // everyday icons used on the profile / inventory cards (replace stock emoji)
-  x_coins:   ['coin',     '#e08a4e', '#2a8c80', 'bronze'],
+  x_coins:   ['coin',     '#e08a4e', '#2a8c80', 'bronze'],   // money bag (pack)
+  x_dagger:  ['dagger',   '#c4cfe2', '#be123c', 'gold'],
+  x_coin:    ['coin',     '#ffd24a', '#a3501a', 'bronze'],   // single gold coin (pack)
   x_hourglass:['hourglass','#ffd98a', '#b45309', 'bronze'],
   x_scroll:  ['book',     '#e5d3a3', '#92400e', 'bronze'],
-  x_headset: ['headset',  '#4aa8ff', '#1e3a8a', 'bronze'],
-  x_mic:     ['mic',      '#c4cfe2', '#4b5563', 'bronze'],
-  x_keys:    ['keyboard', '#c4cfe2', '#4b5563', 'bronze'],
-  x_calendar:['calendar', '#fff', '#ef4444', 'bronze'],
   x_pumpkin: ['pumpkin',  '#ff8a1f', '#c2410c', 'bronze'],
   x_shield:  ['shield',   '#4aa8ff', '#1e3a8a', 'bronze'],
   x_web:     ['web',      '#f3e8d2', '#3b2a4f', 'bronze'],
-  x_couch:   ['couch',    '#34d399', '#065f46', 'bronze'],
-  x_radio:   ['radio',    '#c4cfe2', '#4b5563', 'bronze'],
   x_candy:   ['candy',    '#ff5fa2', '#38bdf8', 'bronze'],
   x_dice:    ['dice',     '#ef4444', '#fff', 'bronze'],
-  x_crown:   ['crown',    '#fbbf24', '#7c2d12', 'bronze'],
   x_medal1:  ['medal',    '#ef4444', '#2563eb', 'bronze'],
   x_medal2:  ['medal_s',  '#ef4444', '#2563eb', 'bronze'],
   x_medal3:  ['medal_b',  '#ef4444', '#2563eb', 'bronze'],
-  x_gem_b:   ['gem',      '#4aa8ff', '#1e3a8a', 'bronze'],
-  x_gem_o:   ['gem',      '#ffb347', '#b45309', 'bronze'],
-  x_gem_g:   ['gem',      '#34d399', '#065f46', 'bronze'],
+  // Christmas 2026 — ready for the seasonal shop / event (pictures from Caz's free Festive packs)
+  xm_event:  ['star',     '#34d399', '#065f46', 'gold'],     // event icon (decorated tree)
+  xm_shop:   ['gem',      '#ef4444', '#991b1b', 'gold'],     // Winter Market shop icon (gift)
+  xm_t1:     ['star',     '#e5a15a', '#7a3a1e', 'bronze'],   // title: Gingerbread Pal
+  xm_t2:     ['star',     '#ffffff', '#64748b', 'silver'],   // title: Snow Buddy
+  xm_t3:     ['ring',     '#34d399', '#065f46', 'gold'],     // title: Wreath Keeper
+  xm_t4:     ['star',     '#ffd24a', '#a3501a', 'legend'],   // title: Star of Winter
+  xm_th1:    ['star',     '#ef4444', '#ffffff', 'silver'],   // theme: Candy Cane
+  xm_th2:    ['coin',     '#b9682f', '#5a2410', 'silver'],   // theme: Hot Cocoa
+  xm_th3:    ['orb',      '#62b4ff', '#1b3a8c', 'silver'],   // theme: Frosted Bauble
+  xm_th4:    ['leaf',     '#34d399', '#065f46', 'silver'],   // theme: Snowy Pine
+  xm_bg1:    ['star',     '#c4803c', '#582c16', 'gold'],     // background: Gingerbread House
+  xm_bg2:    ['star',     '#ef4444', '#991b1b', 'gold'],     // background: Midnight Stocking
+  xm_hat:    ['hat',      '#ef4444', '#ffffff', 'bronze'],   // extra: Santa hat
+  xm_gift:   ['gem',      '#f472b6', '#9f1239', 'bronze'],   // extra: gift
+  xm_snow:   ['star',     '#d0f4ff', '#2c70e2', 'bronze'],   // extra: snowflake
+  xm_pudding:['coin',     '#7c2d12', '#fff', 'bronze'],      // extra: Christmas pudding
 };
 const names = () => Object.keys(ICONS);
 const has = (e) => isIcon(e) && !!ICONS[nameOf(e)];
 
 // Stock emoji that appear in data (titles, badges, card labels) → BlBot's own icons. render.js paints the icon instead.
+// A target that is not in ICONS (e.g. x_headset, switched off for now) means: show no icon at all, never the stock emoji.
 const STOCK = {
-  '💰': 'x_coins', '🎧': 'x_headset', '🔊': 'x_headset', '🎙': 'x_mic', '⌨': 'x_keys', '🔥': 'st_flame', '🎮': 'g_pad',
+  '💰': 'x_coins', '🪙': 'x_coin', '🎧': 'x_headset', '🔊': 'x_headset', '🎙': 'x_mic', '⌨': 'x_keys', '🔥': 'st_flame', '🎮': 'g_pad',
   '📅': 'x_calendar', '🏅': 'g_medal', '⚡': 'st_bolt', '🎃': 'x_pumpkin', '🛡': 'x_shield', '🕸': 'x_web', '🛋': 'x_couch',
   '📻': 'x_radio', '🍬': 'x_candy', '🎲': 'x_dice', '⏳': 'x_hourglass', '👑': 'x_crown', '🥇': 'x_medal1', '🥈': 'x_medal2',
   '🥉': 'x_medal3', '🔷': 'x_gem_b', '🔶': 'x_gem_o', '🟢': 'x_gem_g', '💎': 'g_star', '👻': 'x_ghost', '🏆': 'g_trophy',
@@ -124,7 +132,7 @@ const small = new Map();
 const pathMod = require('path');
 // the folder is «assets», but a misspelt «assests» upload also works (same as render.js)
 const SRC_DIRS = ['assets', 'assests'].map(d => pathMod.join(__dirname, '..', '..', d, 'icons', 'src'));
-/** A 32x32 pack sprite (assets/icons/src/<name>.png) with rarity sparkles, or null if there is none. */
+/** A pack sprite (assests/icons/src/pack.json, raw RGBA, any square size) with rarity sparkles, or null if there is none. */
 let packRaw = null;
 function fromPack(name, tier) {
   if (!packRaw) {
@@ -132,12 +140,16 @@ function fromPack(name, tier) {
     for (const d of SRC_DIRS) { try { packRaw = JSON.parse(fs.readFileSync(pathMod.join(d, 'pack.json'), 'utf8')); break; } catch { /* try the next folder */ } }
   }
   if (!packRaw[name]) return null;
-  const cv = lib(), c = cv.createCanvas(32, 32), g = c.getContext('2d');
-  const im = g.createImageData(32, 32); im.data.set(Buffer.from(packRaw[name], 'base64')); g.putImageData(im, 0, 0);
+  const buf = Buffer.from(packRaw[name], 'base64');
+  const n = Math.round(Math.sqrt(buf.length / 4));           // 32 (Caz) or 34 (7Soul)
+  if (n * n * 4 !== buf.length) return null;
+  const cv = lib(), c = cv.createCanvas(n, n), g = c.getContext('2d');
+  const im = g.createImageData(n, n); im.data.set(buf); g.putImageData(im, 0, 0);
   const spark = (cx, cy) => { g.fillStyle = '#fff6c4'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillRect(cx + dx, cy + dy, 1, 1); g.fillStyle = '#ffffff'; g.fillRect(cx, cy, 1, 1); };
-  if (tier === 'silver' || tier === 'gold' || tier === 'legend') spark(29, 3);
-  if (tier === 'gold' || tier === 'legend') spark(3, 29);
-  if (tier === 'legend') spark(3, 4);
+  const e = n - 3;
+  if (tier === 'silver' || tier === 'gold' || tier === 'legend') spark(e, 2);
+  if (tier === 'gold' || tier === 'legend') spark(2, e);
+  if (tier === 'legend') spark(2, 2);
   return c;
 }
 function sprite(name) {

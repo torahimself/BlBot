@@ -11,22 +11,24 @@ module.exports = {
     sign: '.',
     // game type → words that start it (matched after Arabic letter folding, so
     // أنسان / إنسان / انسان are all the same word).
+    // English words work too (.flag .geo .typing …). Without a /settings language, an English word
+    // also runs that game in English for the member who started it.
     words: {
-      guess:      ['علم', 'اعلام', 'خمن', 'دولة'],
-      capital:    ['عاصمة', 'عواصم'],
-      mafia:      ['مافيا', 'مافية'],
-      categories: ['ريبليكا', 'انسان', 'انسان_حيوان', 'حروف'],
-      roulette:   ['روليت', 'روليت_الطرد', 'عجلة'],
-      geo:        ['جيو', 'شارع', 'صورة'],
-      typing:     ['كتابة', 'اسرع', 'سرعة'],
-      chain:      ['سلسلة', 'كلمات'],
-      math:       ['حساب', 'رياضيات', 'مسائل'],
+      guess:      ['علم', 'اعلام', 'خمن', 'دولة', 'flag', 'flags'],
+      capital:    ['عاصمة', 'عواصم', 'capital', 'capitals'],
+      mafia:      ['مافيا', 'مافية', 'mafia'],
+      categories: ['ريبليكا', 'انسان', 'انسان_حيوان', 'حروف', 'letters', 'categories', 'replica'],
+      roulette:   ['روليت', 'روليت_الطرد', 'عجلة', 'roulette', 'wheel'],
+      geo:        ['جيو', 'شارع', 'صورة', 'geo', 'geoguess'],
+      typing:     ['كتابة', 'اسرع', 'سرعة', 'typing', 'type'],
+      chain:      ['سلسلة', 'كلمات', 'chain', 'words'],
+      math:       ['حساب', 'رياضيات', 'مسائل', 'math', 'maths'],
     },
     minBet: 10,
     // «.توقف» — the member who started the game (or a moderator) stops it; every stake is refunded.
     stopWords: ['توقف', 'ايقاف', 'وقف', 'ستوب', 'stop'],
     // «.العاب» — shows every game with a one-line explanation.
-    helpWords: ['العاب', 'ألعاب', 'الالعاب', 'قائمة'],
+    helpWords: ['العاب', 'ألعاب', 'الالعاب', 'قائمة', 'games', 'game'],
   },
 
   lobby: {

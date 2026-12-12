@@ -11,6 +11,7 @@ module.exports = {
     .setDescription('Your coins, boost potions and active boosts — activate a potion here'),
 
   async execute(interaction) {
-    await interaction.editReply(await views.inventoryPayload(interaction.user.id, { user: whoIs(interaction) }));
+    const lang = require('../../utils/i18n.js').of(interaction);
+    await interaction.editReply(await views.inventoryPayload(interaction.user.id, { user: whoIs(interaction), lang }));
   },
 };

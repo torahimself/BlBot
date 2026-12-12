@@ -9,11 +9,12 @@ module.exports = {
   isEnabled: () => !!events.current(),
   data: new SlashCommandBuilder()
     .setName('event')
-    .setDescription('Show the current server event: your Candy 🍬 and the community progress'),
+    .setDescription(`Show the current server event: your ${events.current() ? events.unitOf().name : 'points'} ${events.current() ? events.unitOf().emoji : ''} and the community progress`.replace(/\s+/g, ' ').trim()),
 
   async execute(interaction) {
+    const lang = require('../../utils/i18n.js').of(interaction);
     const summary = await events.summary(interaction.user.id);
-    if (!summary) return interaction.editReply('There is no event right now.');
-    await interaction.editReply({ embeds: [views.eventEmbed(summary)], allowedMentions: { parse: [] } });
+    if (!summary) return interaction.editReply(lang === 'ar' ? 'لا توجد فعالية الآن.' : 'There is no event right now.');
+    await interaction.editReply({ embeds: [views.eventEmbed(summary, lang)], allowedMentions: { parse: [] } });
   },
 };

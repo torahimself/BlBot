@@ -1,4 +1,5 @@
 'use strict';
+process.env.BL_DEFAULT_LANG = process.env.BL_DEFAULT_LANG || 'en';   // these checks read the English texts
 // /buy menu + seasonal shop: opens/closes by the clock, buying is atomic, purchases are permanent.
 //   node dev/test-shop.js
 process.env.BL_ECONOMY_DB = ':memory:';
@@ -20,6 +21,7 @@ let passed = 0, failed = 0;
 const t = async (n, f) => { try { await f(); passed++; console.log('  ✓', n); } catch (e) { failed++; console.log('  ✗', n, '\n     ', e.message); } };
 const eq = (a, b, m) => { if (a !== b) throw new Error(`${m}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`); };
 const setBal = (id, v) => dbx.run('INSERT INTO users (userId,balance) VALUES (?,?) ON CONFLICT(userId) DO UPDATE SET balance=?', [id, v, v]);
+settings.seasonalShop.current = 'autumn-2026';   // the live config points at the Winter Market now; these tests exercise the shop with the autumn season
 const s = settings.seasonalShop.list['autumn-2026'];
 const START = Date.parse('2026-11-07T00:00:00+03:00'), END = START + 5 * 86400000;
 
@@ -71,7 +73,7 @@ const START = Date.parse('2026-11-07T00:00:00+03:00'), END = START + 5 * 8640000
     eq(owned.includes('theme_plum'), true, 'theme owned');
   });
   await t('menus render: home, shop page, confirm page', async () => {
-    let h = await menu.home('b'); eq(h.components[0].components.length, 2, 'two buttons'); eq(h.components[0].components[1].data.disabled, false, 'seasonal enabled');
+    let h = await menu.home('b'); eq(h.components[0].components.length, 3, 'three buttons (role, cosmetics, seasonal)'); eq(h.components[0].components[2].data.disabled, false, 'seasonal enabled');
     const page = await menu.shopPage('b'); if (!page.embeds[0].data.fields.length) throw new Error('no items listed');
     const sel = page.components[0].components[0]; eq(sel.options.some(o => o.data.value === 'title_leaf'), false, 'owned item not offered again');
     const cf = menu.confirmPage('b', s.items[1], 8000); eq(cf.components[0].components[0].data.disabled, false, 'can buy');
@@ -101,14 +103,17 @@ const START = Date.parse('2026-11-07T00:00:00+03:00'), END = START + 5 * 8640000
     const realD = Date.now; Date.now = () => END + 5000;
     const page = await menu.shopPage('b'); if (!/closed/i.test(page.content)) throw new Error('not closed: ' + page.content);
     eq((await shop.ownedIds('b')).includes('title_leaf'), true, 'still owned');
-    const h = await menu.home('b'); eq(h.components[0].components[1].data.disabled, true, 'button disabled');
+    const h = await menu.home('b'); eq(h.components[0].components[2].data.disabled, true, 'button disabled');
     Date.now = realD;
   });
-  await t('the event is retired: /event is hidden, /buyrole is gone, /buy is registered', () => {
-    eq(settings.events.current, null, 'no current event');
-    commandHandler.loadCommands();
-    const names = commandHandler.getCommands().map(c => c.name);
-    eq(names.includes('event'), false, '/event hidden'); eq(names.includes('buyrole'), false, '/buyrole removed'); eq(names.includes('buy'), true, '/buy there');
+  await t('commands: /event follows events.current, /buyrole is gone, /buy is registered', () => {
+    const keep = settings.events.current;
+    settings.events.current = null; commandHandler.loadCommands();
+    let names = commandHandler.getCommands().map(c => c.name);
+    eq(names.includes('event'), false, '/event hidden with no event');
+    settings.events.current = keep; commandHandler.loadCommands();
+    names = commandHandler.getCommands().map(c => c.name);
+    eq(names.includes('event'), !!keep, '/event shown while an event is set'); eq(names.includes('buyrole'), false, '/buyrole removed'); eq(names.includes('buy'), true, '/buy there');
   });
   await t('custom icons: every ico: reference exists and paints; unmapped ones never leak a stock emoji into Discord text', async () => {
     const icons = require(path.join(root, 'utils/ui/icons.js')); const R = require(path.join(root, 'utils/ui/render.js'));

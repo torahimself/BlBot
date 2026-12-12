@@ -1,1 +1,29 @@
-[]
+[
+  {
+    "id": "xm_pixelsnow",
+    "file": "xm_pixel_snowfall.png",
+    "label": "Pixel Snowfall",
+    "emoji": "ico:xm_snow",
+    "unlock": {
+      "shop": "xm_bg_pixelsnow"
+    }
+  },
+  {
+    "id": "xm_neonsnow",
+    "file": "xm_neon_snowflakes.jpg",
+    "label": "Neon Snowflakes",
+    "emoji": "ico:xm_snow",
+    "unlock": {
+      "shop": "xm_bg_neonsnow"
+    }
+  },
+  {
+    "id": "xm_night",
+    "file": "xm_winter_night.jpg",
+    "label": "Winter Night",
+    "emoji": "🎄",
+    "unlock": {
+      "title": "event_christmas2026"
+    }
+  }
+]

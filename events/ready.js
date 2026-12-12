@@ -72,6 +72,7 @@ module.exports = {
         checkExpiredRoles(client, '1380869949463199856');
       }, 6 * 60 * 60 * 1000);
       console.log('💰 Economy system activated – role expiration checker running');
+      require('../utils/economy/backup.js').start();   // daily copy of economy.db in data/backups (keeps 7)
     } catch (error) {
       console.error('❌ Error starting economy expiration checker:', error);
     }

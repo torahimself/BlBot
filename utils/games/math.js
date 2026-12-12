@@ -22,21 +22,24 @@ function problem(level, rng = Math.random) {
   }
 }
 
-function makeRound(i) {
+function makeRound(i, total, s = { lang: 'ar' }) {
   const p = problem(i);
+  const en = s.lang === 'en';
   return {
-    prompt: `احسب:\n\n# ${p.text} = ؟`,
+    prompt: `${en ? 'Work it out:' : 'احسب:'}\n\n# ${p.text} = ${en ? '?' : '؟'}`,
     accept: (typed) => {
       const t = toLatin(typed).replace(/\s+/g, '');
       return /^-?\d+$/.test(t) && Number(t) === p.answer;
     },
-    reveal: `الجواب: **${p.answer}**`,
+    reveal: `${en ? 'The answer' : 'الجواب'}: **${p.answer}**`,
   };
 }
 
 module.exports = Object.assign(makeRace({
-  type: 'math', title: 'حساب سريع', emoji: '🧮', color: 0x57F287, c,
+  type: 'math', title: 'حساب سريع', titleEn: 'Quick maths', emoji: '🧮', color: 0x57F287, c,
   intro: 'أول إجابة صحيحة تأخذ النقطة، والمسائل تصعب!',
+  introEn: 'the first right answer takes the point, and the sums get harder!',
   blurb: 'مسائل حساب تصعب شيئًا فشيئًا، وأول إجابة صحيحة تأخذ النقطة.',
+  blurbEn: 'Sums that get harder and harder — the first right answer takes the point.',
   makeRound,
 }), { problem, toLatin });

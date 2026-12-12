@@ -83,7 +83,7 @@ module.exports = {
           { name: 'Titles', value: titles.length ? titles.map(t => t.titleId).join(', ').slice(0, 1000) : 'none', inline: false },
         );
       if (ev) {
-        embed.addFields({ name: `Event ${ev.ev.id} (${ev.phase})`, value: `Candy ${ev.me.total} (voice ${ev.me.voice}, text ${ev.me.text}, games ${ev.me.games}) · qualified: ${ev.me.qualified} · paid: ${ev.rewarded}`, inline: false });
+        embed.addFields({ name: `Event ${ev.ev.id} (${ev.phase})`, value: `${events.unitOf(ev.ev).name} ${ev.me.total} (voice ${ev.me.voice}, text ${ev.me.text}, games ${ev.me.games}) · qualified: ${ev.me.qualified} · paid: ${ev.rewarded}`, inline: false });
       }
       return interaction.editReply({ embeds: [embed] });
     }
@@ -121,7 +121,7 @@ module.exports = {
       return interaction.editReply(
         `**${s.ev.name}** — phase **${s.phase}**, status **${s.status}**\n` +
         `${fmt.tsFull(s.startAt)} → ${fmt.tsFull(s.endAt)}\n` +
-        `Participants ${fmt.num(s.community.participants)} · qualified ${fmt.num(s.community.qualified)} · total Candy **${fmt.num(s.community.total)}**\n` +
+        `Participants ${fmt.num(s.community.participants)} · qualified ${fmt.num(s.community.qualified)} · total ${events.unitOf(s.ev).name} **${fmt.num(s.community.total)}**\n` +
         lines.join('\n') +
         (s.result ? `\nResult: ${JSON.stringify(s.result)}` : '')
       );

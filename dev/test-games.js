@@ -2,6 +2,7 @@
 // Game-flow tests with mocked Discord interactions. In-memory DB.
 //   node dev/test-games.js
 process.env.BL_ECONOMY_DB = ':memory:';
+process.env.BL_DEFAULT_LANG = 'en';   // these tests read the English texts
 require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting.weeklyNetProfitCap = 10000; // cap tests: re-enable the (default-off) weekly cap
 const assert = require('assert');
 const path = require('path');
@@ -27,7 +28,7 @@ function world() {
     Object.assign(m, o); msgs.set(m.id, m); return m;
   };
   const sent = [];
-  const channel = { id: CH, messages: { fetch: async (id) => msgs.get(id) || null }, send: async (c) => { sent.push(c); return mkMsg({ content: c }); } };
+  const channel = { id: CH, messages: { fetch: async (id) => msgs.get(id) || null }, send: async (c) => { const t = typeof c === 'string' ? c : (c && c.content); sent.push(t); return mkMsg({ content: t }); } };
   const client = {
     channels: { cache: { get: () => channel } },
     guilds: { cache: { get: () => null } },

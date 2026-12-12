@@ -1,4 +1,5 @@
 'use strict';
+process.env.BL_DEFAULT_LANG = process.env.BL_DEFAULT_LANG || 'en';   // these checks read the English texts
 // Streaks, levels, ranks, backgrounds and the new profile card. node dev/test-profile2.js
 process.env.BL_ECONOMY_DB = ':memory:';
 const fs = require('fs'), os = require('os');

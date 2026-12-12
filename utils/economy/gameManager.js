@@ -1,4 +1,6 @@
 const { isBet, settleBet, refundStakes } = require('./stakes.js');
+const i18n = require('../i18n.js');
+const TG = (game) => i18n.T((game && game.lang) || i18n.DEFAULT);   // a group game speaks its host's language
 
 const games = new Map();
 const MAX_PLAYERS = 6;
@@ -64,7 +66,7 @@ async function payWinner(game, winnerId, pot) {
     const list = game.allPlayers && game.allPlayers.length ? game.allPlayers : game.players;
     const stakes = {};
     for (const pid of list) stakes[pid] = game.betAmount;
-    const res = await settleBet({ kind: 'pot', stakes, payouts: { [winnerId]: pot } });
+    const res = await settleBet({ kind: 'pot', stakes, payouts: { [winnerId]: pot }, lang: game.lang });
     res.prize = res.free ? 0 : (res.payouts[winnerId] || 0);
     return res;
   } catch (err) {
@@ -75,11 +77,12 @@ async function payWinner(game, winnerId, pot) {
 
 // " wins **N** coins!" for a bet game, " wins!" for a free one.
 function winText(game, res, pot) {
-  if (!isBet(game.betAmount)) return ' wins!';
-  return ` wins **${res ? res.prize : pot}** coins!`;
+  const T = TG(game);
+  if (!isBet(game.betAmount)) return T(' wins!', ' يفوز!');
+  return T(` wins **${res ? res.prize : pot}** coins!`, ` يفوز بـ **${res ? res.prize : pot}** عملة!`);
 }
 const noteText = (res) => (res && res.note) || '';
-const potText = (game, pot) => (isBet(game.betAmount) ? ` — Pot: **${pot}** coins` : ' — free game');
+const potText = (game, pot) => { const T = TG(game); return isBet(game.betAmount) ? T(` — Pot: **${pot}** coins`, ` — الجائزة: **${pot}** عملة`) : T(' — free game', ' — لعبة مجانية'); };
 
 // Something went wrong mid-game (message deleted, missing permission, a
 // crash...). Give every player's stake back and free them up, instead of
@@ -92,8 +95,9 @@ async function refundGame(game, client, note) {
     await refundStakes(list, game.betAmount);
     const channel = client && client.channels && client.channels.cache.get(game.channelId);
     if (channel) {
-      const tail = isBet(game.betAmount) ? ' — all bets have been refunded.' : ' — the game was cancelled.';
-      await channel.send(`⚠️ ${note || 'The game ran into an error'}${tail}`).catch(() => {});
+      const T = TG(game);
+      const tail = isBet(game.betAmount) ? T(' — all bets have been refunded.', ' — تم إرجاع كل الرهانات.') : T(' — the game was cancelled.', ' — تم إلغاء اللعبة.');
+      await channel.send({ content: `⚠️ ${note || T('The game ran into an error', 'حدث خطأ في اللعبة')}${tail}`, allowedMentions: { parse: [] } }).catch(() => {});
     }
   }
   if (gameStillThere) deleteGame(game.id);
@@ -112,7 +116,8 @@ async function runLMS(game, client) {
     const pot = game.betAmount * active.length;
 
     if (!games.has(game.id)) return;
-    await channel.send(`🎲 **Last Man Standing** begins! **${active.length}** players${isBet(game.betAmount) ? ` — pot: **${pot}** coins` : ' — free game'}`);
+    const T = TG(game);
+    await channel.send({ content: T(`🎲 **Last Man Standing** begins! **${active.length}** players`, `🎲 بدأت **آخر الناجين**! **${active.length}** لاعبين`) + potText(game, pot), allowedMentions: { parse: [] } });
     await new Promise(r => setTimeout(r, 2000));
 
     while (active.length > 1) {
@@ -126,7 +131,8 @@ async function runLMS(game, client) {
       const eliminated = losers[Math.floor(Math.random() * losers.length)];
 
       const lines = active.map(pid => `<@${pid}>: 🎲 **${rolls[pid]}**`);
-      await channel.send(`**Round ${game.round}**\n${lines.join('\n')}\n\n💀 <@${eliminated}> rolled the lowest and is eliminated!`);
+      const tie = losers.length > 1 ? T(` (a tie on **${minRoll}** — chosen at random)`, ` (تعادل على **${minRoll}** — اختيار عشوائي)`) : '';
+      await channel.send({ content: T(`**Round ${game.round}**`, `**الجولة ${game.round}**`) + `\n${lines.join('\n')}\n\n💀 ` + T(`<@${eliminated}> rolled the lowest and is eliminated!`, `<@${eliminated}> حصل على أقل رقم وخرج من اللعبة!`) + tie, allowedMentions: { parse: [] } });
 
       active = active.filter(p => p !== eliminated);
       if (active.length > 1) await new Promise(r => setTimeout(r, 3000));
@@ -135,11 +141,11 @@ async function runLMS(game, client) {
     if (!games.has(game.id) || game.paidOut) return;
     const winnerId = active[0];
     const res = await payWinner(game, winnerId, pot);
-    await channel.send(`🏆 <@${winnerId}> is the last one standing and${winText(game, res, pot)}${noteText(res)}`);
+    await channel.send({ content: `🏆 <@${winnerId}>` + T(' is the last one standing and', ' هو آخر الناجين و') + `${winText(game, res, pot)}${noteText(res)}`, allowedMentions: { parse: [] } });
     deleteGame(game.id);
   } catch (err) {
     console.error('[Games] Last Man Standing crashed:', err);
-    await refundGame(game, client, 'Last Man Standing hit an error');
+    await refundGame(game, client, TG(game)('Last Man Standing hit an error', 'حدث خطأ في آخر الناجين'));
   }
 }
 
@@ -172,7 +178,7 @@ async function doRRTurn(game, client, extraLine = null) {
       buttons.push(
         new ButtonBuilder()
           .setCustomId(`rr_shoot_${game.id}_${pid}`)
-          .setLabel(isSelf ? `🎯 ${label} (me)` : label)
+          .setLabel(isSelf ? `🎯 ${label} ${TG(game)('(me)', '(أنا)')}` : label)
           .setStyle(isSelf ? ButtonStyle.Danger : ButtonStyle.Secondary),
       );
     }
@@ -183,17 +189,18 @@ async function doRRTurn(game, client, extraLine = null) {
       rows.push(new ActionRowBuilder().addComponents(...buttons.slice(i, i + 5)));
     }
 
+    const T = TG(game);
     const survivors = game.rrActive.map(p => `<@${p}>`).join(', ');
     const lines = [
-      `🔫 **Russian Roulette**${potText(game, pot)}`,
-      `Survivors: ${survivors}`,
+      `${T('🔫 **Russian Roulette**', '🔫 **الروليت الروسية**')}${potText(game, pot)}`,
+      `${T('Survivors', 'الناجون')}: ${survivors}`,
       ``,
     ];
     if (extraLine) lines.push(extraLine, ``);
-    lines.push(`<@${game.rrShooter}> — pick who to shoot! *(1/${6} chance — 15s to decide)*`);
+    lines.push(T(`<@${game.rrShooter}> — pick who to shoot! *(1 bullet in 6 — 15s to decide)*`, `<@${game.rrShooter}> — اختر من تطلق عليه! *(رصاصة من 6 — لديك 15 ثانية)*`));
 
     const msg = await channel.messages.fetch(game.messageId).catch(() => null);
-    if (msg) await msg.edit({ content: lines.join('\n'), components: rows });
+    if (msg) await msg.edit({ content: lines.join('\n'), components: rows, allowedMentions: { users: [game.rrShooter] } });
 
     // 15 second AFK timeout — auto-eliminate the shooter if they don't act
     if (game.rrTurnTimeout) clearTimeout(game.rrTurnTimeout);
@@ -211,22 +218,23 @@ async function doRRTurn(game, client, extraLine = null) {
           const res = await payWinner(g, winnerId, pot);
           const afkMsg = await channel.messages.fetch(g.messageId).catch(() => null);
           if (afkMsg) await afkMsg.edit({
-            content: `🔫 **Russian Roulette — Game Over!**\n\n⏱️ <@${afkId}> didn't respond in time and is eliminated!\n\n🏆 <@${winnerId}>${winText(g, res, pot)}${noteText(res)}`,
+            content: T(`🔫 **Russian Roulette — Game Over!**\n\n⏱️ <@${afkId}> didn't respond in time and is eliminated!`, `🔫 **الروليت الروسية — انتهت اللعبة!**\n\n⏱️ <@${afkId}> لم يرد في الوقت وخرج من اللعبة!`) + `\n\n🏆 <@${winnerId}>${winText(g, res, pot)}${noteText(res)}`,
+            allowedMentions: { parse: [] },
             components: [],
           });
           deleteGame(g.id);
           return;
         }
 
-        await doRRTurn(g, client, `⏱️ <@${afkId}> took too long and has been kicked from the game!`);
+        await doRRTurn(g, client, T(`⏱️ <@${afkId}> took too long and has been kicked from the game!`, `⏱️ <@${afkId}> تأخر كثيرًا وتم طرده من اللعبة!`));
       } catch (err) {
         console.error('[Games] Russian Roulette AFK handler crashed:', err);
-        await refundGame(game, client, 'Russian Roulette hit an error');
+        await refundGame(game, client, TG(game)('Russian Roulette hit an error', 'حدث خطأ في الروليت الروسية'));
       }
     }, 15000);
   } catch (err) {
     console.error('[Games] Russian Roulette turn crashed:', err);
-    await refundGame(game, client, 'Russian Roulette hit an error');
+    await refundGame(game, client, TG(game)('Russian Roulette hit an error', 'حدث خطأ في الروليت الروسية'));
   }
 }
 
@@ -238,6 +246,7 @@ async function startRussianRoulette(game, client) {
 }
 
 module.exports = {
+  TG,
   createGame, getGame, deleteGame, isInGame,
   runLMS, startRussianRoulette, doRRTurn,
   payWinner, refundGame, winText, noteText, potText,

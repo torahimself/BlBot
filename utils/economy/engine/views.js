@@ -19,6 +19,9 @@ const boosts = require('./boosts');
 const activity = require('./activity');
 const betting = require('./betting');
 const events = require('./events');
+const i18n = require('../../i18n.js');
+const Tl = (lang) => i18n.T(lang || i18n.DEFAULT);
+const arMin = (txt) => String(txt).replace(/(\d+)h/g, '$1س').replace(/(\d+)m/g, '$1د');   // 1h 35m → 1س 35د
 
 const BLURPLE = 0x5865F2;
 const MAX_TIER = 10;
@@ -38,7 +41,7 @@ function titleInfo(titleId) {
   }
   if (/^gb_/.test(titleId || '')) {
     const b = require('../../games/badges.js').info(titleId);
-    return b ? { kind: 'game', name: b.name, emoji: b.emoji, hint: b.hint } : null;
+    return b ? { kind: 'game', name: b.name, nameAr: b.nameAr, emoji: b.emoji, hint: b.hint } : null;
   }
   if (/^ss_/.test(titleId || '')) return require('../seasonalShop.js').titleInfo(titleId);   // bought in a seasonal shop
   const t = settings.eventTitles[titleId];
@@ -76,7 +79,9 @@ function earnedTiers(data, track) {
   return out.sort((a, b) => a - b);
 }
 
-function trackField(track, data) {
+function trackField(track, data, lang) {
+  const T = Tl(lang);
+  const val = (v) => lang === 'ar' ? (track === 'voice' ? arMin(fmt.minutesText(v)) : `${fmt.num(v)} حرف`) : fmt.trackValueText(track, v);
   const def = settings.milestones[track];
   const total = track === 'voice' ? data.voiceMinutes : data.chars;
   const earned = earnedTiers(data, track);
@@ -91,14 +96,15 @@ function trackField(track, data) {
   if (next) {
     const prev = tierCount ? def.tiers[tierCount - 1].threshold : 0;
     const frac = (total - prev) / (next.threshold - prev);
-    lines.push(`${lines.length ? '\n' : ''}**Next:** ${next.emoji} ${next.name}\n${fmt.bar(frac)} ${fmt.trackValueText(track, total)} / ${fmt.trackValueText(track, next.threshold)}`);
+    lines.push(`${lines.length ? '\n' : ''}**${T('Next', 'التالي')}:** ${next.emoji} ${next.name}\n${fmt.bar(frac)} ${val(total)} / ${val(next.threshold)}`);
   } else {
-    lines.push('\n✅ **Track complete!**');
+    lines.push(T('\n✅ **Track complete!**', '\n✅ **اكتمل المسار!**'));
   }
-  return { name: `${def.icon} ${def.label} milestones — ${tierCount}/${def.tiers.length}`, value: lines.join('\n').slice(0, 1024), inline: false };
+  return { name: T(`${def.icon} ${def.label} milestones — ${tierCount}/${def.tiers.length}`, `${def.icon} إنجازات ${track === 'voice' ? 'الصوت' : 'الكتابة'} — ${tierCount}/${def.tiers.length}`), value: lines.join('\n').slice(0, 1024), inline: false };
 }
 
-function profileEmbed({ name, avatarUrl, data }) {
+function profileEmbed({ name, avatarUrl, data, lang }) {
+  const T = Tl(lang);
   const voiceTiers = earnedTiers(data, 'voice');
   const textTiers = earnedTiers(data, 'text');
   const topVoice = voiceTiers.length ? voiceTiers[voiceTiers.length - 1] : 0;
@@ -118,39 +124,41 @@ function profileEmbed({ name, avatarUrl, data }) {
 
   const embed = new EmbedBuilder()
     .setColor(fmt.tierStyle(Math.min(MAX_TIER, Math.max(topVoice, topText, 1))).color || BLURPLE)
-    .setAuthor({ name: `${name}'s profile`, iconURL: avatarUrl || undefined })
+    .setAuthor({ name: T(`${name}'s profile`, `ملف ${name}`), iconURL: avatarUrl || undefined })
     .setDescription(
-      `💰 **Coins:** ${fmt.num(data.balance)}\n\n` +
-      `**Titles**\n${featured.length ? featured.join('  ·  ') : '*No titles yet — chat and hang out in voice to earn your first one!*'}`
+      `💰 **${T('Coins', 'العملات')}:** ${fmt.num(data.balance)}\n\n` +
+      `**${T('Titles', 'الألقاب')}**\n${featured.length ? featured.join('  ·  ') : T('*No titles yet — chat and hang out in voice to earn your first one!*', '*لا توجد ألقاب بعد — تكلم في الشات واجلس في الصوت لتحصل على أول لقب!*')}`
     )
-    .addFields(trackField('voice', data), trackField('text', data));
+    .addFields(trackField('voice', data, lang), trackField('text', data, lang));
 
   if (eventTitles.length) {
     embed.addFields({
-      name: '🎟️ Event titles',
+      name: T('🎟️ Event titles', '🎟️ ألقاب الفعاليات'),
       value: eventTitles.map((x) => `${em(x.info.emoji)}**${x.info.name}** — ${x.info.event.name} · ${em(x.info.tier.emoji)}${x.info.tier.label}`).join('\n').slice(0, 1024),
       inline: false,
     });
   }
   if (data.extra && data.extra.streak) {
     const st = data.extra.streak;
-    embed.addFields({ name: '🔥 Daily streak', value: `**${st.current}** day(s) · best **${st.best}** · level **${data.extra.level ? data.extra.level.level : 0}**`, inline: false });
+    embed.addFields({ name: T('🔥 Daily streak', '🔥 السلسلة اليومية'), value: T(`**${st.current}** day(s) · best **${st.best}** · level **${data.extra.level ? data.extra.level.level : 0}**`, `**${st.current}** يوم · الأفضل **${st.best}** · المستوى **${data.extra.level ? data.extra.level.level : 0}**`), inline: false });
   }
   if (gameBadges.length) {
-    embed.addFields({ name: '🎮 Game badges', value: gameBadges.map((i) => `${em(i.emoji)}**${i.name}**`).join('  ·  ').slice(0, 1024), inline: false });
+    embed.addFields({ name: T('🎮 Game badges', '🎮 أوسمة الألعاب'), value: gameBadges.map((i) => `${em(i.emoji)}**${(lang === 'ar' && i.nameAr) || i.name}**`).join('  ·  ').slice(0, 1024), inline: false });
   }
-  embed.setFooter({ text: `Counted so far: ${fmt.num(data.chars)} characters · ${fmt.minutesText(data.voiceMinutes)} in voice` });
+  embed.setFooter({ text: T(`Counted so far: ${fmt.num(data.chars)} characters · ${fmt.minutesText(data.voiceMinutes)} in voice`, `المحسوب حتى الآن: ${fmt.num(data.chars)} حرف · ${arMin(fmt.minutesText(data.voiceMinutes))} في الصوت`) });
   if (avatarUrl) embed.setThumbnail(avatarUrl);
   return embed;
 }
 
-async function buildProfile(userId, name, avatarUrl) {
-  return profileEmbed({ name, avatarUrl, data: await profileData(userId) });
+async function buildProfile(userId, name, avatarUrl, lang) {
+  return profileEmbed({ name, avatarUrl, data: await profileData(userId), lang });
 }
 
 // ── Inventory ────────────────────────────────────────────────────────────────
 
 const INV_PREFIX = 'inv_use_';
+// Potion names in the member's language (the English names come from boosts.TYPES).
+const potionName = (type, lang) => lang === 'ar' ? ({ text: 'معزز الكتابة', voice: 'معزز الصوت' }[type] || type) : ((boosts.TYPES[type] || {}).label || type);
 
 function groupPotions(rows, type) {
   const counts = new Map();
@@ -174,7 +182,9 @@ async function inventoryState(userId, now = Date.now()) {
  * The inventory message. `user` ({name, avatarUrl}) makes it a picture in the member's own style;
  * without it (or without the canvas module) it is the classic embed.
  */
-async function inventoryPayload(userId, { now = Date.now(), notice = '', user = null } = {}) {
+async function inventoryPayload(userId, { now = Date.now(), notice = '', user = null, lang = null } = {}) {
+  lang = lang || i18n.of(userId);
+  const T = Tl(lang);
   const st = await inventoryState(userId, now);
   const { potions, active, usage, net } = st;
   const bal = { balance: st.balance };
@@ -184,35 +194,35 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
 
   const potionText = (type) => {
     const g = groupPotions(potions, type);
-    return g.length ? g.map(([h, n]) => `**${n}** × ${h}h`).join('  ·  ') : '*None*';
+    return g.length ? g.map(([h, n]) => `**${n}** × ${h}${T('h', 'س')}`).join('  ·  ') : T('*None*', '*لا يوجد*');
   };
 
   const activeText = active.length
     ? active.map((b) => {
         const t = boosts.TYPES[b.type];
-        return `${t.emoji} **${t.label}** ×${b.multiplier} — ends ${fmt.tsRel(b.expiresAt)} (${fmt.tsFull(b.expiresAt)})`;
+        return `${t.emoji} **${potionName(b.type, lang)}** ×${b.multiplier} — ${T('ends', 'ينتهي')} ${fmt.tsRel(b.expiresAt)} (${fmt.tsFull(b.expiresAt)})`;
       }).join('\n')
-    : '*No boost is running.*';
+    : T('*No boost is running.*', '*لا يوجد تعزيز فعّال.*');
 
   const betCap = settings.betting.weeklyNetProfitCap;
   const weekly = [
-    `⌨️ Typing: **${fmt.num(usage.text.weekCoins)}** / ${fmt.num(usage.text.weeklyCap)} coins`,
-    `🎧 Voice: **${fmt.num(usage.voice.weekCoins)}** / ${fmt.num(usage.voice.weeklyCap)} coins`,
-    `🎲 Betting profit: **${fmt.num(Math.max(0, net))}**${Number.isFinite(betCap) ? ' / ' + fmt.num(betCap) : ''} coins`,
-    `🔄 Resets ${fmt.tsRel(usage.resetAt)}`,
+    `⌨️ ${T('Typing', 'الكتابة')}: **${fmt.num(usage.text.weekCoins)}** / ${fmt.num(usage.text.weeklyCap)} ${T('coins', 'عملة')}`,
+    `🎧 ${T('Voice', 'الصوت')}: **${fmt.num(usage.voice.weekCoins)}** / ${fmt.num(usage.voice.weeklyCap)} ${T('coins', 'عملة')}`,
+    `🎲 ${T('Betting profit', 'أرباح الرهان')}: **${fmt.num(Math.max(0, net))}**${Number.isFinite(betCap) ? ' / ' + fmt.num(betCap) : ''} ${T('coins', 'عملة')}`,
+    `🔄 ${T('Resets', 'يتجدد')} ${fmt.tsRel(usage.resetAt)}`,
   ].join('\n');
 
   const embed = new EmbedBuilder()
     .setColor(0xF1C40F)
-    .setTitle('🎒 Inventory')
-    .setDescription(`💰 **Coins:** ${fmt.num(bal ? bal.balance : 0)}`)
+    .setTitle(T('🎒 Inventory', '🎒 الحقيبة'))
+    .setDescription(`💰 **${T('Coins', 'العملات')}:** ${fmt.num(bal ? bal.balance : 0)}`)
     .addFields(
-      { name: `⌨️ ${boosts.TYPES.text.label} potions (×${mult} typing coins)`, value: potionText('text'), inline: true },
-      { name: `🎧 ${boosts.TYPES.voice.label} potions (×${mult} voice coins)`, value: potionText('voice'), inline: true },
-      { name: '⚡ Active boosts', value: activeText, inline: false },
-      { name: '📅 This week', value: weekly, inline: false },
+      { name: T(`⌨️ ${boosts.TYPES.text.label} potions (×${mult} typing coins)`, `⌨️ جرعات ${potionName('text', 'ar')} (×${mult} عملات الكتابة)`), value: potionText('text'), inline: true },
+      { name: T(`🎧 ${boosts.TYPES.voice.label} potions (×${mult} voice coins)`, `🎧 جرعات ${potionName('voice', 'ar')} (×${mult} عملات الصوت)`), value: potionText('voice'), inline: true },
+      { name: T('⚡ Active boosts', '⚡ التعزيزات الفعّالة'), value: activeText, inline: false },
+      { name: T('📅 This week', '📅 هذا الأسبوع'), value: weekly, inline: false },
     )
-    .setFooter({ text: 'Potions come from random drops and events — they cannot be bought. A potion is used up when you activate it.' });
+    .setFooter({ text: T('Potions come from random drops and events — they cannot be bought. A potion is used up when you activate it.', 'الجرعات تأتي من الهدايا العشوائية والفعاليات ولا يمكن شراؤها. تُستهلك الجرعة عند تفعيلها.') });
 
   // Menu: one entry per (type, duration) the member owns and can start now.
   const options = [];
@@ -221,8 +231,8 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
     for (const [hours, n] of groupPotions(potions, type)) {
       const t = boosts.TYPES[type];
       options.push({
-        label: `${t.label} — ${hours}h (×${mult})`.slice(0, 100),
-        description: `You own ${n}. Activating uses one up.`.slice(0, 100),
+        label: `${potionName(type, lang)} — ${hours}${T('h', 'س')} (×${mult})`.slice(0, 100),
+        description: T(`You own ${n}. Activating uses one up.`, `لديك ${n}. التفعيل يستهلك واحدة.`).slice(0, 100),
         value: `${type}:${hours}`,
         emoji: t.emoji,
       });
@@ -234,17 +244,17 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
     components.push(new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
         .setCustomId(`${INV_PREFIX}${userId}`)
-        .setPlaceholder('Activate a potion…')
+        .setPlaceholder(T('Activate a potion…', 'فعّل جرعة…'))
         .addOptions(options.slice(0, 25))
     ));
   }
   const waiting = potions.filter((p) => activeTypes.has(p.type)).length;
-  const hint = waiting ? `\n-# ${waiting} potion(s) are waiting: a boost of the same type is still running.` : '';
+  const hint = waiting ? T(`\n-# ${waiting} potion(s) are waiting: a boost of the same type is still running.`, `\n-# ${waiting} جرعة بالانتظار: تعزيز من نفس النوع ما زال يعمل.`) : '';
   const content = `${notice}${hint}`.trim() || null;
   if (user) {
     try {
       const ui = require('../../ui');                              // lazy: ui → views → ui would otherwise be circular
-      const img = await ui.inventoryImage({ userId, user, state: st });
+      const img = await ui.inventoryImage({ userId, user, state: st, lang });
       if (img) return { content, embeds: [], files: [img], attachments: [], components, allowedMentions: { parse: [] } };
     } catch (err) { console.error('[UI] inventory picture failed, using the embed:', err); }
   }
@@ -255,8 +265,10 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
 async function handleInventorySelect(interaction) {
   if (!interaction.customId || !interaction.customId.startsWith(INV_PREFIX)) return false;
   const ownerId = interaction.customId.slice(INV_PREFIX.length);
+  const lang = i18n.of(interaction);
+  const T = Tl(lang);
   if (interaction.user.id !== ownerId) {
-    await interaction.reply({ content: '❌ This is not your inventory.', flags: 64 });
+    await interaction.reply({ content: T('❌ This is not your inventory.', '❌ هذه ليست حقيبتك.'), flags: 64 });
     return true;
   }
 
@@ -264,99 +276,130 @@ async function handleInventorySelect(interaction) {
   const hours = Number(hoursRaw);
   let notice;
   if (!boosts.TYPES[type] || !Number.isInteger(hours)) {
-    notice = '❌ Unknown potion.';
+    notice = T('❌ Unknown potion.', '❌ جرعة غير معروفة.');
   } else {
     const row = await dbx.get('SELECT id FROM potions WHERE userId = ? AND type = ? AND hours = ? ORDER BY id LIMIT 1', [ownerId, type, hours]);
     const res = row ? await boosts.activate(ownerId, row.id) : { ok: false, reason: 'missing' };
     const t = boosts.TYPES[type] || { label: 'potion', emoji: '🧪' };
     if (res.ok) {
-      notice = `✅ **${t.emoji} ${t.label}** activated! ×${res.multiplier} for **${res.hours}h** — ends ${fmt.tsRel(res.expiresAt)} (${fmt.tsFull(res.expiresAt)}).`;
+      const nm = boosts.TYPES[type] ? potionName(type, lang) : t.label;
+      notice = T(`✅ **${t.emoji} ${nm}** activated! ×${res.multiplier} for **${res.hours}h** — ends ${fmt.tsRel(res.expiresAt)} (${fmt.tsFull(res.expiresAt)}).`,
+        `✅ تم تفعيل **${t.emoji} ${nm}**! ×${res.multiplier} لمدة **${res.hours} ساعة** — ينتهي ${fmt.tsRel(res.expiresAt)} (${fmt.tsFull(res.expiresAt)}).`);
     } else if (res.reason === 'same-type-active') {
-      notice = `⏳ You already have a ${t.label} running (ends ${fmt.tsRel(res.expiresAt)}). Wait for it to finish first.`;
+      notice = T(`⏳ You already have a ${t.label} running (ends ${fmt.tsRel(res.expiresAt)}). Wait for it to finish first.`, `⏳ لديك ${boosts.TYPES[type] ? potionName(type, 'ar') : 'تعزيز'} يعمل بالفعل (ينتهي ${fmt.tsRel(res.expiresAt)}). انتظر حتى ينتهي.`);
     } else if (res.reason === 'other-active') {
-      notice = `⏳ Another boost is still running (ends ${fmt.tsRel(res.expiresAt)}).`;
+      notice = T(`⏳ Another boost is still running (ends ${fmt.tsRel(res.expiresAt)}).`, `⏳ هناك تعزيز آخر ما زال يعمل (ينتهي ${fmt.tsRel(res.expiresAt)}).`);
     } else {
-      notice = '❌ You no longer have that potion.';
+      notice = T('❌ You no longer have that potion.', '❌ لم تعد تملك هذه الجرعة.');
     }
   }
   let user = null;
   try { user = require('../../ui/customize').whoIs(interaction); } catch (_) { user = null; }
-  await interaction.update(await inventoryPayload(ownerId, { notice, user }));
+  await interaction.update(await inventoryPayload(ownerId, { notice, user, lang }));
   return true;
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
 
-function tierRewardText(t) {
-  const parts = [`${fmt.num(t.coins)} coins`];
-  if (t.textPotions) parts.push(`${t.textPotions} Typing Boost`);
-  if (t.voicePotions) parts.push(`${t.voicePotions} Voice Boost`);
-  parts.push(`title ${em(t.title.emoji)}**${t.title.name}**`);
+function tierRewardText(t, lang) {
+  const T = Tl(lang);
+  const parts = [T(`${fmt.num(t.coins)} coins`, `${fmt.num(t.coins)} عملة`)];
+  if (t.textPotions) parts.push(T(`${t.textPotions} Typing Boost`, `${t.textPotions} معزز كتابة`));
+  if (t.voicePotions) parts.push(T(`${t.voicePotions} Voice Boost`, `${t.voicePotions} معزز صوت`));
+  parts.push(`${T('title', 'لقب')} ${em(t.title.emoji)}**${t.title.name}**`);
   return parts.join(' + ');
 }
 
-function communityLines(s) {
+const tierLabel = (t, lang) => lang === 'ar' ? (t.labelAr || { bronze: 'برونزي', silver: 'فضي', gold: 'ذهبي' }[t.key] || t.label) : t.label;
+const eventName = (ev, lang) => (lang === 'ar' && ev.nameAr) || ev.name;
+
+function communityLines(s, lang) {
   const total = Math.floor(s.community.total);
   return [...s.community.tiers].reverse().map((t) => {
     const frac = total / t.target;
-    return `${t.emoji} **${t.label}** ${fmt.bar(frac)} ${fmt.num(Math.min(total, t.target))} / ${fmt.num(t.target)} (${Math.min(100, (total / t.target) * 100).toFixed(2)}%) ${t.reached ? '✅' : ''}`;
+    return `${t.emoji} **${tierLabel(t, lang)}** ${fmt.bar(frac)} ${fmt.num(Math.min(total, t.target))} / ${fmt.num(t.target)} (${Math.min(100, (total / t.target) * 100).toFixed(2)}%) ${t.reached ? '✅' : ''}`;
   }).join('\n');
 }
 
-function communityEmbed(s) {
+// The live progress message is public, so it uses the server's default language.
+function communityEmbed(s, lang = i18n.DEFAULT) {
+  const T = Tl(lang);
   const ev = s.ev;
+  const u = events.unitOf(ev, lang);
   const ended = s.phase === 'ended';
   return new EmbedBuilder()
-    .setColor(0xE67E22)
-    .setTitle(`${ev.emoji} ${ev.name} — community progress`)
+    .setColor(ev.color || 0xE67E22)
+    .setTitle(T(`${ev.emoji} ${eventName(ev, lang)} — community progress`, `${ev.emoji} ${eventName(ev, lang)} — تقدّم المجتمع`))
     .setDescription(
-      `${ended ? 'Ended' : 'Ends'} ${fmt.tsRel(s.endAt)} (${fmt.tsFull(s.endAt)})\n\n` +
-      `${communityLines(s)}\n\n` +
-      `👥 **${fmt.num(s.community.participants)}** members taking part · **${fmt.num(s.community.qualified)}** already qualified (${ev.points.qualifyAt}+ Candy)`
+      `${ended ? T('Ended', 'انتهت') : T('Ends', 'تنتهي')} ${fmt.tsRel(s.endAt)} (${fmt.tsFull(s.endAt)})\n\n` +
+      `${communityLines(s, lang)}\n\n` +
+      T(`👥 **${fmt.num(s.community.participants)}** members taking part · **${fmt.num(s.community.qualified)}** already qualified (${ev.points.qualifyAt}+ ${u.name})`,
+        `👥 **${fmt.num(s.community.participants)}** عضو مشارك · **${fmt.num(s.community.qualified)}** مؤهلون بالفعل (${ev.points.qualifyAt}+ ${u.name})`)
     )
-    .setFooter({ text: 'Updated' })
+    .setFooter({ text: T('Updated', 'آخر تحديث') })
     .setTimestamp(s.now);
 }
 
-function eventEmbed(s) {
+function eventEmbed(s, lang = i18n.DEFAULT) {
+  const T = Tl(lang);
   const ev = s.ev;
   const p = ev.points;
-  const embed = new EmbedBuilder().setColor(0xE67E22).setTitle(`${ev.emoji} ${ev.name}`);
+  const u = events.unitOf(ev, lang), U = u.emoji, N = u.name;
+  const max = p.voiceMax + p.textMax + (p.gamesMax || 0);
+  const embed = new EmbedBuilder().setColor(ev.color || 0xE67E22).setTitle(`${ev.emoji} ${eventName(ev, lang)}`);
 
   if (s.phase === 'upcoming') {
-    embed.setDescription(`Starts ${fmt.tsRel(s.startAt)} (${fmt.tsFull(s.startAt)}) and runs for **${ev.durationDays} days**.\nEvery eligible minute in voice and every eligible message earns 🍬 Candy — get **${p.qualifyAt}** of the possible **${p.voiceMax + p.textMax + (p.gamesMax || 0)}** to qualify for rewards.`);
+    embed.setDescription(T(
+      `Starts ${fmt.tsRel(s.startAt)} (${fmt.tsFull(s.startAt)}) and runs for **${ev.durationDays} days**.\nEvery eligible minute in voice and every eligible message earns ${U} ${N} — get **${p.qualifyAt}** of the possible **${max}** to qualify for rewards.`,
+      `تبدأ ${fmt.tsRel(s.startAt)} (${fmt.tsFull(s.startAt)}) وتستمر **${ev.durationDays} أيام**.\nكل دقيقة محسوبة في الصوت وكل رسالة محسوبة تعطيك ${U} ${N} — اجمع **${p.qualifyAt}** من أصل **${max}** لتتأهل للجوائز.`));
   } else {
     embed.setDescription(
-      `${s.phase === 'ended' ? '🏁 **The event has ended.**' : `Ends ${fmt.tsRel(s.endAt)}`}\n` +
-      `${fmt.tsFull(s.startAt)} → ${fmt.tsFull(s.endAt)}  (**${ev.durationDays} days**)`
+      `${s.phase === 'ended' ? T('🏁 **The event has ended.**', '🏁 **انتهت الفعالية.**') : `${T('Ends', 'تنتهي')} ${fmt.tsRel(s.endAt)}`}\n` +
+      `${fmt.tsFull(s.startAt)} → ${fmt.tsFull(s.endAt)}  (**${ev.durationDays} ${T('days', 'أيام')}**)`
     );
     const me = s.me;
     const needed = Math.max(0, p.qualifyAt - me.total);
+    const mins = lang === 'ar' ? arMin(fmt.minutesText(me.voiceMinutes)) : fmt.minutesText(me.voiceMinutes);
+    const voiceLeft = p.voiceMinutesPerPoint - (me.voiceMinutes % p.voiceMinutesPerPoint);
+    const textLeft = p.textCharsPerPoint - (me.textChars % p.textCharsPerPoint);
     embed.addFields(
       {
-        name: '🧑 Your Candy 🍬',
+        name: T(`🧑 Your ${N} ${U}`, `🧑 ${N} الخاصة بك ${U}`),
         value:
-          `🎧 Voice: **${me.voice}** / ${p.voiceMax}  (${fmt.minutesText(me.voiceMinutes)})${me.voice >= p.voiceMax ? ' ✅ max' : `\n   ↳ next 🍬 in **${p.voiceMinutesPerPoint - (me.voiceMinutes % p.voiceMinutesPerPoint)} min** ${fmt.bar((me.voiceMinutes % p.voiceMinutesPerPoint) / p.voiceMinutesPerPoint)}`}\n` +
-          `⌨️ Typing: **${me.text}** / ${p.textMax}  (${fmt.num(me.textChars)} counted letters)${me.text >= p.textMax ? ' ✅ max' : `\n   ↳ next 🍬 needs **${fmt.num(p.textCharsPerPoint - (me.textChars % p.textCharsPerPoint))}** more letters ${fmt.bar((me.textChars % p.textCharsPerPoint) / p.textCharsPerPoint)} (${fmt.num(me.textChars % p.textCharsPerPoint)} / ${p.textCharsPerPoint})`}\n` +
-          `🎮 Games: **${me.games}** / ${p.gamesMax || 0}  (${me.gamesPlayed} finished — ${p.pointsPerGame} Candy each, max ${p.gamesPerDayMax || '∞'} games a day)\n` +
-          `**Total: ${me.total} / ${p.voiceMax + p.textMax + (p.gamesMax || 0)}**\n` +
+          `🎧 ${T('Voice', 'الصوت')}: **${me.voice}** / ${p.voiceMax}  (${mins})${me.voice >= p.voiceMax ? T(' ✅ max', ' ✅ الحد الأقصى') : `\n   ↳ ${T(`next ${U} in **${voiceLeft} min**`, `${U} التالية بعد **${voiceLeft} دقيقة**`)} ${fmt.bar((me.voiceMinutes % p.voiceMinutesPerPoint) / p.voiceMinutesPerPoint)}`}\n` +
+          `⌨️ ${T('Typing', 'الكتابة')}: **${me.text}** / ${p.textMax}  (${fmt.num(me.textChars)} ${T('counted letters', 'حرف محسوب')})${me.text >= p.textMax ? T(' ✅ max', ' ✅ الحد الأقصى') : `\n   ↳ ${T(`next ${U} needs **${fmt.num(textLeft)}** more letters`, `${U} التالية تحتاج **${fmt.num(textLeft)}** حرف إضافي`)} ${fmt.bar((me.textChars % p.textCharsPerPoint) / p.textCharsPerPoint)} (${fmt.num(me.textChars % p.textCharsPerPoint)} / ${p.textCharsPerPoint})`}\n` +
+          T(`🎮 Games: **${me.games}** / ${p.gamesMax || 0}  (${me.gamesPlayed} finished — ${p.pointsPerGame} ${N} each, max ${p.gamesPerDayMax || '∞'} games a day)\n`,
+            `🎮 الألعاب: **${me.games}** / ${p.gamesMax || 0}  (${me.gamesPlayed} منتهية — ${p.pointsPerGame} ${N} لكل لعبة، حد أقصى ${p.gamesPerDayMax || '∞'} ألعاب يوميًا)\n`) +
+          `**${T('Total', 'المجموع')}: ${me.total} / ${max}**\n` +
           (me.qualified
-            ? `✅ You qualify for the rewards (${p.qualifyAt}+ Candy).`
-            : `❌ Not qualified yet — **${needed}** more Candy to go (${p.qualifyAt} needed).`) +
-          `\n-# Only letters and digits count (spaces, emoji, links, mentions, commands, spam and repeated messages don't), so what you type is a bit more than what counts. ${p.textCharsPerPoint} counted letters = 1 🍬; a Candy is added only when complete.`,
+            ? T(`✅ You qualify for the rewards (${p.qualifyAt}+ ${N}).`, `✅ أنت مؤهل للجوائز (${p.qualifyAt}+ ${N}).`)
+            : T(`❌ Not qualified yet — **${needed}** more ${N} to go (${p.qualifyAt} needed).`, `❌ لست مؤهلًا بعد — باقي **${needed}** ${N} (المطلوب ${p.qualifyAt}).`)) +
+          T(`\n-# Only letters and digits count (spaces, emoji, links, mentions, commands, spam and repeated messages don't), so what you type is a bit more than what counts. ${p.textCharsPerPoint} counted letters = 1 ${U}; a point is added only when complete.`,
+            `\n-# تُحسب الحروف والأرقام فقط (المسافات والإيموجي والروابط والمنشن والأوامر والسبام والرسائل المكررة لا تُحسب). كل ${p.textCharsPerPoint} حرف محسوب = 1 ${U}، وتُضاف النقطة عند اكتمالها فقط.`),
         inline: false,
       },
-      { name: '🌍 Community goal', value: `${communityLines(s)}\n👥 ${fmt.num(s.community.participants)} members · ${fmt.num(s.community.qualified)} qualified`, inline: false },
+      { name: T('🌍 Community goal', '🌍 هدف المجتمع'), value: `${communityLines(s, lang)}\n👥 ${fmt.num(s.community.participants)} ${T('members', 'عضو')} · ${fmt.num(s.community.qualified)} ${T('qualified', 'مؤهل')}`, inline: false },
     );
-    if (s.phase === 'ended' && s.rewarded) embed.addFields({ name: '🎁 Your rewards', value: 'Paid! Check **/inventory** and **/profile**.', inline: false });
+    if (s.phase === 'ended' && s.rewarded) embed.addFields({ name: T('🎁 Your rewards', '🎁 جوائزك'), value: T('Paid! Check **/inventory** and **/profile**.', 'تم الدفع! راجع **/inventory** و **/profile**.'), inline: false });
   }
 
   embed.addFields({
-    name: '🏆 Rewards (cumulative)',
-    value: [...ev.tiers].reverse().map((t) => `${t.emoji} **${t.label}** — ${tierRewardText(t)}`).join('\n') +
-      `\n-# Reaching a tier gives its reward AND every lower tier's reward, to every member with ${p.qualifyAt}+ Candy. Rewards are paid after the event ends.`,
+    name: T('🏆 Rewards (cumulative)', '🏆 الجوائز (تراكمية)'),
+    value: [...ev.tiers].reverse().map((t) => `${t.emoji} **${tierLabel(t, lang)}** — ${tierRewardText(t, lang)}`).join('\n') +
+      T(`\n-# Reaching a tier gives its reward AND every lower tier's reward, to every member with ${p.qualifyAt}+ ${N}. Rewards are paid after the event ends.`,
+        `\n-# الوصول لمستوى يعطي جائزته وجوائز كل المستويات الأقل منه، لكل عضو لديه ${p.qualifyAt}+ ${N}. تُدفع الجوائز بعد انتهاء الفعالية.`) +
+      (ev.firstTo100Title ? T(`\n⭐ **First to ${max} ${N}** also wins the one-of-a-kind title ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. Only one member will ever have it.`,
+        `\n⭐ **أول من يصل إلى ${max} ${N}** يفوز أيضًا باللقب الفريد ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. عضو واحد فقط سيحصل عليه.`) : ''),
     inline: false,
   });
+  const shop = require('../seasonalShop.js');
+  const ss = shop.current();
+  if (ss && ['upcoming', 'open'].includes(shop.phase(s.now, ss))) {
+    const open = shop.phase(s.now, ss) === 'open';
+    embed.addFields({ name: `${em(ss.emoji)}${(lang === 'ar' && ss.nameAr) || ss.name}`.trim(), value: T(
+      `Spend your coins on festive card colours, backgrounds and stickers in **/buy**. ${open ? `Open until <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `Opens <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`,
+      `اصرف عملاتك على ألوان وخلفيات وملصقات احتفالية للبطاقة في **/buy**. ${open ? `مفتوح حتى <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `يفتح <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`), inline: false });
+  }
   return embed;
 }
 

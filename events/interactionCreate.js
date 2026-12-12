@@ -8,6 +8,7 @@ const warnHistoryUI = require('../utils/warn/warnHistoryUI.js');
 const partyGames = require('../utils/games/index.js');
 const economyViews = require('../utils/economy/engine/views.js');
 const uiCustomize = require('../utils/ui/customize.js');
+const i18n = require('../utils/i18n.js');
 
 const MODAL_COMMANDS = ['editrole'];
 const processingBuyRole = new Set();
@@ -22,7 +23,21 @@ module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
     if (await blocklist.gateInteraction(interaction)) return;
+    const T = i18n.T(i18n.of(interaction));   // this member's language (/settings)
     if (interaction.isChatInputCommand()) require('../utils/economy/engine/streaks.js').touch(interaction.user.id).catch(() => {});   // any command keeps the daily streak
+
+    // ---------- AUTOCOMPLETE (option lists that fill in as you type, e.g. /gift) ----------
+    if (interaction.isAutocomplete()) {
+      const command = commandHandler.commands.get(interaction.commandName);
+      try {
+        if (command && typeof command.autocomplete === 'function') await command.autocomplete(interaction);
+        else await interaction.respond([]);
+      } catch (error) {
+        console.error(`Autocomplete error in ${interaction.commandName}:`, error);
+        if (!interaction.responded) await interaction.respond([]).catch(() => {});
+      }
+      return;
+    }
 
     // ---------- SLASH COMMANDS ----------
     if (interaction.isChatInputCommand()) {
@@ -45,9 +60,9 @@ module.exports = {
 
       if (!command) {
         if (!isModalCmd) {
-          await interaction.editReply('❌ Command not found!');
+          await interaction.editReply(T('❌ Command not found!', '❌ الأمر غير موجود!'));
         } else {
-          await interaction.reply({ content: '❌ Command not found!', flags: 64 });
+          await interaction.reply({ content: T('❌ Command not found!', '❌ الأمر غير موجود!'), flags: 64 });
         }
         return;
       }
@@ -56,11 +71,13 @@ module.exports = {
         await command.execute(interaction);
       } catch (error) {
         console.error(`Error executing command ${interaction.commandName}:`, error);
+        const failText = T('❌ Something went wrong with this command. Please try again.', '❌ حدث خطأ أثناء تنفيذ الأمر. حاول مرة أخرى.');
         if (!MODAL_COMMANDS.includes(interaction.commandName)) {
-          await interaction.editReply('❌ There was an error executing this command!');
+          await interaction.editReply({ content: failText, embeds: [], components: [], files: [] }).catch(() => {});
         } else {
           try {
-            await interaction.reply({ content: '❌ There was an error executing this command!', flags: 64 });
+            if (interaction.replied || interaction.deferred) await interaction.followUp({ content: failText, flags: 64 });
+            else await interaction.reply({ content: failText, flags: 64 });
           } catch (replyError) {
             console.error('Could not reply to interaction:', replyError);
           }
@@ -75,9 +92,18 @@ module.exports = {
       return;
     }
 
-    // ---------- /help language button (customId "help:<lang>:<userId>") ----------
-    if (interaction.isButton() && String(interaction.customId).startsWith('help:')) {
-      await require('../commands/utility/help.js').handle(interaction);
+    // ---------- /help language button + section menu (customId "help:<lang>:<userId>[:…]") ----------
+    if ((interaction.isButton() || interaction.isStringSelectMenu()) && String(interaction.customId).startsWith('help:')) {
+      await require('../commands/utility/help.js').handle(interaction).catch((err) => console.error('[Help] failed:', err));
+      return;
+    }
+
+    // ---------- /settings panel (customId "set:<lang|dm>:<userId>") ----------
+    if ((interaction.isButton() || interaction.isStringSelectMenu()) && String(interaction.customId).startsWith('set:')) {
+      await require('../commands/utility/settings.js').handle(interaction).catch(async (err) => {
+        console.error('[Settings] failed:', err);
+        if (!interaction.replied && !interaction.deferred) await interaction.reply({ content: T('❌ Something went wrong.', '❌ حدث خطأ.'), flags: 64 }).catch(() => {});
+      });
       return;
     }
 
@@ -101,7 +127,7 @@ module.exports = {
         } catch (err) {
           console.error('inventory select error:', err);
           if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ An error occurred.', flags: 64 }).catch(() => {});
+            await interaction.reply({ content: T('❌ Something went wrong.', '❌ حدث خطأ.'), flags: 64 }).catch(() => {});
           }
         }
         return;
@@ -136,7 +162,7 @@ module.exports = {
         } catch (err) {
           console.error('gameHandler.handleButton error:', err);
           if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ An error occurred.', flags: 64 }).catch(() => {});
+            await interaction.reply({ content: T('❌ Something went wrong.', '❌ حدث خطأ.'), flags: 64 }).catch(() => {});
           }
         }
         return;
@@ -148,23 +174,23 @@ module.exports = {
         const trade = getTrade(tradeId);
 
         if (!trade) {
-          return interaction.reply({ content: '❌ This trade request is no longer valid (maybe expired).', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade request is no longer valid (it may have expired).', '❌ طلب التبادل هذا لم يعد صالحًا (ربما انتهى وقته).'), flags: 64 });
         }
         if (trade.targetId !== interaction.user.id) {
-          return interaction.reply({ content: '❌ This trade is not for you.', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
         }
         if (trade.targetOffer !== null) {
-          return interaction.reply({ content: '❌ You already set an offer for this trade.', flags: 64 });
+          return interaction.reply({ content: T('❌ You already made an offer for this trade.', '❌ لقد قدّمت عرضك لهذا التبادل بالفعل.'), flags: 64 });
         }
 
         const modal = new ModalBuilder()
           .setCustomId(`trade_offer_${trade.id}`)
-          .setTitle('Trade Offer')
+          .setTitle(T('Trade offer', 'عرض التبادل'))
           .addComponents(
             new ActionRowBuilder().addComponents(
               new TextInputBuilder()
                 .setCustomId('offer')
-                .setLabel('How many coins do you offer?')
+                .setLabel(T('How many coins do you offer?', 'كم عملة تعرض؟'))
                 .setStyle(TextInputStyle.Short)
                 .setRequired(true)
                 .setMinLength(1)
@@ -181,20 +207,21 @@ module.exports = {
         const trade = getTrade(tradeId);
 
         if (!trade) {
-          return interaction.reply({ content: '❌ Trade no longer exists.', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
         }
         if (trade.targetId !== interaction.user.id) {
-          return interaction.reply({ content: '❌ This trade is not for you.', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
         }
 
-        cancelTrade(trade.id, `${interaction.user.tag} declined the trade.`);
+        cancelTrade(trade.id, 'declined');
+        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
 
         const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
         if (originalMsg) {
-          await originalMsg.edit({ content: `❌ Trade cancelled: ${interaction.user.tag} declined.`, components: [] });
+          await originalMsg.edit({ content: TT(`❌ Trade cancelled: <@${interaction.user.id}> declined.`, `❌ أُلغي التبادل: رفض <@${interaction.user.id}>.`), components: [], allowedMentions: { parse: [] } });
         }
 
-        await interaction.reply({ content: '✅ You declined the trade.', flags: 64 });
+        await interaction.reply({ content: T('✅ You declined the trade.', '✅ رفضت التبادل.'), flags: 64 });
         return;
       }
 
@@ -204,13 +231,17 @@ module.exports = {
         const trade = getTrade(tradeId);
 
         if (!trade) {
-          return interaction.reply({ content: '❌ Trade no longer exists.', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
         }
 
         const userId = interaction.user.id;
         if (userId !== trade.initiatorId && userId !== trade.targetId) {
-          return interaction.reply({ content: '❌ You are not part of this trade.', flags: 64 });
+          return interaction.reply({ content: T('❌ You are not part of this trade.', '❌ أنت لست طرفًا في هذا التبادل.'), flags: 64 });
         }
+        if (trade.targetOffer === null) {
+          return interaction.reply({ content: T('⏳ Wait for the other member to make their offer first.', '⏳ انتظر حتى يقدّم العضو الآخر عرضه أولًا.'), flags: 64 });
+        }
+        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
 
         const confirmed = trade.confirm(userId);
 
@@ -229,31 +260,31 @@ module.exports = {
 
           if (!initiatorPaid || !targetPaid) {
             const brokeId = !initiatorPaid ? trade.initiatorId : trade.targetId;
-            const failMsg = `❌ Trade cancelled — <@${brokeId}> no longer has enough coins. Nothing was transferred.`;
+            const failMsg = TT(`❌ Trade cancelled — <@${brokeId}> no longer has enough coins. Nothing was transferred.`, `❌ أُلغي التبادل — لم يعد لدى <@${brokeId}> عملات كافية. لم يُنقل أي شيء.`);
             const failedMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-            if (failedMsg) await failedMsg.edit({ content: failMsg, components: [] }).catch(() => {});
-            await interaction.reply({ content: failMsg, flags: 64 });
+            if (failedMsg) await failedMsg.edit({ content: failMsg, components: [], allowedMentions: { parse: [] } }).catch(() => {});
+            await interaction.reply({ content: T(`❌ Trade cancelled — <@${brokeId}> no longer has enough coins.`, `❌ أُلغي التبادل — لم يعد لدى <@${brokeId}> عملات كافية.`), flags: 64 });
             return;
           }
 
           await updateBalance(trade.targetId, trade.initiatorOffer);
           await updateBalance(trade.initiatorId, trade.targetOffer);
 
-          const initiatorUser = await interaction.client.users.fetch(trade.initiatorId);
-          const targetUser = await interaction.client.users.fetch(trade.targetId);
-
-          const successMsg = `✅ Trade completed!\n${initiatorUser.tag} gave **${trade.initiatorOffer}** coins to ${targetUser.tag}\n${targetUser.tag} gave **${trade.targetOffer}** coins to ${initiatorUser.tag}`;
+          const a = `<@${trade.initiatorId}>`, b = `<@${trade.targetId}>`;
+          const successMsg = TT(
+            `✅ Trade completed!\n${a} gave **${trade.initiatorOffer}** coins to ${b}\n${b} gave **${trade.targetOffer}** coins to ${a}`,
+            `✅ تم التبادل!\n${a} أعطى **${trade.initiatorOffer}** عملة إلى ${b}\n${b} أعطى **${trade.targetOffer}** عملة إلى ${a}`);
 
           const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
           if (originalMsg) {
-            await originalMsg.edit({ content: successMsg, components: [] });
+            await originalMsg.edit({ content: successMsg, components: [], allowedMentions: { parse: [] } });
           } else {
-            await interaction.channel.send(successMsg);
+            await interaction.channel.send({ content: successMsg, allowedMentions: { parse: [] } });
           }
 
-          await interaction.reply({ content: '✅ Trade completed!', flags: 64 });
+          await interaction.reply({ content: T('✅ Trade completed!', '✅ تم التبادل!'), flags: 64 });
         } else {
-          await interaction.reply({ content: '✅ You confirmed. Waiting for the other user...', flags: 64 });
+          await interaction.reply({ content: T('✅ You confirmed. Waiting for the other member…', '✅ أكّدت. بانتظار العضو الآخر…'), flags: 64 });
         }
         return;
       }
@@ -280,7 +311,7 @@ module.exports = {
         } catch (err) {
           console.error('gameHandler.handleModal error:', err);
           if (!interaction.replied && !interaction.deferred) {
-            await interaction.reply({ content: '❌ An error occurred.', flags: 64 }).catch(() => {});
+            await interaction.reply({ content: T('❌ Something went wrong.', '❌ حدث خطأ.'), flags: 64 }).catch(() => {});
           }
         }
         return;
@@ -292,40 +323,48 @@ module.exports = {
         const trade = getTrade(tradeId);
 
         if (!trade) {
-          return interaction.reply({ content: '❌ Trade no longer exists.', flags: 64 });
+          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
         }
 
-        const targetOffer = parseInt(interaction.fields.getTextInputValue('offer'), 10);
+        if (interaction.user.id !== trade.targetId) {
+          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
+        }
+        const rawOffer = String(interaction.fields.getTextInputValue('offer') || '').trim();
+        const targetOffer = require('../utils/games/index.js').parseAmount(rawOffer);   // accepts ١٠٠, 1,000, 2k …
 
-        if (isNaN(targetOffer) || targetOffer < 0) {
-          return interaction.reply({ content: '❌ Invalid amount. Please enter a positive number.', flags: 64 });
+        if (targetOffer === null || !Number.isSafeInteger(targetOffer) || targetOffer < 0) {
+          return interaction.reply({ content: T('❌ Invalid amount. Please enter a whole number (0 or more).', '❌ مبلغ غير صحيح. اكتب رقمًا صحيحًا (0 أو أكثر).'), flags: 64 });
         }
 
         const targetBalance = await getBalance(interaction.user.id);
         if (targetOffer > targetBalance) {
-          return interaction.reply({ content: `❌ You only have ${targetBalance} coins. Cannot offer ${targetOffer}.`, flags: 64 });
+          return interaction.reply({ content: T(`❌ You only have ${targetBalance} coins. You cannot offer ${targetOffer}.`, `❌ لديك ${targetBalance} عملة فقط، لا يمكنك عرض ${targetOffer}.`), flags: 64 });
+        }
+        if (trade.targetOffer !== null) {
+          return interaction.reply({ content: T('❌ You already made an offer for this trade.', '❌ لقد قدّمت عرضك لهذا التبادل بالفعل.'), flags: 64 });
         }
 
         trade.setTargetOffer(targetOffer);
 
         const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
         if (originalMsg) {
-          const initiatorUser = await interaction.client.users.fetch(trade.initiatorId);
-          const targetUser = await interaction.client.users.fetch(trade.targetId);
-
-          const tradeSummary = `**Trade Summary**\n${initiatorUser.tag} offers: **${trade.initiatorOffer}** coins\n${targetUser.tag} offers: **${trade.targetOffer}** coins\n\nBoth users must click **Confirm Trade** below.`;
+          const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
+          const a = `<@${trade.initiatorId}>`, b = `<@${trade.targetId}>`;
+          const tradeSummary = TT(
+            `**Trade summary**\n${a} offers: **${trade.initiatorOffer}** coins\n${b} offers: **${trade.targetOffer}** coins\n\nBoth members must click **Confirm trade** below.`,
+            `**ملخص التبادل**\n${a} يعرض: **${trade.initiatorOffer}** عملة\n${b} يعرض: **${trade.targetOffer}** عملة\n\nيجب على العضوين الضغط على **تأكيد التبادل** بالأسفل.`);
 
           const confirmRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
               .setCustomId(`trade_confirm_${trade.id}`)
-              .setLabel('Confirm Trade')
+              .setLabel(TT('Confirm trade', 'تأكيد التبادل'))
               .setStyle(ButtonStyle.Success)
           );
 
-          await originalMsg.edit({ content: tradeSummary, components: [confirmRow] });
+          await originalMsg.edit({ content: tradeSummary, components: [confirmRow], allowedMentions: { parse: [] } });
         }
 
-        await interaction.reply({ content: '✅ Your offer has been recorded. Both users must now click "Confirm Trade".', flags: 64 });
+        await interaction.reply({ content: T('✅ Your offer is in. Both members must now click "Confirm trade".', '✅ تم تسجيل عرضك. يجب على العضوين الآن الضغط على "تأكيد التبادل".'), flags: 64 });
         return;
       }
 
@@ -334,7 +373,7 @@ module.exports = {
         const userId = interaction.user.id;
 
         if (processingBuyRole.has(userId)) {
-          await interaction.reply({ content: '❌ Your role is already being created. Please wait.', flags: 64 });
+          await interaction.reply({ content: T('❌ Your role is already being created. Please wait.', '❌ رتبتك قيد الإنشاء بالفعل. انتظر قليلًا.'), flags: 64 });
           return;
         }
 
@@ -353,7 +392,7 @@ module.exports = {
           if (colorHex && colorHex.trim() !== '') {
             const hexRegex = /^#([0-9A-Fa-f]{6})$/;
             if (!hexRegex.test(colorHex)) {
-              await interaction.reply({ content: '❌ Invalid color format. Use #RRGGBB (e.g., #FF0000).', flags: 64 });
+              await interaction.reply({ content: T('❌ Invalid colour. Use #RRGGBB (for example #FF0000).', '❌ لون غير صحيح. استخدم الصيغة #RRGGBB (مثل #FF0000).'), flags: 64 });
               return;
             }
           } else {
@@ -368,7 +407,7 @@ module.exports = {
           });
 
           if (existingRole) {
-            await interaction.reply({ content: '❌ You already own a custom role. Use /myrole to manage it.', flags: 64 });
+            await interaction.reply({ content: T('❌ You already own a custom role. Use /myrole to manage it.', '❌ لديك رتبة خاصة بالفعل. استخدم /myrole لإدارتها.'), flags: 64 });
             return;
           }
 
@@ -376,21 +415,21 @@ module.exports = {
           const balance = await getBalance(userId);
 
           if (!isAdmin && balance < ROLE_PRICE) {
-            await interaction.reply({ content: `❌ You need ${ROLE_PRICE} coins. You have ${balance}.`, flags: 64 });
+            await interaction.reply({ content: T(`❌ You need ${ROLE_PRICE} coins. You have ${balance}.`, `❌ تحتاج ${ROLE_PRICE} عملة، ولديك ${balance}.`), flags: 64 });
             return;
           }
 
           const result = await createCustomRole(interaction, roleName, attachment, colorHex, isAdmin);
 
           if (result.success) {
-            await interaction.reply({ content: `✅ Role ${result.role.name} created!`, flags: 64 });
+            await interaction.reply({ content: T(`✅ Role **${result.role.name}** created!`, `✅ تم إنشاء الرتبة **${result.role.name}**!`), flags: 64 });
           } else {
             await interaction.reply({ content: result.message, flags: 64 });
           }
         } catch (error) {
           console.error('Error in buyRoleModal:', error);
           try {
-            await interaction.reply({ content: '❌ An unexpected error occurred. Please try again.', flags: 64 });
+            await interaction.reply({ content: T('❌ Something went wrong. Please try again.', '❌ حدث خطأ غير متوقع. حاول مرة أخرى.'), flags: 64 });
           } catch (replyError) {
             console.error('Could not reply to modal:', replyError);
           }
@@ -406,24 +445,41 @@ module.exports = {
         const newName = interaction.fields.getTextInputValue('newName');
         const newIcon = interaction.fields.getTextInputValue('newIcon');
         const newColor = interaction.fields.getTextInputValue('newColor');
+        // Older open forms (sent before this update) have no second-colour box.
+        let newColor2 = '';
+        try { newColor2 = interaction.fields.getTextInputValue('newColor2') || ''; } catch (_) { newColor2 = ''; }
 
         let attachment = null;
         if (newIcon && newIcon.trim() !== '') {
-          attachment = { url: newIcon };
+          attachment = { url: newIcon.trim() };
         }
 
-        let colorHex = null;
+        const hexRegex = /^#?([0-9A-Fa-f]{6})$/;
+        const normHex = (v) => { const m = hexRegex.exec(String(v || '').trim()); return m ? '#' + m[1] : null; };
+        let colorHex = null, colorHex2 = null;
         if (newColor && newColor.trim() !== '') {
-          const hexRegex = /^#([0-9A-Fa-f]{6})$/;
-          if (!hexRegex.test(newColor)) {
-            await interaction.reply({ content: '❌ Invalid color format. Use #RRGGBB.', flags: 64 });
+          colorHex = normHex(newColor);
+          if (!colorHex) {
+            await interaction.reply({ content: T('❌ Invalid colour. Use #RRGGBB.', '❌ لون غير صحيح. استخدم الصيغة #RRGGBB.'), flags: 64 });
             return;
           }
-          colorHex = newColor;
+        }
+        if (newColor2 && newColor2.trim() !== '') {
+          colorHex2 = normHex(newColor2);
+          if (!colorHex2) {
+            await interaction.reply({ content: T('❌ Invalid second colour. Use #RRGGBB.', '❌ اللون الثاني غير صحيح. استخدم الصيغة #RRGGBB.'), flags: 64 });
+            return;
+          }
+          if (!colorHex) {
+            await interaction.reply({ content: T('❌ Fill in the first colour too for a gradient (or use **/rolecolor**).', '❌ اكتب اللون الأول أيضًا للتدرّج (أو استخدم **/rolecolor**).'), flags: 64 });
+            return;
+          }
         }
 
-        const result = await editRole(interaction, roleId, newName || null, attachment, colorHex);
-        await interaction.reply({ content: result.message, flags: 64 });
+        // Role edits can take a few seconds (several Discord calls) — defer so the form never times out.
+        await interaction.deferReply({ flags: 64 });
+        const result = await editRole(interaction, roleId, newName ? newName.trim() : null, attachment, colorHex, colorHex2);
+        await interaction.editReply({ content: result.message, allowedMentions: { parse: [] } });
         return;
       }
     }

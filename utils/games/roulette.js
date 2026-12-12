@@ -13,6 +13,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, E
 const cfg = require('./config.js');
 const wheel = require('./wheel.js');
 
+const U = (interaction) => require('../i18n.js').T(require('../i18n.js').of(interaction));   // private replies: the clicker's language
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // Colour name + emoji for wheel colour index 0–11 (same order as wheel.COLORS).
@@ -29,19 +30,19 @@ const tag = (s, id) => s.mention(id);
 // Every component carries the turn number (":<n>") so a button from an earlier turn can never act on the current one.
 function buttons(s, n, disabled = false) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`pg:${s.id}:rkick:${n}`).setLabel('طرد لاعب').setEmoji('🎯').setStyle(ButtonStyle.Primary).setDisabled(disabled),
-    new ButtonBuilder().setCustomId(`pg:${s.id}:rrand:${n}`).setLabel('طرد عشوائي').setEmoji('🎲').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
-    new ButtonBuilder().setCustomId(`pg:${s.id}:rleave:${n}`).setLabel('انسحاب').setEmoji('🚪').setStyle(ButtonStyle.Danger).setDisabled(disabled),
+    new ButtonBuilder().setCustomId(`pg:${s.id}:rkick:${n}`).setLabel(s.T('Kick a player', 'طرد لاعب')).setEmoji('🎯').setStyle(ButtonStyle.Primary).setDisabled(disabled),
+    new ButtonBuilder().setCustomId(`pg:${s.id}:rrand:${n}`).setLabel(s.T('Random kick', 'طرد عشوائي')).setEmoji('🎲').setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+    new ButtonBuilder().setCustomId(`pg:${s.id}:rleave:${n}`).setLabel(s.T('Leave', 'انسحاب')).setEmoji('🚪').setStyle(ButtonStyle.Danger).setDisabled(disabled),
   );
 }
 
-function pickMenu(s, chosen, n) {
+function pickMenu(s, chosen, n, T) {
   const opts = alive(s).filter(id => id !== chosen).slice(0, 25).map(id => ({
     label: `${s.data.num.get(id)} – ${s.name(id)}`.slice(0, 100),
     value: id,
   }));
   return new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder().setCustomId(`pg:${s.id}:rsel:${n}`).setPlaceholder('اختر من تريد طرده...').addOptions(opts)
+    new StringSelectMenuBuilder().setCustomId(`pg:${s.id}:rsel:${n}`).setPlaceholder(T('Choose who to kick...', 'اختر من تريد طرده...')).addOptions(opts)
   );
 }
 
@@ -68,7 +69,7 @@ async function dropGone(s) {
     catch (err) {
       if (err && (err.code === 10007 || err.code === 10013)) {      // Unknown Member / Unknown User
         s.data.alive.delete(id);
-        await s.channel.send({ content: `🚪 ${s.mention(id)} غادر السيرفر وتم استبعاده من اللعبة.`, allowedMentions: { parse: [] } }).catch(() => {});
+        await s.channel.send({ content: s.T(`🚪 ${s.mention(id)} left the server and was removed from the game.`, `🚪 ${s.mention(id)} غادر السيرفر وتم استبعاده من اللعبة.`), allowedMentions: { parse: [] } }).catch(() => {});
       }
     }
   }
@@ -101,8 +102,8 @@ async function start(s) {
     // The wheel spins WITHOUT naming anybody; the winner is mentioned only after it has stopped.
     if (left.length === 2) {
       const finalEmbed = new EmbedBuilder().setColor(0xF1C40F)
-        .setTitle(`🎡 الجولة الأخيرة — العجلة تدور...`)
-        .setDescription('لم يتبقَّ سوى لاعبين، فمن تختاره العجلة **يفوز تلقائيًا**!')
+        .setTitle(s.T('🎡 Final round — the wheel is spinning...', '🎡 الجولة الأخيرة — العجلة تدور...'))
+        .setDescription(s.T('Only two players left, so whoever the wheel picks **wins automatically**!', 'لم يتبقَّ سوى لاعبين، فمن تختاره العجلة **يفوز تلقائيًا**!'))
         .setImage('attachment://wheel.gif');
       await s.channel.send({ embeds: [finalEmbed], files: [file()], allowedMentions: { parse: [] } });
       await sleep(g.spinMs + r.revealPadMs);
@@ -110,7 +111,7 @@ async function start(s) {
       const other = left.find(id => id !== chosen);
       s.data.alive.delete(other);
       await s.channel.send({
-        content: `🎯 وقع الاختيار على ${s.mention(chosen)} — وبما أنه لم يتبقَّ سوى لاعبين فهو **يفوز تلقائيًا**!\n💀 **خرج من اللعبة:** ${s.mention(other)}`,
+        content: s.T(`🎯 The wheel picked ${s.mention(chosen)} — with only two players left, they **win automatically**!\n💀 **Out:** ${s.mention(other)}`, `🎯 وقع الاختيار على ${s.mention(chosen)} — وبما أنه لم يتبقَّ سوى لاعبين فهو **يفوز تلقائيًا**!\n💀 **خرج من اللعبة:** ${s.mention(other)}`),
         allowedMentions: { users: [chosen] },
       });
       break;
@@ -120,8 +121,8 @@ async function start(s) {
     // 1) the wheel spins with NO mention (a mention now would spoil who was picked);
     // 2) once it has stopped, a second message mentions the chosen player and carries the three buttons.
     const spinEmbed = new EmbedBuilder().setColor(0xE74C3C)
-      .setTitle(`🎡 الجولة ${round} — ${left.length} لاعبين متبقين`)
-      .setDescription('العجلة تدور...')
+      .setTitle(s.T(`🎡 Round ${round} — ${left.length} players left`, `🎡 الجولة ${round} — ${left.length} لاعبين متبقين`))
+      .setDescription(s.T('The wheel is spinning...', 'العجلة تدور...'))
       .setImage('attachment://wheel.gif');
     await s.channel.send({ embeds: [spinEmbed], files: [file()], allowedMentions: { parse: [] } });
     await sleep(g.spinMs + r.revealPadMs);
@@ -139,7 +140,7 @@ async function start(s) {
     s.data.turn = turn;                                          // set BEFORE sending: clicks are valid from the first moment
     const deadline = Date.now() + r.pickMs;
     const msg = await s.channel.send({
-      content: `🎯 ${s.mention(chosen)} — **الدور عليك!** اختر ماذا تفعل.\n⏳ لديك حتى <t:${Math.floor(deadline / 1000)}:R> وإلا ستُطرد أنت من اللعبة!`,
+      content: s.T(`🎯 ${s.mention(chosen)} — **your turn!** Choose what to do.\n⏳ You have until <t:${Math.floor(deadline / 1000)}:R> or you are kicked yourself!`, `🎯 ${s.mention(chosen)} — **الدور عليك!** اختر ماذا تفعل.\n⏳ لديك حتى <t:${Math.floor(deadline / 1000)}:R> وإلا ستُطرد أنت من اللعبة!`),
       components: [buttons(s, turn.n)],
       allowedMentions: { users: [chosen] },
     });
@@ -158,22 +159,22 @@ async function start(s) {
     let victim, text;
     if (d.kind === 'pick' && others.includes(d.target)) {
       victim = d.target;
-      text = `🎯 ${s.mention(chosen)} اختار طرد ${tag(s, victim)}!`;
+      text = s.T(`🎯 ${s.mention(chosen)} chose to kick ${tag(s, victim)}!`, `🎯 ${s.mention(chosen)} اختار طرد ${tag(s, victim)}!`);
     } else if (d.kind === 'random' && others.length) {
       victim = pickRandom(s, others);
-      text = `🎲 ${s.mention(chosen)} اختار الطرد العشوائي… وخرج ${s.mention(victim)}!`;
+      text = s.T(`🎲 ${s.mention(chosen)} chose a random kick… and ${s.mention(victim)} is out!`, `🎲 ${s.mention(chosen)} اختار الطرد العشوائي… وخرج ${s.mention(victim)}!`);
     } else if (d.kind === 'leave') {
       victim = chosen;
-      text = `🚪 ${s.mention(chosen)} انسحب من اللعبة!`;
+      text = s.T(`🚪 ${s.mention(chosen)} left the game!`, `🚪 ${s.mention(chosen)} انسحب من اللعبة!`);
     } else {
       victim = chosen;
-      text = `⌛ ${s.mention(chosen)} لم يرد خلال ${Math.round(r.pickMs / 1000)} ثانية… فتم طرده من اللعبة!`;
+      text = s.T(`⌛ ${s.mention(chosen)} didn't answer within ${Math.round(r.pickMs / 1000)} seconds… so they were kicked!`, `⌛ ${s.mention(chosen)} لم يرد خلال ${Math.round(r.pickMs / 1000)} ثانية… فتم طرده من اللعبة!`);
     }
     s.data.alive.delete(victim);
     await msg.edit({ components: [buttons(s, turn.n, true)], allowedMentions: { parse: [] } }).catch(() => {});
     const remaining = alive(s);
     await s.channel.send({
-      content: `${text}\n💀 **خرج من اللعبة:** ${s.mention(victim)} · المتبقون: ${remaining.length}`,
+      content: s.T(`${text}\n💀 **Out:** ${s.mention(victim)} · Left: ${remaining.length}`, `${text}\n💀 **خرج من اللعبة:** ${s.mention(victim)} · المتبقون: ${remaining.length}`),
       allowedMentions: { parse: [] },
     });
     if (remaining.length > 1) await sleep(r.pauseMs);
@@ -184,7 +185,7 @@ async function start(s) {
   const done = await s.finish({ winners: winner ? [winner] : [], active: s.ids });
   if (!done) return;
   await s.channel.send({
-    content: `🏆 **الفائز في روليت الطرد:** ${s.mention(winner)} 🎉${done.noteText}`,
+    content: s.T(`🏆 **Elimination wheel winner:** ${s.mention(winner)} 🎉${done.noteText}`, `🏆 **الفائز في روليت الطرد:** ${s.mention(winner)} 🎉${done.noteText}`),
     allowedMentions: { parse: [] },
   });
 }
@@ -192,25 +193,26 @@ async function start(s) {
 async function onComponent(s, interaction, action) {
   const t = s.data.turn;
   const uid = interaction.user.id;
+  const T = U(interaction);
   const refuse = (content) => interaction.reply({ content, flags: 64, allowedMentions: { parse: [] } });
   const [act, token] = String(action).split(':');
-  if (!['rkick', 'rrand', 'rleave', 'rsel'].includes(act)) return refuse('⌛ هذا الزر لم يعد متاحًا.');
+  if (!['rkick', 'rrand', 'rleave', 'rsel'].includes(act)) return refuse(T('⌛ This button is no longer available.', '⌛ هذا الزر لم يعد متاحًا.'));
   // A component from an earlier turn (or one without a token) never acts on the current turn.
-  if (!t || t.resolved || String(t.n) !== token) return refuse('⌛ انتهى هذا الدور.');
-  if (uid !== t.chosen) return refuse(`❌ هذا الدور ليس لك — الدور على ${s.mention(t.chosen)}.`);
+  if (!t || t.resolved || String(t.n) !== token) return refuse(T('⌛ This turn is over.', '⌛ انتهى هذا الدور.'));
+  if (uid !== t.chosen) return refuse(T(`❌ It's not your turn — it's ${s.mention(t.chosen)}'s.`, `❌ هذا الدور ليس لك — الدور على ${s.mention(t.chosen)}.`));
 
   if (act === 'rkick') {
-    return interaction.reply({ content: '🎯 اختر اللاعب الذي تريد طرده:', components: [pickMenu(s, uid, t.n)], flags: 64 });
+    return interaction.reply({ content: T('🎯 Choose the player to kick:', '🎯 اختر اللاعب الذي تريد طرده:'), components: [pickMenu(s, uid, t.n, T)], flags: 64 });
   }
   if (act === 'rsel') {
     const target = interaction.values && interaction.values[0];
     if (!target || target === uid || !s.data.alive.has(target)) {
-      return interaction.update({ content: '❌ هذا اللاعب غير متاح — اضغط «طرد لاعب» مرة أخرى.', components: [] });
+      return interaction.update({ content: T('❌ That player is not available — press «Kick a player» again.', '❌ هذا اللاعب غير متاح — اضغط «طرد لاعب» مرة أخرى.'), components: [] });
     }
-    if (!t.resolve({ kind: 'pick', target })) return interaction.update({ content: '⌛ انتهى هذا الدور.', components: [] });
-    return interaction.update({ content: `✅ اخترت طرد ${s.name(target)}.`, components: [] });
+    if (!t.resolve({ kind: 'pick', target })) return interaction.update({ content: T('⌛ This turn is over.', '⌛ انتهى هذا الدور.'), components: [] });
+    return interaction.update({ content: T(`✅ You chose to kick ${s.name(target)}.`, `✅ اخترت طرد ${s.name(target)}.`), components: [] });
   }
-  if (!t.resolve({ kind: act === 'rrand' ? 'random' : 'leave' })) return refuse('⌛ انتهى هذا الدور.');
+  if (!t.resolve({ kind: act === 'rrand' ? 'random' : 'leave' })) return refuse(T('⌛ This turn is over.', '⌛ انتهى هذا الدور.'));
   await interaction.deferUpdate().catch(() => {});
 }
 
@@ -223,6 +225,7 @@ function cleanup(s) {
 
 module.exports = {
   type: 'roulette', title: 'روليت الطرد', emoji: '🎡', min: cfg.roulette.min, max: cfg.roulette.max,
+  titleEn: 'Elimination wheel', blurbEn: 'The wheel picks a player, who kicks someone, kicks at random or leaves. Last one standing wins!',
   blurb: 'تدور العجلة وتختار لاعبًا، وهو يقرر طرد لاعب أو طرد عشوائي أو الانسحاب. آخر لاعب يبقى يفوز!',
   start, onComponent, cleanup, COLOR_INFO,
 };

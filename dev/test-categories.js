@@ -30,7 +30,8 @@ function fakeSession(ids) {
     id: 'cs', type: 'categories', channel: mkChannel(), status: 'running', players, timers: new Set(), options: {}, data: {},
     finishCalls: [],
     get ids() { return [...players.keys()]; },
-    mention: (id) => `<@${id}>`, name: (id) => id,
+    mention: (id) => `<@${id}>`, name: (id) => id, lang: 'ar',
+    T(en, ar) { return this.lang === 'en' ? en : ar; },
     markActive(id) { players.get(id).active = true; },
     async finish(o) { this.finishCalls.push(o); this.status = 'done'; return { noteText: '' }; },
     async abort(reason) { this.status = 'done'; this.abortReason = reason; cats.cleanup(this); },
@@ -539,6 +540,35 @@ const text = (s) => s.channel.sent.map(m => (m.content || '') + ' ' + (m.embeds 
     await sleep(40);
     assert.strictEqual(s.data.totals.get(turn.userId), 10); assert(!/🗳️/.test(text(s)));
     s.status = 'done'; cats.cleanup(s); await p; restore();
+  });
+
+  await t('20 players: everyone gets a turn before anyone gets a second one (bug report: 17 turns, 60% never played)', async () => {
+    tune({ turnMs: 2000 });                                          // answers come at once; a long clock just avoids timing flakes
+    const ids = Array.from({ length: 20 }, (_, i) => 'P' + i);
+    const { prompts } = await play(ids, good);                       // every turn is answered → 25 turns, one per category
+    restore();
+    assert.strictEqual(prompts.length, 25);
+    assert.strictEqual(new Set(prompts.slice(0, 20).map(p => p.uid)).size, 20, 'the first 20 turns go to 20 different players');
+    const counts = {}; for (const p of prompts) counts[p.uid] = (counts[p.uid] || 0) + 1;
+    assert(Object.values(counts).every(n => n === 1 || n === 2), 'nobody gets a third turn before others had a second: ' + JSON.stringify(counts));
+    for (let k = 1; k < prompts.length; k++) assert.notStrictEqual(prompts[k].uid, prompts[k - 1].uid, 'never the same player twice in a row');
+  });
+  await t('turns stay fair when categories fail: 6 players, nobody silent, missed turns count too', async () => {
+    tune();
+    const ids = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const { prompts } = await play(ids, (i) => (i.attempt === 2 ? good(i) : null));   // first try times out, second scores
+    restore();
+    const counts = {}; for (const p of prompts) counts[p.uid] = (counts[p.uid] || 0) + 1;
+    const vals = ids.map(id => counts[id] || 0);
+    assert(Math.max(...vals) - Math.min(...vals) <= 1, 'turns differ by at most one: ' + JSON.stringify(counts));
+  });
+  await t('solo game (min is 1): it is played, not stopped at once for «not enough players»', async () => {
+    tune({ rounds: 1 });
+    const { s, prompts, finish } = await play(['A'], good);
+    restore();
+    assert(!/لم يبقَ لاعبون كافون/.test(text(s)), 'no early stop');
+    assert.strictEqual(prompts.length, 5, 'five categories played');
+    assert.deepStrictEqual(finish.winners, ['A']);
   });
 
   restore();

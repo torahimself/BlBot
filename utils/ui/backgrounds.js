@@ -107,7 +107,7 @@ DRAWN.push(
     }
     dots(g, W, H, rnd, 40, '#a7fff0', 0.45, 0.8, 2.4);
   } },
-  { id: 'harvest', label: 'Black Sun Harvest', emoji: 'ico:s_eclipse', unlock: { shop: 'bg_harvest' }, draw(g, W, H, rnd) {
+  { id: 'harvest', label: 'Sacrificial Star', emoji: 'ico:s_eclipse', unlock: { shop: 'bg_harvest' }, draw(g, W, H, rnd) {
     base(g, W, H, '#1a0603', '#7a2a07', 1.5);
     const sx = W * 0.68, sy = H * 0.34;
     glow(g, sx, sy, W * 0.5, '#ff9a2e', 0.5); glow(g, sx, sy, W * 0.22, '#ffd36b', 0.55);
@@ -139,7 +139,7 @@ DRAWN.push(
     for (let y = step; y < H; y += step) for (let x = step; x < W; x += step) { const o = owner(x, y); if (owner(x - step, y) !== o || owner(x, y - step) !== o) g.fillRect(x - 1, y - 1, 3, 3); }
     glow(g, W * 0.75, H * 0.15, W * 0.4, '#ffffff', 0.12);
   } },
-  { id: 'contour', label: 'Contour Map', emoji: 'ico:s_topo', unlock: null, draw(g, W, H, rnd) {
+  { id: 'contour', label: 'Contour Map', emoji: '', unlock: null, draw(g, W, H, rnd) {
     base(g, W, H, '#0c0a06', '#2a1f0b', 0.9);
     for (let k = 0; k < 26; k++) {
       g.strokeStyle = rgba(k % 5 === 0 ? '#ffd98a' : '#d9b05a', k % 5 === 0 ? 0.7 : 0.38); g.lineWidth = k % 5 === 0 ? 3 : 1.6; g.beginPath();
@@ -149,6 +149,11 @@ DRAWN.push(
     glow(g, W * 0.3, H * 0.7, W * 0.4, '#ffb347', 0.12);
   } },
 );
+
+// Christmas 2026 backgrounds are pictures: see assests/backgrounds/backgrounds.json (ids xm_*) and CREDITS.md.
+
+// Permanent backgrounds from /buy → 🎨 Cosmetics (always on sale). Defined in cosmetics.js.
+DRAWN.push(...require('./cosmetics').BACKGROUNDS);
 
 // ── your own pictures ────────────────────────────────────────────────────────
 const DIR = process.env.BL_BG_DIR || ['assets', 'assests'].map(n => path.join(__dirname, '..', '..', n, 'backgrounds')).find(d => { try { return fs.existsSync(d); } catch (_) { return false; } })
@@ -179,7 +184,9 @@ function normaliseUnlock(u) {
   return Object.keys(out).length ? out : null;
 }
 
-const all = () => [...DRAWN, ...loadCustom()].slice(0, 24);       // a Discord menu holds 25 entries: 24 + "theme default"
+// Every background. (The Customize menu shows at most 24 of them — a Discord menu holds 25 entries with "theme
+// default" — but the list itself is never cut, so a saved choice can never silently disappear.)
+const all = () => [...DRAWN, ...loadCustom()];
 const byId = (id) => all().find(b => b.id === id) || null;
 
 /** ctx = { bestStreak, level, titleIds: string[] } */
@@ -198,8 +205,8 @@ function describe(bg) {
   const parts = [];
   if (u.streak) parts.push(`${u.streak}-day streak`);
   if (u.level) parts.push(`level ${u.level}`);
-  if (u.shop) parts.push('buy it in the seasonal shop (/buy)');
-  if (u.title) parts.push(u.title.startsWith('gb_') ? 'win a party game' : u.title.startsWith('event_') ? 'an event title' : 'a special title');
+  if (u.shop) parts.push(/^cos_/.test(u.shop) ? 'buy it in /buy → Cosmetics' : 'buy it in the seasonal shop (/buy)');
+  if (u.title) parts.push(u.title.startsWith('gb_') ? 'win a party game' : u.title.startsWith('event_christmas') ? 'a Christmas event title' : u.title.startsWith('event_') ? 'an event title' : 'a special title');
   return parts.join(' + ');
 }
 

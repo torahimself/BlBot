@@ -1,7 +1,7 @@
 'use strict';
-// Seasonal community events (Halloween first, Christmas later).
+// Seasonal community events (Halloween 2026, then Christmas 2026).
 //
-// SCORING   Each member earns up to 100 Candy 🍬: ≤30 from eligible voice,
+// SCORING   Each member earns up to 100 points (Candy 🍬 at Halloween, Cookies 🍪 at Christmas): ≤30 from eligible voice,
 //           ≤30 from eligible typing and ≤40 from party games. Points come from the SAME filtered,
 //           capped activity that earns coins — so spam and idle voice earn
 //           nothing here either.
@@ -20,6 +20,20 @@ const dbx = require('./dbx');
 const time = require('./time');
 const boosts = require('./boosts');
 const notify = require('./notify');
+
+// What the event calls its points (Halloween: Candy 🍬, Christmas: Cookies 🍪). Set `unit` on the event to change it.
+// lang 'ar' → the Arabic name (unit.nameAr, or a built-in one for Candy/Cookies).
+function unitOf(ev = current(), lang = null) {
+  const u = (ev && ev.unit) || {};
+  const name = u.name || 'Candy';
+  if (lang === 'ar') return { name: u.nameAr || ({ Candy: 'حلوى', Cookies: 'كوكيز' }[name]) || name, emoji: u.emoji || '🍬' };
+  return { name, emoji: u.emoji || '🍬' };
+}
+// The most points one member can have (100 for Halloween and Christmas).
+function maxPoints(ev = current()) {
+  const p = ev.points;
+  return p.voiceMax + p.textMax + (p.gamesMax || 0);
+}
 
 function current() {
   return settings.events.list[settings.events.current] || null;
@@ -138,7 +152,9 @@ async function checkFirstTo100(userId, now = Date.now(), client = null) {
     const row = await dbx.get('SELECT textChars, voiceMinutes, games FROM event_points WHERE eventId = ? AND userId = ?', [ev.id, userId]);
     if (!row) return;
     const { total } = pointsOf(ev, row);
-    if (total < 100) return;
+    if (total < maxPoints(ev)) return;
+
+    await getState(ev);   // makes sure this event's row exists, otherwise the claim below could never succeed
 
     const claim = await dbx.run(
       'UPDATE event_state SET firstTo100UserId = ? WHERE eventId = ? AND firstTo100UserId IS NULL',
@@ -146,6 +162,10 @@ async function checkFirstTo100(userId, now = Date.now(), client = null) {
     );
     if (!claim || !claim.changes) return;   // someone else already claimed it
 
+    // The one-of-a-kind title (only the first member ever gets it). Stored like every other event title.
+    if (ev.firstTo100Title && ev.firstTo100Title.id) {
+      await dbx.run("INSERT OR IGNORE INTO titles (userId, titleId, category, earnedAt) VALUES (?, ?, 'event', ?)", [userId, ev.firstTo100Title.id, now]);
+    }
     await announceFirstTo100(ev, userId, client);
   } catch (err) {
     console.error('[Economy] first-to-100 check failed:', err);
@@ -158,8 +178,16 @@ async function announceFirstTo100(ev, userId, client) {
     const ch = await client.channels.fetch(ev.firstTo100ChannelId);
     if (!ch || !ch.isTextBased()) return;
     const mentions = [userId, ev.firstTo100MentionUserId].filter(Boolean);
+    const lang = require('../../i18n.js').of(userId);      // in the winner's language
+    const u = unitOf(ev, lang), max = maxPoints(ev);
+    const t = ev.firstTo100Title;
+    const ic = t && icons().text(t.emoji) ? icons().text(t.emoji) + ' ' : '';
+    const ping = ev.firstTo100MentionUserId ? `<@${ev.firstTo100MentionUserId}>` : '';
+    const content = lang === 'ar'
+      ? `${u.emoji} <@${userId}> هو أول من يصل إلى **${max}/${max} ${u.name}** في ${ev.emoji} **${ev.nameAr || ev.name}**!${t ? ` ويفوز باللقب الفريد ${ic}**${t.name}**!` : ''} ${ping}`
+      : `${u.emoji} <@${userId}> is the first to hit **${max}/${max} ${u.name}** in ${ev.emoji} **${ev.name}**!${t ? ` They win the one-of-a-kind title ${ic}**${t.name}**!` : ''} ${ping}`;
     await ch.send({
-      content: `🍬 <@${userId}> is the first to hit **100/100 Candy** in ${ev.emoji} **${ev.name}**! ${ev.firstTo100MentionUserId ? `<@${ev.firstTo100MentionUserId}>` : ''}`.trim(),
+      content: content.trim(),
       allowedMentions: { users: mentions },
     });
   } catch (err) {
@@ -292,16 +320,19 @@ async function finalizeIfDue(client, now = Date.now(), { rng = settings.rng } = 
   });
 }
 
+const icons = () => require('../../ui/icons.js');
+
 async function announce(client, ev, result) {
+  const u = unitOf(ev);
   const tierLine = ev.tiers
     .map(t => `${t.emoji} ${t.label}: ${result.tiers.includes(t.key) ? '✅ reached' : '❌ not reached'} (${t.target.toLocaleString('en-US')})`)
     .join('\n');
   const summaryText =
     `${ev.emoji} **${ev.name} — final results**\n` +
-    `Community total: **${Math.floor(result.total).toLocaleString('en-US')}** 🍬 Candy from **${result.participants.toLocaleString('en-US')}** members\n` +
+    `Community total: **${Math.floor(result.total).toLocaleString('en-US')}** ${u.emoji} ${u.name} from **${result.participants.toLocaleString('en-US')}** members\n` +
     `${tierLine}\n\n` +
     (result.tiers.length
-      ? `**${result.rewarded.toLocaleString('en-US')}** members with ${ev.points.qualifyAt}+ Candy have received the rewards for every tier reached. Check **/inventory** and **/profile**!`
+      ? `**${result.rewarded.toLocaleString('en-US')}** members with ${ev.points.qualifyAt}+ ${u.name} have received the rewards for every tier reached. Check **/inventory** and **/profile**!`
       : 'No tier was reached this time, so no rewards were paid. Thank you for taking part!');
 
   if (client && ev.announceChannelId) {
@@ -342,6 +373,6 @@ async function updateProgressMessage(client, now = Date.now()) {
 }
 
 module.exports = {
-  current, window, phase, pointsOf, progressSql, recordGames, communityAgg, summary,
+  current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary,
   finalizeIfDue, updateProgressMessage, getState, checkFirstTo100,
 };

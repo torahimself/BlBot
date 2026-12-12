@@ -18,7 +18,14 @@ const THEMES = [
   { id: 'maple',    label: 'Blood Moon Ink',   emoji: 'ico:s_ink',     dark: true,  bg: ['#07040a', '#3d0a1a'], pattern: 'shards', accent: '#ff3d5a', shop: 'theme_maple' },
   { id: 'plum',     label: 'Oil Slick',        emoji: 'ico:s_slick',   dark: true,  bg: ['#0a0b1f', '#1d4a52'], pattern: 'rings',  accent: '#b46bff', shop: 'theme_plum' },
   { id: 'mist',     label: 'Paper Lantern',    emoji: 'ico:s_lantern', dark: false, bg: ['#f6ecd8', '#e3c28f'], pattern: 'topo',   accent: '#c2410c', shop: 'theme_mist' },
+  // Winter Market 2026
+  { id: 'xm_cane',   label: 'Candy Cane',     emoji: 'ico:xm_th1', dark: true,  bg: ['#3a0610', '#8c1222'], pattern: 'stripes',  accent: '#ffffff', shop: 'xm_theme_cane' },
+  { id: 'xm_cocoa',  label: 'Hot Cocoa',      emoji: 'ico:xm_th2', dark: true,  bg: ['#1c0e07', '#4a2614'], pattern: 'dots',     accent: '#f3d9b1', shop: 'xm_theme_cocoa' },
+  { id: 'xm_bauble', label: 'Frosted Bauble', emoji: 'ico:xm_th3', dark: true,  bg: ['#061232', '#1b3a8c'], pattern: 'snow',     accent: '#9fd8ff', shop: 'xm_theme_bauble' },
+  { id: 'xm_pine',   label: 'Snowy Pine',     emoji: 'ico:xm_th4', dark: true,  bg: ['#04140c', '#0f4a2c'], pattern: 'snow',     accent: '#e8fff2', shop: 'xm_theme_pine' },
 ];
+// Permanent colours from /buy → 🎨 Cosmetics (always on sale). Defined in cosmetics.js.
+THEMES.push(...require('./cosmetics').THEMES);
 
 const ACCENTS = [
   { id: 'blurple', label: 'Blurple', emoji: '🟣', hex: '#5865f2' },
@@ -43,7 +50,14 @@ const LAYOUTS = [
   { id: 'compact', label: 'Compact' },
 ];
 
-const DEFAULTS = { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [] };
+const DEFAULTS = { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } };
+
+// Where stickers can sit around the avatar, and how big they can be (Customize → Stickers).
+const STICKER_SPOTS = [
+  { id: 'tl', label: 'Top left' }, { id: 'tr', label: 'Top right' },
+  { id: 'bl', label: 'Bottom left' }, { id: 'br', label: 'Bottom right' },
+];
+const STICKER_SIZES = [{ id: 's', label: 'Small', k: 0.8 }, { id: 'm', label: 'Medium', k: 1 }, { id: 'l', label: 'Large', k: 1.25 }];
 
 const byId = (list, id) => list.find(x => x.id === id) || null;
 const themeOf = (id) => byId(THEMES, id) || THEMES[0];
@@ -79,4 +93,4 @@ function palette(theme, accent) {
   };
 }
 
-module.exports = { THEMES, ACCENTS, SHAPES, LAYOUTS, DEFAULTS, themeOf, byId, parseHex, cleanAbout, accentOf, palette };
+module.exports = { THEMES, ACCENTS, SHAPES, LAYOUTS, DEFAULTS, themeOf, byId, parseHex, cleanAbout, accentOf, palette, STICKER_SPOTS, STICKER_SIZES };

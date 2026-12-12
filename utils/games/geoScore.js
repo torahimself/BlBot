@@ -32,10 +32,11 @@ function pointsFor(km) {
 }
 
 /** "850 م" / "12 كم" / "1,240 كم" — Arabic units. */
-function formatKm(km) {
-  if (km < 1) return `${Math.max(1, Math.round(km * 1000))} م`;
-  if (km < 10) return `${km.toFixed(1)} كم`;
-  return `${Math.round(km).toLocaleString('en-US')} كم`;
+function formatKm(km, lang = 'ar') {
+  const [m, k] = lang === 'en' ? ['m', 'km'] : ['م', 'كم'];
+  if (km < 1) return `${Math.max(1, Math.round(km * 1000))} ${m}`;
+  if (km < 10) return `${km.toFixed(1)} ${k}`;
+  return `${Math.round(km).toLocaleString('en-US')} ${k}`;
 }
 
 module.exports = { MAX, CURVE, haversineKm, pointsFor, formatKm };

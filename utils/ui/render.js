@@ -246,6 +246,16 @@ function background(g, W, H, theme, accent) {
     case 'topo':                // contour-map lines
       for (let k = 0; k < 16; k++) { g.beginPath(); for (let x = 0; x <= W; x += 10) { const y = H * (0.05 + k * 0.065) + Math.sin(x / 90 + k * 0.7) * 18 + Math.sin(x / 33 + k) * 6; if (x) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); }
       break;
+    case 'stripes':             // candy-cane diagonal bands
+      g.fillStyle = rgba('#ffffff', 0.07);
+      for (let x = -H; x < W; x += 90) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 40, H); g.lineTo(x + 40 + H, 0); g.lineTo(x + H, 0); g.closePath(); g.fill(); }
+      break;
+    case 'snow':                // falling snow, a few bigger flakes
+      g.fillStyle = rgba('#ffffff', 0.16);
+      for (let i = 0; i < 110; i++) { const x = rnd() * W, y = rnd() * H, r = 1 + rnd() * 2.8; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+      g.strokeStyle = rgba('#ffffff', 0.12);
+      for (let i = 0; i < 9; i++) { const x = rnd() * W, y = rnd() * H, r = 10 + rnd() * 14; for (let a = 0; a < 3; a++) { const ang = a * Math.PI / 3; g.beginPath(); g.moveTo(x - Math.cos(ang) * r, y - Math.sin(ang) * r); g.lineTo(x + Math.cos(ang) * r, y + Math.sin(ang) * r); g.stroke(); } }
+      break;
     case 'diag':
       for (let x = -H; x < W; x += 36) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
       break;

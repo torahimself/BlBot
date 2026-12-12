@@ -56,9 +56,11 @@ function parseGuess(text) {
 }
 
 /** The map point the pin of a country is drawn at. */
-function pinOf(country) {
+function pinOf(country, lang = 'ar') {
   const [lat, lon] = GEO[country.code].points[0];
-  return { lat, lon, label: `${country.ar} ${country.flag}`, code: country.code };
+  // Both names, the game's language first: typing «Egypt» or «مصر» shows «مصر · Egypt».
+  const names = lang === 'en' ? `${country.en} · ${country.ar}` : `${country.ar} · ${country.en}`;
+  return { lat, lon, label: `${names} ${country.flag}`, code: country.code };
 }
 
 module.exports = { parseGuess, pinOf, INDEX, CLASHES };

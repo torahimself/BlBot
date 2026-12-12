@@ -11,12 +11,14 @@ module.exports = {
 
         // Calculate round-trip latency
         const startTime = Date.now();
-        await interaction.editReply('🏓 Pinging...');
+        await interaction.editReply('🏓 …');
         const endTime = Date.now();
         const roundTripLatency = endTime - startTime;
 
         await interaction.editReply({
-            content: `🏓 Pong! \n📡 Round-trip: ${roundTripLatency}ms \n🔧 API Latency: ${apiLatency}ms`
+            content: require('../../utils/i18n.js').of(interaction) === 'ar'
+                ? `🏓 البوت يعمل!\n📡 زمن الرد: ${roundTripLatency}ms\n🔧 زمن الاتصال: ${apiLatency}ms`
+                : `🏓 Pong!\n📡 Round-trip: ${roundTripLatency}ms\n🔧 API latency: ${apiLatency}ms`
         });
     },
 };

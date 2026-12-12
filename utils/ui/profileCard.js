@@ -18,6 +18,7 @@ const GAME_COLOR = '#2dd4bf';
 const STREAK_COLOR = '#ff8a1f';
 const streaksMod = require('../economy/engine/streaks');
 const backgrounds = require('./backgrounds');
+const i18n = require('../i18n.js');
 
 /** Everything the card shows, as plain data (also used by the tests). */
 function model(data, prefs) {
@@ -67,7 +68,7 @@ function model(data, prefs) {
 }
 
 const rankText = (n) => (n ? `#${fmt.num(n)}` : '—');
-const leftText = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`; };
+const leftText = (ms, T = (en) => en) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? T(`${Math.floor(m / 60)}h ${m % 60}m left`, `باقي ${Math.floor(m / 60)}س ${m % 60}د`) : T(`${m}m left`, `باقي ${m}د`); };
 
 /** Four corner brackets, like a game HUD. */
 function corners(g, x, y, w, h, len, color, lw) {
@@ -79,7 +80,7 @@ function corners(g, x, y, w, h, len, color, lw) {
 }
 
 /** The level ring on the right of the header. */
-async function levelRing(g, cx, cy, r, lw, lv, accent, P) {
+async function levelRing(g, cx, cy, r, lw, lv, accent, P, T = (en) => en) {
   g.save(); g.lineCap = 'round'; g.lineWidth = lw;
   g.strokeStyle = P.track; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
   const frac = Math.max(0, Math.min(1, lv.frac || 0));
@@ -90,8 +91,8 @@ async function levelRing(g, cx, cy, r, lw, lv, accent, P) {
   }
   g.restore();
   R.text(g, String(lv.level), cx, cy - 4, { size: 62, bold: true, color: P.text, align: 'center', baseline: 'middle', maxW: r * 1.5 });
-  R.text(g, 'LEVEL', cx, cy + 38, { size: 17, bold: true, color: accent, align: 'center', baseline: 'middle' });
-  R.text(g, lv.need ? `${fmt.num(lv.into)} / ${fmt.num(lv.need)} XP` : 'MAX', cx, cy + 60, { size: 15, color: P.sub, align: 'center', baseline: 'middle', maxW: r * 1.3, minSize: 11 });
+  R.text(g, T('LEVEL', 'المستوى'), cx, cy + 38, { size: 17, bold: true, color: accent, align: 'center', baseline: 'middle' });
+  R.text(g, lv.need ? `${fmt.num(lv.into)} / ${fmt.num(lv.need)} XP` : T('MAX', 'الأقصى'), cx, cy + 60, { size: 15, color: P.sub, align: 'center', baseline: 'middle', maxW: r * 1.3, minSize: 11 });
 }
 
 /** One stat tile. spec: { icon, label, value, sub?, bar?: {frac, hint} } */
@@ -112,10 +113,45 @@ async function tile(g, x, y, w, h, spec, P, accent) {
 }
 
 /**
+ * The member's stickers (seasonal-shop extras) around the avatar: up to one in each corner spot, at the size they
+ * picked in Customize → Stickers. A hat in a top spot sits tilted on the avatar's edge; anything else sits on a small
+ * round plate.
+ */
+async function stickers(g, prefs, cx, cy, size) {
+  const st = prefs.stickers || {};
+  const k = (themes.STICKER_SIZES.find(z => z.id === st.size) || { k: 1 }).k;
+  for (const sp of themes.STICKER_SPOTS) {
+    const id = st[sp.id];
+    if (!id) continue;
+    const hit = require('../economy/seasonalShop').itemById(id);
+    if (!hit || hit.item.kind !== 'extra') continue;
+    const img = await R.emoji(hit.item.emoji);
+    if (!img) continue;
+    const dx = sp.id[1] === 'l' ? -1 : 1, top = sp.id[0] === 't';
+    g.save();
+    g.imageSmoothingEnabled = false;                    // pixel art: keep it crisp
+    g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 10; g.shadowOffsetY = 3;
+    if (top && /hat/i.test(hit.item.id)) {
+      const s = size * 0.62 * k;
+      g.translate(cx + dx * size * 0.3, cy - size * 0.42); g.rotate(0.38 * dx);
+      if (dx > 0) g.scale(-1, 1);                       // mirrored on the right, so the tip points outwards
+      g.drawImage(img, -s / 2, -s / 2, s, s);
+    } else {
+      const s = size * 0.4 * k, x = cx + dx * size * 0.36, y = cy + (top ? -1 : 1) * size * 0.36;
+      g.fillStyle = 'rgba(10,12,28,0.78)'; g.beginPath(); g.arc(x, y, s * 0.62, 0, Math.PI * 2); g.fill();
+      g.shadowColor = 'transparent';
+      g.drawImage(img, x - s / 2, y - s / 2, s, s);
+    }
+    g.restore();
+  }
+}
+
+/**
  * @param {{name:string, avatar:object|null, data:object, prefs:object}} o   avatar = a loaded canvas Image or null
  * @returns {Promise<Buffer>} PNG
  */
-async function render({ name, avatar, data, prefs }) {
+async function render({ name, avatar, data, prefs, lang }) {
+  const T = i18n.T(lang || i18n.DEFAULT);
   const m = model(data, prefs);
   const theme = themes.themeOf(prefs.theme);
   const accent = themes.accentOf(prefs);
@@ -133,6 +169,8 @@ async function render({ name, avatar, data, prefs }) {
   // ── header ──
   const AV = 150, avCx = L + AV / 2 + 4, avCy = PAD + 36 + AV / 2;
   R.avatar(g, avatar, avCx, avCy, AV, { shape: prefs.shape, ring: accent, ringW: 6, bg: P.track, label: name, labelColor: P.sub });
+  require('./cosmetics').drawFrame(g, prefs.frame, avCx, avCy, AV, prefs.shape, accent);   // avatar frame (/buy → Cosmetics)
+  await stickers(g, prefs, avCx, avCy, AV);
   const ringR = 92, ringCx = Rr - ringR - 22, ringCy = avCy + 2;
   const tx = avCx + AV / 2 + 34, maxX = ringCx - ringR - 40;
   R.text(g, name, tx, avCy - 38, { size: 52, bold: true, color: P.text, maxW: maxX - tx, minSize: 26 });
@@ -162,14 +200,14 @@ async function render({ name, avatar, data, prefs }) {
     shown.push(t); bx += bs + 10;
   }
   if (m.badges.length > shown.length) R.text(g, `+${m.badges.length - shown.length}`, bx + 4, rowY + bs / 2, { size: 22, bold: true, color: P.sub, baseline: 'middle' });
-  await levelRing(g, ringCx, ringCy, ringR, 14, m.level, accent, P);
+  await levelRing(g, ringCx, ringCy, ringR, 14, m.level, accent, P, T);
 
   // ── rank strip ──
   const ry = 272, rh = 74;
   R.fillRR(g, L, ry, Rr - L, rh, 20, P.tile, P.faint, 2);
   const cells = [
-    { icon: '💰', label: 'WEALTH RANK', n: m.ranks.coins }, { icon: '🎧', label: 'VOICE RANK', n: m.ranks.voice },
-    { icon: '⌨️', label: 'TYPING RANK', n: m.ranks.text }, { icon: '🔥', label: 'STREAK RANK', n: m.ranks.streak },
+    { icon: '💰', label: T('WEALTH RANK', 'ترتيب الثروة'), n: m.ranks.coins }, { icon: '🎧', label: T('VOICE RANK', 'ترتيب الصوت'), n: m.ranks.voice },
+    { icon: '⌨️', label: T('TYPING RANK', 'ترتيب الكتابة'), n: m.ranks.text }, { icon: '🔥', label: T('STREAK RANK', 'ترتيب السلسلة'), n: m.ranks.streak },
   ];
   const cw = (Rr - L) / cells.length;
   for (let i = 0; i < cells.length; i++) {
@@ -185,17 +223,17 @@ async function render({ name, avatar, data, prefs }) {
   const gap = 16, tw = (Rr - L - gap * 3) / 4, th = 124, rowGap = 14;
   const [tv, tt] = m.tracks;
   const row1 = [
-    { icon: '💰', label: 'COINS', value: fmt.num(m.coins) },
-    { icon: '🎧', label: 'TIME IN VOICE', value: fmt.minutesText(m.voiceMinutes), bar: { frac: tv.frac, hint: `${tv.done}/${tv.count}` } },
-    { icon: '⌨️', label: 'CHARACTERS TYPED', value: fmt.num(m.chars), bar: { frac: tt.frac, hint: `${tt.done}/${tt.count}` } },
-    { icon: '🎮', label: 'GAMES PLAYED', value: fmt.num(m.plays), sub: `${fmt.num(m.wins)} wins` },
+    { icon: '💰', label: T('COINS', 'العملات'), value: fmt.num(m.coins) },
+    { icon: '🎧', label: T('TIME IN VOICE', 'الوقت في الصوت'), value: T(fmt.minutesText(m.voiceMinutes), fmt.minutesText(m.voiceMinutes).replace(/(\d+)h/g, '$1س').replace(/(\d+)m/g, '$1د')), bar: { frac: tv.frac, hint: `${tv.done}/${tv.count}` } },
+    { icon: '⌨️', label: T('CHARACTERS TYPED', 'الحروف المكتوبة'), value: fmt.num(m.chars), bar: { frac: tt.frac, hint: `${tt.done}/${tt.count}` } },
+    { icon: '🎮', label: T('GAMES PLAYED', 'الألعاب الملعوبة'), value: fmt.num(m.plays), sub: T(`${fmt.num(m.wins)} wins`, `${fmt.num(m.wins)} فوز`) },
   ];
   const s = m.streak;
   const row2 = [
-    { icon: '🔥', label: 'DAILY STREAK', value: `${s.current} ${s.current === 1 ? 'day' : 'days'}`, sub: m.nextBadge ? `Best ${s.best} · ${m.nextBadge.days - s.current}d to ${m.nextBadge.name}` : `Best ${s.best} · every badge earned` },
-    { icon: '📅', label: 'DAYS ACTIVE', value: fmt.num(s.total), sub: s.doneToday ? 'Today counted' : 'Chat to count today' },
-    { icon: '🏅', label: 'TITLES & BADGES', value: fmt.num(m.titles.length), sub: m.featured ? `Top: ${m.featured.name}` : 'None yet' },
-    { icon: '⚡', label: 'ACTIVE BOOST', value: m.boost ? `×${m.boost.multiplier} ${m.boost.type === 'voice' ? 'Voice' : 'Typing'}` : 'None', sub: m.boost ? leftText(m.boost.msLeft) : 'Potions drop while you chat' },
+    { icon: '🔥', label: T('DAILY STREAK', 'السلسلة اليومية'), value: T(`${s.current} ${s.current === 1 ? 'day' : 'days'}`, `${s.current} يوم`), sub: m.nextBadge ? T(`Best ${s.best} · ${m.nextBadge.days - s.current}d to ${m.nextBadge.name}`, `الأفضل ${s.best} · ${m.nextBadge.days - s.current} يوم لـ ${m.nextBadge.name}`) : T(`Best ${s.best} · every badge earned`, `الأفضل ${s.best} · كل الأوسمة محققة`) },
+    { icon: '📅', label: T('DAYS ACTIVE', 'أيام النشاط'), value: fmt.num(s.total), sub: s.doneToday ? T('Today counted', 'تم احتساب اليوم') : T('Chat to count today', 'تكلم ليُحتسب اليوم') },
+    { icon: '🏅', label: T('TITLES & BADGES', 'الألقاب والأوسمة'), value: fmt.num(m.titles.length), sub: m.featured ? T(`Top: ${m.featured.name}`, `الأبرز: ${m.featured.name}`) : T('None yet', 'لا يوجد بعد') },
+    { icon: '⚡', label: T('ACTIVE BOOST', 'التعزيز الفعّال'), value: m.boost ? `×${m.boost.multiplier} ${m.boost.type === 'voice' ? T('Voice', 'صوت') : T('Typing', 'كتابة')}` : T('None', 'لا يوجد'), sub: m.boost ? leftText(m.boost.msLeft, T) : T('Potions drop while you chat', 'الجرعات تسقط أثناء الكلام') },
   ];
   const rows = compact ? [row1] : [row1, row2];
   for (let r = 0; r < rows.length; r++) for (let i = 0; i < 4; i++) await tile(g, L + i * (tw + gap), 366 + r * (th + rowGap), tw, th, rows[r][i], P, accent);

@@ -1,4 +1,5 @@
 'use strict';
+process.env.BL_DEFAULT_LANG = process.env.BL_DEFAULT_LANG || 'en';   // these checks read the English texts
 // Picture UI (/profile, /inventory, 🎨 Customize) — renders real PNGs, so the canvas module must be installed.
 // Run: node dev/test-ui.js
 process.env.BL_ECONOMY_DB = ':memory:';
@@ -51,13 +52,13 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   });
   await t('defaults for a new member; unknown values in the database fall back safely', async () => {
     const p = await prefs.get('NEW');
-    assert.deepStrictEqual(p, { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [] });
+    assert.deepStrictEqual(p, { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } });
     await dbx.run("INSERT INTO ui_prefs (userId, theme, accent, shape, layout, featured, about) VALUES ('BAD', 'nope', 'zzz', 'blob', 'huge', NULL, NULL)");
     assert.deepStrictEqual(await prefs.get('BAD'), p);
   });
   await t('choices are saved, validated, and survive reading again; reset restores the defaults', async () => {
     let p = await prefs.set('U1', { theme: 'pumpkin', accent: '#FF8A1F', shape: 'hex', layout: 'compact', featured: 'ms_voice_2', about: 'مرحبا  بكم' });
-    assert.deepStrictEqual(p, { theme: 'pumpkin', accent: '#ff8a1f', shape: 'hex', layout: 'compact', featured: 'ms_voice_2', about: 'مرحبا بكم', bg: null, chips: [] });
+    assert.deepStrictEqual(p, { theme: 'pumpkin', accent: '#ff8a1f', shape: 'hex', layout: 'compact', featured: 'ms_voice_2', about: 'مرحبا بكم', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } });
     assert.deepStrictEqual(await prefs.get('U1'), p);
     p = await prefs.set('U1', { theme: 'not-a-theme', shape: 'x', accent: 'purple' });
     assert.strictEqual(p.theme, 'pumpkin'); assert.strictEqual(p.shape, 'hex'); assert.strictEqual(p.accent, '#ff8a1f', 'invalid values change nothing');
@@ -174,8 +175,8 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
     const out = last(it, 'editReply')[1];
     assert(out.files[0].name === 'preview.png'); assert.strictEqual(out.components.length, 5);
     const ids = out.components.flatMap(r => r.components.map(c => c.data.custom_id));
-    for (const k of ['ui:th:C1', 'ui:ac:C1', 'ui:ch:C1', 'ui:b:about:C1', 'ui:b:color:C1', 'ui:b:shape:C1', 'ui:b:layout:C1', 'ui:b:reset:C1']) assert(ids.includes(k), k);
-    assert(out.components[1].components[0].options.length === themes.THEMES.filter(t => !t.shop || require('../utils/economy/seasonalShop.js').phase() === 'open').length)   // seasonal-shop colours are hidden until the shop is open or they are owned; assert(ids.includes('ui:bg:C1'));
+    for (const k of ['ui:th:C1', 'ui:ac:C1', 'ui:ch:C1', 'ui:b:about:C1', 'ui:b:sticker:C1', 'ui:b:avatar:C1', 'ui:b:layout:C1', 'ui:b:reset:C1']) assert(ids.includes(k), k);
+    assert(out.components[1].components[0].options.length === themes.THEMES.filter(t => !t.shop || /^cos_/.test(t.shop) || require('../utils/economy/seasonalShop.js').phase() === 'open').length)   // seasonal-shop colours are hidden until the shop is open or they are owned; assert(ids.includes('ui:bg:C1'));
   });
   await t('only the owner can use a panel: anyone else gets a private refusal and nothing changes', async () => {
     await prefs.set('OWN', { theme: 'ocean' });
@@ -205,7 +206,8 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   });
   await t('«About me» and «Custom colour» open forms; a valid submit saves, junk is refused with a private message', async () => {
     let it = mkInteraction('C4', 'ui:b:about:C4'); await customize.handle(it); assert.strictEqual(it.calls[0][0], 'showModal');
-    it = mkInteraction('C4', 'ui:b:color:C4'); await customize.handle(it); assert.strictEqual(it.calls[0][0], 'showModal');
+    it = mkInteraction('C4', 'ui:ac:C4', { values: ['custom'] }); await customize.handle(it); assert.strictEqual(it.calls[0][0], 'showModal', 'accent menu → Custom colour… opens the form');
+    it = mkInteraction('C4', 'ui:b:color:C4'); await customize.handle(it); assert.strictEqual(it.calls[0][0], 'showModal', 'old button id still works');
     it = mkInteraction('C4', 'ui:m:about:C4', { fields: { text: 'أحب القهوة https://x.example <@123>' } }); await customize.handle(it);
     assert.strictEqual((await prefs.get('C4')).about, 'أحب القهوة'); assert(last(it, 'editReply'));
     it = mkInteraction('C4', 'ui:m:color:C4', { fields: { hex: '#12ab9C' } }); await customize.handle(it); assert.strictEqual((await prefs.get('C4')).accent, '#12ab9c');

@@ -21,6 +21,9 @@ const rules = require('./categoryRules.js');
 
 const c = cfg.categories;               // read at call time, so tests can tune it
 const CATS = rules.CATS;
+const CATS_EN = ['Human (name)', 'Animal', 'Plant', 'Object', 'Country'];
+/** A category's name in the game's language: «Animal (حيوان)» in English games. */
+const catName = (s, i) => (s && s.lang === 'en' ? `${CATS_EN[i]} (${CATS[i]})` : CATS[i]);
 const LETTERS = c.letters;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -39,7 +42,7 @@ const num = (n) => (n > 0 ? `+${n}` : String(n));
 // ── The board ────────────────────────────────────────────────────────────────
 function boardRows(s) {
   return [new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`pg:${s.id}:quit`).setLabel('انسحاب').setEmoji('🚪').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId(`pg:${s.id}:quit`).setLabel(s.T('Quit', 'انسحاب')).setEmoji('🚪').setStyle(ButtonStyle.Secondary)
   )];
 }
 
@@ -48,30 +51,31 @@ function boardEmbed(s) {
   const cur = d.board[d.letterIdx];
   const lettersRow = d.letters.map((l, i) => (i < d.letterIdx ? `✅ ${l}` : i === d.letterIdx ? `▶️ **${l}**` : `⬜ ${l}`)).join('   ');
 
-  const lines = [`**الحروف:** ${lettersRow}`, ''];
+  const T = (en, ar) => s.T(en, ar);
+  const lines = [`**${T('Letters', 'الحروف')}:** ${lettersRow}`, ''];
   if (cur) {
-    lines.push(`**الحرف الحالي: ${cur.letter}**`);
+    lines.push(`**${T('Current letter', 'الحرف الحالي')}: ${cur.letter}**`);
     cur.cats.forEach((cell, i) => {
       const live = d.turn && !d.turn.resolved && d.turn.ci === i && d.letterIdx === d.board.indexOf(cur);
-      if (cell.status === 'done') lines.push(`✅ ${CATS[i]}: **${cell.answer}** — <@${cell.userId}> (+${cell.points})`);
-      else if (cell.status === 'failed') lines.push(`⛔ ${CATS[i]}: لم يُجَب`);
-      else if (live) lines.push(`⏳ ${CATS[i]}: دور <@${d.turn.userId}>`);
-      else lines.push(`⬜ ${CATS[i]}`);
+      if (cell.status === 'done') lines.push(`✅ ${catName(s, i)}: **${cell.answer}** — <@${cell.userId}> (+${cell.points})`);
+      else if (cell.status === 'failed') lines.push(`⛔ ${catName(s, i)}: ${T('not answered', 'لم يُجَب')}`);
+      else if (live) lines.push(`⏳ ${catName(s, i)}: ${T('turn of', 'دور')} <@${d.turn.userId}>`);
+      else lines.push(`⬜ ${catName(s, i)}`);
     });
   }
   const past = d.board.slice(0, d.letterIdx);
   if (past.length) {
-    lines.push('', '**الجولات السابقة:**');
+    lines.push('', `**${T('Earlier rounds', 'الجولات السابقة')}:**`);
     for (const r of past) {
-      const parts = r.cats.map((cell, i) => (cell.status === 'done' ? `${cell.answer} (<@${cell.userId}> +${cell.points})` : `⛔ ${CATS[i]}`));
+      const parts = r.cats.map((cell, i) => (cell.status === 'done' ? `${cell.answer} (<@${cell.userId}> +${cell.points})` : `⛔ ${catName(s, i)}`));
       lines.push(`**${r.letter}** — ${parts.join(' · ')}`);
     }
   }
   const scores = eligibleSorted(s).map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} <@${r.id}> — **${r.pts}**${d.left.has(r.id) ? ' 🚪' : ''}`).join('\n') || '—';
-  return new EmbedBuilder().setColor(0xEB459E).setTitle('🔤 ريبليكا — لوحة اللعبة')
+  return new EmbedBuilder().setColor(0xEB459E).setTitle(T('🔤 Replica — game board', '🔤 ريبليكا — لوحة اللعبة'))
     .setDescription(lines.join('\n').slice(0, 4000))
-    .addFields({ name: '🏆 النقاط', value: scores.slice(0, 1000) })
-    .setFooter({ text: `الجولة ${Math.min(d.letterIdx + 1, d.letters.length)}/${d.letters.length}` });
+    .addFields({ name: T('🏆 Points', '🏆 النقاط'), value: scores.slice(0, 1000) })
+    .setFooter({ text: T(`Round ${Math.min(d.letterIdx + 1, d.letters.length)}/${d.letters.length} · answers in Arabic`, `الجولة ${Math.min(d.letterIdx + 1, d.letters.length)}/${d.letters.length}`) });
 }
 
 function eligibleSorted(s) {
@@ -106,7 +110,8 @@ async function takeTurn(s, uid, ci, letter) {
 
   const shown = Date.now() + c.turnMs;
   await s.channel.send({
-    content: `🎯 ${s.mention(uid)} دورك!\nالفئة: **${CATS[ci]}** · الحرف: **${letter}**\n⏱️ لديك ${Math.round(c.turnMs / 1000)} ثانية — اكتب إجابتك في الشات <t:${Math.floor(shown / 1000)}:R>`,
+    content: s.T(`🎯 ${s.mention(uid)} your turn!\nCategory: **${catName(s, ci)}** · letter: **${letter}**\n⏱️ You have ${Math.round(c.turnMs / 1000)} seconds — type your answer (in Arabic) in the chat <t:${Math.floor(shown / 1000)}:R>`,
+                 `🎯 ${s.mention(uid)} دورك!\nالفئة: **${CATS[ci]}** · الحرف: **${letter}**\n⏱️ لديك ${Math.round(c.turnMs / 1000)} ثانية — اكتب إجابتك في الشات <t:${Math.floor(shown / 1000)}:R>`),
     allowedMentions: { users: [uid] },
   }).catch(() => {});
 
@@ -152,28 +157,32 @@ function leave(s, uid) {
   return true;
 }
 
+const U = (interaction) => require('../i18n.js').T(require('../i18n.js').of(interaction));   // private replies: the clicker's language
+
 async function onComponent(s, interaction, action) {
   const uid = interaction.user.id;
+  const T = U(interaction);
   if (action === 'vy' || action === 'vn') return castVote(s, interaction, uid, action === 'vy');
-  if (action !== 'quit') return interaction.reply({ content: '⌛ هذا الزر لم يعد متاحًا.', flags: 64 });
-  if (!s.players.has(uid)) return interaction.reply({ content: '❌ أنت لست من اللاعبين.', flags: 64 });
-  if (!leave(s, uid)) return interaction.reply({ content: 'لقد انسحبت بالفعل.', flags: 64 });
-  await interaction.reply({ content: '🚪 انسحبت من اللعبة — لا يمكنك الفوز الآن.', flags: 64 });
-  await s.channel.send({ content: `🚪 ${s.mention(uid)} انسحب من اللعبة.`, allowedMentions: { parse: [] } }).catch(() => {});
+  if (action !== 'quit') return interaction.reply({ content: T('⌛ This button is no longer active.', '⌛ هذا الزر لم يعد متاحًا.'), flags: 64 });
+  if (!s.players.has(uid)) return interaction.reply({ content: T('❌ You are not one of the players.', '❌ أنت لست من اللاعبين.'), flags: 64 });
+  if (!leave(s, uid)) return interaction.reply({ content: T('You already quit.', 'لقد انسحبت بالفعل.'), flags: 64 });
+  await interaction.reply({ content: T('🚪 You quit the game — you can no longer win.', '🚪 انسحبت من اللعبة — لا يمكنك الفوز الآن.'), flags: 64 });
+  await s.channel.send({ content: s.T(`🚪 ${s.mention(uid)} quit the game.`, `🚪 ${s.mention(uid)} انسحب من اللعبة.`), allowedMentions: { parse: [] } }).catch(() => {});
 }
 
 // ── Vote on a word that is not in the category's list ───────────────────────
 function castVote(s, interaction, uid, yes) {
   const vote = s.data && s.data.vote;
-  if (!vote || vote.resolved) return interaction.reply({ content: '⌛ انتهى التصويت.', flags: 64 });
-  if (!s.players.has(uid)) return interaction.reply({ content: '❌ أنت لست من اللاعبين.', flags: 64 });
-  if (uid === vote.author) return interaction.reply({ content: '🙅 لا يمكنك التصويت على إجابتك.', flags: 64 });
-  if (!vote.voters.has(uid)) return interaction.reply({ content: '⌛ لا يمكنك التصويت الآن.', flags: 64 });
+  const T = U(interaction);
+  if (!vote || vote.resolved) return interaction.reply({ content: T('⌛ The vote is over.', '⌛ انتهى التصويت.'), flags: 64 });
+  if (!s.players.has(uid)) return interaction.reply({ content: T('❌ You are not one of the players.', '❌ أنت لست من اللاعبين.'), flags: 64 });
+  if (uid === vote.author) return interaction.reply({ content: T('🙅 You cannot vote on your own answer.', '🙅 لا يمكنك التصويت على إجابتك.'), flags: 64 });
+  if (!vote.voters.has(uid)) return interaction.reply({ content: T('⌛ You cannot vote right now.', '⌛ لا يمكنك التصويت الآن.'), flags: 64 });
   s.markActive(uid);
   vote.yes.delete(uid); vote.no.delete(uid);
   (yes ? vote.yes : vote.no).add(uid);
   const everyone = vote.yes.size + vote.no.size >= vote.voters.size;
-  const p = interaction.reply({ content: yes ? '✅ تم تسجيل صوتك: صحيحة' : '❌ تم تسجيل صوتك: خاطئة', flags: 64 });
+  const p = interaction.reply({ content: yes ? T('✅ Vote saved: correct', '✅ تم تسجيل صوتك: صحيحة') : T('❌ Vote saved: wrong', '❌ تم تسجيل صوتك: خاطئة'), flags: 64 });
   if (everyone) vote.finish();
   return p;
 }
@@ -193,12 +202,13 @@ async function voteOnWord(s, uid, r, ci, letter) {
   const done = new Promise(res => { vote.finish = () => { if (!vote.resolved) { vote.resolved = true; res(); } }; });
   d.vote = vote;
   const end = Date.now() + ms;
-  const hint = r.suggestion ? `\n💡 ربما تقصد «${r.suggestion}»؟` : '';
+  const hint = r.suggestion ? s.T(`\n💡 Did you mean «${r.suggestion}»?`, `\n💡 ربما تقصد «${r.suggestion}»؟`) : '';
   const msg = await s.channel.send({
-    content: `🗳️ ${s.mention(uid)} كتب **${r.answer}** — هل هي إجابة صحيحة لفئة **${CATS[ci]}** بحرف **${letter}**؟${hint}\nصوّتوا <t:${Math.floor(end / 1000)}:R> (غير صاحب الإجابة) — الأغلبية تقرر.`,
+    content: s.T(`🗳️ ${s.mention(uid)} wrote **${r.answer}** — is it a right answer for **${catName(s, ci)}** with **${letter}**?${hint}\nVote <t:${Math.floor(end / 1000)}:R> (everyone except the author) — the majority decides.`,
+                 `🗳️ ${s.mention(uid)} كتب **${r.answer}** — هل هي إجابة صحيحة لفئة **${CATS[ci]}** بحرف **${letter}**؟${hint}\nصوّتوا <t:${Math.floor(end / 1000)}:R> (غير صاحب الإجابة) — الأغلبية تقرر.`),
     components: [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`pg:${s.id}:vy`).setLabel('صحيحة').setEmoji('✅').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`pg:${s.id}:vn`).setLabel('خاطئة').setEmoji('❌').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`pg:${s.id}:vy`).setLabel(s.T('Correct', 'صحيحة')).setEmoji('✅').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`pg:${s.id}:vn`).setLabel(s.T('Wrong', 'خاطئة')).setEmoji('❌').setStyle(ButtonStyle.Danger),
     )],
     allowedMentions: { users: [uid] },
   }).catch(() => null);
@@ -212,8 +222,9 @@ async function voteOnWord(s, uid, r, ci, letter) {
 
   const y = vote.yes.size, n = vote.no.size;
   const accepted = y > n ? true : n > y ? false : fallback;
-  const tail = y + n === 0 ? 'لم يصوّت أحد' : `✅ ${y} · ❌ ${n}`;
-  await msg.edit({ content: `🗳️ **${r.answer}** — ${accepted ? 'تم قبولها' : 'تم رفضها'} (${tail}${y === n ? (r.dict ? '، وهي كلمة عربية موجودة في القاموس' : '، وليست في القاموس') : ''})`, components: [] }).catch(() => {});
+  const tail = y + n === 0 ? s.T('nobody voted', 'لم يصوّت أحد') : `✅ ${y} · ❌ ${n}`;
+  const dictNote = y === n ? (r.dict ? s.T(', and it is an Arabic word in the dictionary', '، وهي كلمة عربية موجودة في القاموس') : s.T(', and it is not in the dictionary', '، وليست في القاموس')) : '';
+  await msg.edit({ content: `🗳️ **${r.answer}** — ${accepted ? s.T('accepted', 'تم قبولها') : s.T('rejected', 'تم رفضها')} (${tail}${dictNote})`, components: [] }).catch(() => {});
   return accepted;
 }
 
@@ -221,6 +232,21 @@ function cleanup(s) {                                          // session ended:
   if (s.data && s.data.vote) s.data.vote.finish();
   if (s.data && s.data.turn) s.data.turn.settle({ kind: 'aborted' });
 }
+
+// ── Who plays next ───────────────────────────────────────────────────────────
+// Turns are spread over the WHOLE game, not just one category: the next player is a random one among
+// those who have had the FEWEST turns so far. So with 20 players, the first 20 turns go to 20 different
+// people (random order), then everyone gets a second turn, and so on. Earlier every category drew from
+// all players again, so the same people kept being picked and most never got a turn.
+function pickPlayer(d, waiting, last) {
+  const fewest = Math.min(...waiting.map(id => d.turnCount.get(id) || 0));
+  const pool = shuffle(waiting.filter(id => (d.turnCount.get(id) || 0) === fewest));
+  if (pool.length > 1 && pool[0] === last) pool.push(pool.shift());   // not the same player twice in a row
+  return pool[0];
+}
+
+/** A solo game keeps going with one player; a group game stops when fewer than two are left. */
+const minPlayers = (s) => (s.ids.length >= 2 ? 2 : 1);
 
 // ── One category: every player gets ONE attempt ─────────────────────────────
 async function playCategory(s, ci, letter) {
@@ -232,15 +258,14 @@ async function playCategory(s, ci, letter) {
   for (;;) {
     if (s.status !== 'running') return 'aborted';
     const eligible = eligibleIds(s);
-    if (eligible.length < 2) return 'few';
+    if (eligible.length < minPlayers(s)) return 'few';
     const waiting = eligible.filter(id => !attempted.has(id));
     if (!waiting.length) break;                                // everybody has tried → nobody scores this category
-    const pool = shuffle(waiting);
-    if (pool.length > 1 && pool[0] === last) pool.push(pool.shift());   // not the same player twice in a row across categories
-    const uid = pool[0];
+    const uid = pickPlayer(d, waiting, last);
     attempted.add(uid);
     last = uid;
     d.lastPlayer = uid;
+    d.turnCount.set(uid, (d.turnCount.get(uid) || 0) + 1);
     let r = await takeTurn(s, uid, ci, letter);
 
     if (r.kind === 'unverified') {                             // plausible but not listed: the other players decide
@@ -251,24 +276,24 @@ async function playCategory(s, ci, letter) {
     }
     if (r.kind === 'aborted') return 'aborted';
     if (r.kind === 'left') {
-      await s.channel.send({ content: `⏭️ ${s.mention(uid)} غير متاح — ننتقل للاعب التالي.`, allowedMentions: { parse: [] } }).catch(() => {});
+      await s.channel.send({ content: s.T(`⏭️ ${s.mention(uid)} is not available — moving to the next player.`, `⏭️ ${s.mention(uid)} غير متاح — ننتقل للاعب التالي.`), allowedMentions: { parse: [] } }).catch(() => {});
       continue;                                                // a leaver's turn is skipped (and he is not eligible any more)
     }
     if (r.kind === 'correct') {
       cell.status = 'done'; cell.answer = r.answer; cell.userId = uid; cell.points = c.pointsCorrect;
       d.totals.set(uid, (d.totals.get(uid) || 0) + c.pointsCorrect);
       d.roundPts.set(uid, (d.roundPts.get(uid) || 0) + c.pointsCorrect);
-      await s.channel.send({ content: `✅ ${s.mention(uid)} إجابة صحيحة: **${r.answer}** (+${c.pointsCorrect})`, allowedMentions: { parse: [] } }).catch(() => {});
+      await s.channel.send({ content: s.T(`✅ ${s.mention(uid)} right answer: **${r.answer}** (+${c.pointsCorrect})`, `✅ ${s.mention(uid)} إجابة صحيحة: **${r.answer}** (+${c.pointsCorrect})`), allowedMentions: { parse: [] } }).catch(() => {});
       return 'done';
     }
     // out of time (or the vote said no): no points, one short line, next player
-    const why = r.kind === 'timeout' ? '⌛ انتهى وقتك' : '❌ رفض اللاعبون الكلمة';
-    const more = eligibleIds(s).some(id => !attempted.has(id)) && eligibleIds(s).length >= 2;
-    await s.channel.send({ content: `${s.mention(uid)} ${why}.${more ? ' ننتقل للاعب آخر لنفس الفئة…' : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
+    const why = r.kind === 'timeout' ? s.T("⌛ time's up", '⌛ انتهى وقتك') : s.T('❌ the players rejected the word', '❌ رفض اللاعبون الكلمة');
+    const more = eligibleIds(s).some(id => !attempted.has(id)) && eligibleIds(s).length >= minPlayers(s);
+    await s.channel.send({ content: `${s.mention(uid)} ${why}.${more ? s.T(' Another player gets the same category…', ' ننتقل للاعب آخر لنفس الفئة…') : ''}`, allowedMentions: { parse: [] } }).catch(() => {});
     await sleep(c.betweenTurnsMs);
   }
   cell.status = 'failed';
-  await s.channel.send(`⛔ فئة **${CATS[ci]}** (حرف ${letter}): لم يُجب أحد — 0 نقطة. ننتقل للتالية.`).catch(() => {});
+  await s.channel.send(s.T(`⛔ **${catName(s, ci)}** (letter ${letter}): nobody answered — 0 points. Next one.`, `⛔ فئة **${CATS[ci]}** (حرف ${letter}): لم يُجب أحد — 0 نقطة. ننتقل للتالية.`)).catch(() => {});
   return 'failed';
 }
 
@@ -287,12 +312,15 @@ async function start(s) {
   d.vote = null;
   d.idle = 0;
   d.lastPlayer = null;
+  d.turnCount = new Map();                                     // turns each player has had this game
   d.boardMsg = null;
   let stopNote = '';
 
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0xEB459E).setTitle('🔤 ريبليكا')
-      .setDescription(`**${rounds}** جولات، حرف لكل جولة، و**5** فئات لكل حرف.\n• يُختار لاعب عشوائي لكل فئة ولديه **${Math.round(c.turnMs / 1000)} ثانية** ليكتب إجابته في الشات.\n• الإجابة الصحيحة = **${c.pointsCorrect}** نقاط. إن انتهى وقته ينتقل الدور للاعب آخر لنفس الفئة (لكل لاعب محاولة واحدة في الفئة).\n• الإجابات بالعربية فقط وتبدأ بالحرف المطلوب.`)],
+    embeds: [new EmbedBuilder().setColor(0xEB459E).setTitle(s.T('🔤 Replica', '🔤 ريبليكا'))
+      .setDescription(s.T(
+        `**${rounds}** rounds, one letter each, and **5** categories per letter (human name, animal, plant, object, country).\n• A random player gets each category and has **${Math.round(c.turnMs / 1000)} seconds** to type an answer in the chat.\n• A right answer = **${c.pointsCorrect}** points. If time runs out, another player gets the same category (one try per player per category).\n• Answers must be **in Arabic** and start with the letter.`,
+        `**${rounds}** جولات، حرف لكل جولة، و**5** فئات لكل حرف.\n• يُختار لاعب عشوائي لكل فئة ولديه **${Math.round(c.turnMs / 1000)} ثانية** ليكتب إجابته في الشات.\n• الإجابة الصحيحة = **${c.pointsCorrect}** نقاط. إن انتهى وقته ينتقل الدور للاعب آخر لنفس الفئة (لكل لاعب محاولة واحدة في الفئة).\n• الإجابات بالعربية فقط وتبدأ بالحرف المطلوب.`))],
     allowedMentions: { parse: [] },
   });
   await sleep(c.introMs);
@@ -311,9 +339,9 @@ async function start(s) {
       const res = await playCategory(s, ci, letter);
       if (res === 'aborted') return;
       await refreshBoard(s);
-      if (res === 'few') { stopNote = '🚪 لم يبقَ لاعبون كافون — انتهت اللعبة.'; break outer; }
+      if (res === 'few') { stopNote = s.T('🚪 Not enough players left — the game is over.', '🚪 لم يبقَ لاعبون كافون — انتهت اللعبة.'); break outer; }
       d.idle = res === 'failed' ? d.idle + 1 : 0;
-      if (d.idle >= c.maxIdleCategories) { stopNote = '😴 لم يتفاعل أحد — تم إنهاء اللعبة.'; break outer; }
+      if (d.idle >= c.maxIdleCategories) { stopNote = s.T('😴 Nobody was answering — the game was ended.', '😴 لم يتفاعل أحد — تم إنهاء اللعبة.'); break outer; }
       await sleep(c.pauseMs);
     }
 
@@ -322,8 +350,8 @@ async function start(s) {
       .map(r => `▫️ <@${r.id}> — **${num(r.pts)}**${d.left.has(r.id) ? ' 🚪' : ''}`).join('\n');
     const totalLines = eligibleSorted(s).map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} <@${r.id}> — **${r.pts}**`).join('\n');
     await s.channel.send({
-      embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(`📋 نتائج حرف ${letter} (${n + 1}/${d.letters.length})`)
-        .addFields({ name: 'نقاط هذه الجولة', value: roundLines.slice(0, 1000) || '—' }, { name: 'المجموع', value: totalLines.slice(0, 1000) || '—' })],
+      embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(s.T(`📋 Results for ${letter} (${n + 1}/${d.letters.length})`, `📋 نتائج حرف ${letter} (${n + 1}/${d.letters.length})`))
+        .addFields({ name: s.T('This round', 'نقاط هذه الجولة'), value: roundLines.slice(0, 1000) || '—' }, { name: s.T('Total', 'المجموع'), value: totalLines.slice(0, 1000) || '—' })],
       allowedMentions: { parse: [] },
     }).catch(() => {});
     if (n + 1 < d.letters.length) d.letterIdx = n + 1;       // so the next board shows the next letter
@@ -334,7 +362,7 @@ async function start(s) {
 
   // Final result. Players who quit keep their points but cannot win.
   const alive = eligibleIds(s);
-  if (!alive.length) { await s.abort('انسحب جميع اللاعبين.'); return; }
+  if (!alive.length) { await s.abort(s.T('Every player quit.', 'انسحب جميع اللاعبين.')); return; }
   const rows = eligibleSorted(s);
   const top = Math.max(...alive.map(id => d.totals.get(id) || 0));
   const winners = top > 0 ? alive.filter(id => (d.totals.get(id) || 0) === top) : [];
@@ -342,14 +370,15 @@ async function start(s) {
   const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
   if (!fin) return;
   await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle('🏁 انتهت اللعبة')
-      .setDescription(`${stopNote ? stopNote + '\n\n' : ''}${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(' و ')}` : 'لا يوجد فائز'}${fin.noteText}`)],
+    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
+      .setDescription(`${stopNote ? stopNote + '\n\n' : ''}${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
     allowedMentions: { parse: [] },
   }).catch(() => {});
 }
 
 module.exports = {
-  type: 'categories', title: 'ريبليكا', emoji: '🔤', min: c.min, max: c.max,
+  type: 'categories', title: 'ريبليكا', titleEn: 'Replica (human, animal, plant…)', emoji: '🔤', min: c.min, max: c.max,
   blurb: 'إنسان حيوان نبات جماد بلاد: خمسة حروف، وخمس فئات لكل حرف. يُختار لاعب عشوائي لكل فئة وعنده 15 ثانية ليكتب إجابته — الصحيحة بـ10 نقاط!',
+  blurbEn: 'Human, animal, plant, object, country: five letters, five categories each. A random player gets each category and has 15 seconds to type an Arabic answer — 10 points if right!',
   start, onMessage, onComponent, cleanup, leave, validAnswer, boardEmbed, CATS, LETTERS,
 };

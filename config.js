@@ -1,6 +1,9 @@
 module.exports = {
   botToken: process.env.BOT_TOKEN,
 
+  // Language members see before they pick one with /settings: 'ar' (العربية) or 'en' (English).
+  defaultLanguage: 'ar',
+
   // Rotation system config (unchanged)
   rotation: {
     serverId: "1357219315820269578",

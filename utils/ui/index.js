@@ -12,32 +12,32 @@ const OPEN_PREFIX = 'ui:open:';     // the "🎨 Customize" button under a profi
 
 const available = () => R.available();
 
-async function profileBuffer({ userId, name, avatarUrl, data, prefs }) {
+async function profileBuffer({ userId, name, avatarUrl, data, prefs, lang }) {
   const avatar = await R.loadAvatar(avatarUrl);
-  return profileCard.render({ name, avatar, data, prefs: prefs || await prefsStore.get(userId) });
+  return profileCard.render({ name, avatar, data, prefs: prefs || await prefsStore.get(userId), lang });
 }
 
 /**
  * The /profile message as a picture, or null when pictures are unavailable (caller shows the embed).
  * A "Customize" button is added when the viewer looks at their own profile.
  */
-async function profilePayload({ viewerId, userId, name, avatarUrl, data }) {
+async function profilePayload({ viewerId, userId, name, avatarUrl, data, lang }) {
   if (!available()) return null;
-  const png = await profileBuffer({ userId, name, avatarUrl, data });
+  const png = await profileBuffer({ userId, name, avatarUrl, data, lang });
   const payload = { content: null, embeds: [], files: [new AttachmentBuilder(png, { name: 'profile.png' })], components: [], allowedMentions: { parse: [] } };
   if (viewerId === userId) {
     payload.components = [new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(OPEN_PREFIX + userId).setLabel('Customize').setEmoji('🎨').setStyle(ButtonStyle.Secondary)
+      new ButtonBuilder().setCustomId(OPEN_PREFIX + userId).setLabel(lang === 'ar' ? 'تخصيص' : 'Customize').setEmoji('🎨').setStyle(ButtonStyle.Secondary)
     )];
   }
   return payload;
 }
 
 /** The inventory picture as an attachment, or null. `user` = { name, avatarUrl }. */
-async function inventoryImage({ userId, user, state }) {
+async function inventoryImage({ userId, user, state, lang }) {
   if (!available()) return null;
   const [prefs, avatar] = await Promise.all([prefsStore.get(userId), R.loadAvatar(user.avatarUrl)]);
-  const png = await inventoryCard.render({ name: user.name, avatar, state, prefs });
+  const png = await inventoryCard.render({ name: user.name, avatar, state, prefs, lang });
   return new AttachmentBuilder(png, { name: 'inventory.png' });
 }
 

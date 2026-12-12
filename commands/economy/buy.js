@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const buyMenu = require('../../utils/economy/buyMenu.js');
+const i18n = require('../../utils/i18n.js');
 const allowedChannels = ['1464140979148689550'];
 
 // /buy replaces /buyrole: one menu for the custom role and the time-limited seasonal shop.
@@ -10,8 +11,8 @@ module.exports = {
     .setDescription('Shop: buy a custom role or browse the seasonal shop'),
   async execute(interaction) {
     if (!allowedChannels.includes(interaction.channelId)) {
-      return interaction.editReply(`❌ This command can only be used in <#${allowedChannels[0]}>.`);
+      return interaction.editReply(i18n.onlyIn(i18n.of(interaction), allowedChannels));
     }
-    await interaction.editReply(await buyMenu.home(interaction.user.id));
+    await interaction.editReply(await buyMenu.home(interaction.user.id, Date.now(), i18n.of(interaction)));
   },
 };

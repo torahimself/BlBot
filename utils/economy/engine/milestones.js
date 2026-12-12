@@ -63,10 +63,13 @@ async function checkLocked(userId, track, total, { now = Date.now(), client = nu
   nextIndex.set(key, idx);
 
   if (settings.notifications.milestoneDm) {
+    const ar = require('../../i18n.js').of(userId) === 'ar';
     for (const g of granted) {
-      notify.dm(client, userId,
-        `🏆 **Milestone unlocked!** ${g.emoji} **${g.name}** — ${def.label} tier ${g.tier}/${def.tiers.length}\n` +
-        `Reward: **+${g.coins.toLocaleString('en-US')}** coins and a new title. See **/profile**.`,
+      notify.dm(client, userId, ar
+        ? `🏆 **إنجاز جديد!** ${g.emoji} **${g.name}** — ${track === 'voice' ? 'الصوت' : 'الكتابة'} المستوى ${g.tier}/${def.tiers.length}\n` +
+          `الجائزة: **+${g.coins.toLocaleString('en-US')}** عملة ولقب جديد. شاهد **/profile**.`
+        : `🏆 **Milestone unlocked!** ${g.emoji} **${g.name}** — ${def.label} tier ${g.tier}/${def.tiers.length}\n` +
+          `Reward: **+${g.coins.toLocaleString('en-US')}** coins and a new title. See **/profile**.`,
         { now }).catch(() => {});
     }
   }

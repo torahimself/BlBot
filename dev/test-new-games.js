@@ -60,7 +60,9 @@ const text = (ch) => ch.sent.map(m => (m.content || '') + JSON.stringify(m.embed
     const shown = embedText(ch).split('## ')[1];
     s.def.onMessage(s, mkMsg(ch, 'T1', 'كلام غير مطابق'));
     assert.strictEqual(s.data.scores.get('T1'), 0);
-    s.def.onMessage(s, mkMsg(ch, 'T1', shown)); await sleep(30);
+    s.def.onMessage(s, mkMsg(ch, 'T1', shown));                     // a copy-paste of the prompt never counts
+    assert.strictEqual(s.data.scores.get('T1'), 0);
+    s.def.onMessage(s, mkMsg(ch, 'T1', shown.replace(/\u034f/g, ''))); await sleep(30);   // typed by hand
     assert.strictEqual(s.data.scores.get('T1'), 1);
     await p; await finished();
     assert.strictEqual(session.sessions.size, 0);

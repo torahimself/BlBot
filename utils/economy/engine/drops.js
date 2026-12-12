@@ -34,12 +34,13 @@ async function setDmPref(userId, on) {
   );
 }
 
-function describe(drop) {
+function describe(drop, lang = 'en') {
   if (drop.kind === 'potion') {
     const t = boosts.TYPES[drop.type];
+    if (lang === 'ar') return `**${t.emoji} ${drop.type === 'voice' ? 'معزز الصوت' : 'معزز الكتابة'}** (${drop.hours} ساعة، ×${settings.potions.multiplier})`;
     return `a **${t.emoji} ${t.label}** (${drop.hours}h, ×${settings.potions.multiplier})`;
   }
-  return `**${drop.amount.toLocaleString('en-US')}** coins`;
+  return lang === 'ar' ? `**${drop.amount.toLocaleString('en-US')}** عملة` : `**${drop.amount.toLocaleString('en-US')}** coins`;
 }
 
 /**
@@ -83,10 +84,15 @@ async function attemptLocked(userId, source, rolls, { now = Date.now(), client =
   // a failed DM changes nothing.
   getDmPref(userId).then((wants) => {
     if (!wants) return;
-    const text = drop.kind === 'potion'
-      ? `🎁 **Lucky find!** You discovered ${describe(drop)}. Open **/inventory** to activate it.`
-      : `🎁 **Lucky find!** You found ${describe(drop)}!`;
-    return notify.dm(client, userId, `${text}\n-# Turn these messages off with /drop`, {
+    const lang = require('../../i18n.js').of(userId);
+    const text = lang === 'ar'
+      ? (drop.kind === 'potion'
+        ? `🎁 **حظ سعيد!** وجدت ${describe(drop, 'ar')}. افتح **/inventory** لتفعيلها.`
+        : `🎁 **حظ سعيد!** وجدت ${describe(drop, 'ar')}!`)
+      : (drop.kind === 'potion'
+        ? `🎁 **Lucky find!** You discovered ${describe(drop)}. Open **/inventory** to activate it.`
+        : `🎁 **Lucky find!** You found ${describe(drop)}!`);
+    return notify.dm(client, userId, `${text}\n-# ${lang === 'ar' ? 'أوقف هذه الرسائل من /drop أو /settings' : 'Turn these messages off with /drop or /settings'}`, {
       cooldownKey: 'drop', cooldownMs: settings.drops.dmCooldownMs, now,
     });
   }).catch(() => {});
