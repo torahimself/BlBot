@@ -16,6 +16,7 @@ const { execFile } = require('child_process');
 const { AttachmentBuilder, PermissionFlagsBits, MessageFlags, TextDisplayBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const { fetchJson, resolveUrl, downloadFile } = require('./social/net.js');
 const media = require('./social/media.js');
+const ig = require('./social/instagram.js');
 const { fetchTweet } = require('./social/fxtwitter.js');
 const { buildTweetCard, prepareMedia } = require('./social/tweetCard.js');
 const { TEXT } = require('./social/text.js');
@@ -29,7 +30,7 @@ const URL_CHARS = `[^\\s<>"'|)\\]]+`;
 const PATTERNS = [
   { platform: 'twitter',   re: new RegExp(`https?:\\/\\/(?:www\\.|mobile\\.)?(?:twitter|x)\\.com\\/(?:[\\w]+|i(?:\\/web)?)\\/status(?:es)?\\/\\d+${URL_CHARS.replace('+', '*')}`, 'gi') },
   { platform: 'tiktok',    re: new RegExp(`https?:\\/\\/(?:(?:vm|vt)\\.tiktok\\.com\\/\\w+|(?:(?:www|m)\\.)?tiktok\\.com\\/(?:@[\\w.-]+\\/(?:video|photo)\\/\\d+|t\\/\\w+))${URL_CHARS.replace('+', '*')}`, 'gi') },
-  { platform: 'instagram', re: new RegExp(`https?:\\/\\/(?:www\\.)?instagram\\.com\\/(?:[\\w.]+\\/)?(?:reel|reels|tv)\\/${URL_CHARS}`, 'gi') },
+  { platform: 'instagram', re: new RegExp(`https?:\\/\\/(?:www\\.)?instagram\\.com\\/(?:[\\w.]+\\/)?(?:p|reel|reels|tv)\\/${URL_CHARS}`, 'gi') },
 ];
 
 // Returns [{ url, platform, start, end, spoiler }] in message order.
@@ -165,6 +166,40 @@ async function buildSlideshow(info, maxBytes, tmp) {
   return { kind: 'photos', files: picked, slides: files.length };
 }
 
+// Instagram post, reel or carousel through Instagram's web API (works for photos too, which yt-dlp can't do).
+// Returns a downloadShortVideo result, or throws.
+async function instagramViaApi(url, maxBytes, tmp) {
+  const cookies = igCookieFiles();
+  if (!cookies.length) throw new Error('Missing data/instagram_cookies.txt');
+  let post = null, lastErr = null;
+  for (let k = 0; k < cookies.length && !post; k++) {
+    const file = cookies[(igTurn + k) % cookies.length];
+    try { post = await ig.fetchPost(url, file); } catch (err) { lastErr = err; }
+  }
+  igTurn++;
+  if (!post) throw lastErr;
+  const info = { uploader: post.username, title: post.caption };
+
+  if (post.items.length === 1 && post.items[0].type === 'video') {
+    const out = media.tmpPath('mp4'); tmp.push(out);
+    await ig.download(post.items[0], out, maxBytes * 3);
+    return { kind: 'video', file: out, info };
+  }
+
+  // Photos / carousel: up to 10 items that fit in one message together.
+  const files = [];
+  let total = 0;
+  for (const item of post.items.slice(0, 10)) {
+    const p = media.tmpPath(item.type === 'video' ? 'mp4' : 'jpg'); tmp.push(p);
+    try { await ig.download(item, p, maxBytes); } catch (err) { console.warn(`[LinkEmbed] instagram item skipped: ${err.message}`); continue; }
+    const size = fs.statSync(p).size;
+    if (total + size > maxBytes - 256 * 1024) continue;
+    total += size; files.push(p);
+  }
+  if (!files.length) throw new Error('could not download any photo from the post');
+  return { kind: 'photos', files, slides: post.items.length, post: true, info };
+}
+
 // Downloads a TikTok/Instagram post. Returns { kind: 'video'|'photos', file|files, info }.
 async function downloadShortVideo(det, maxBytes, tmp) {
   let url = det.url;
@@ -174,6 +209,14 @@ async function downloadShortVideo(det, maxBytes, tmp) {
       const info = await tikwm(url);
       if (info.images && info.images.length) return { ...(await buildSlideshow(info, maxBytes, tmp)), info: { uploader: info.author && info.author.unique_id, title: info.title } };
     }
+  }
+
+  if (det.platform === 'instagram') {
+    const viaApi = await instagramViaApi(url, maxBytes, tmp).catch((err) => {
+      console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 200)}) — trying yt-dlp`);
+      return null;
+    });
+    if (viaApi) return viaApi;
   }
 
   const out = media.tmpPath('mp4'); tmp.push(out);
@@ -267,13 +310,13 @@ async function prepare(det, guild, tmp, cleanups) {
   }
 
   // Photos (slideshow without ffmpeg): a V2 gallery keeps them together.
-  const names = result.files.map((f, i) => `${sp}slide_${i + 1}.jpg`);
+  const names = result.files.map((f, i) => `${sp}${result.post ? 'post' : 'slide'}_${i + 1}${path.extname(f) || '.jpg'}`);
   return (prelude) => {
     const gallery = new MediaGalleryBuilder().addItems(...names.map((n) => new MediaGalleryItemBuilder().setURL(`attachment://${n}`).setSpoiler(!!det.spoiler)));
     return {
       flags: MessageFlags.IsComponentsV2,
       components: [
-        new TextDisplayBuilder().setContent([prelude, `${source} · ${TEXT.slideshowAlt(result.slides)}`].filter(Boolean).join('\n')),
+        new TextDisplayBuilder().setContent([prelude, (result.post ? source : `${source} · ${TEXT.slideshowAlt(result.slides)}`)].filter(Boolean).join('\n')),
         gallery,
       ],
       files: result.files.map((f, i) => new AttachmentBuilder(f, { name: names[i] })),
@@ -387,4 +430,4 @@ async function handleLinkEmbed(message) {
 }
 
 module.exports = {
-  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl } };
+  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi } };

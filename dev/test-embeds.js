@@ -304,6 +304,47 @@ t('[ffmpeg] single-photo slideshow without sound', async () => {
   assert(out && (await media.probe(out)).hasVideo);
   media.rm(out);
 });
+// ── Instagram posts ───────────────────────────────────────────────────────────
+const ig = require(path.join(root, 'utils/social/instagram.js'));
+t('Instagram: /p/ post links are detected too, profile links are not', () => {
+  const d = E.detectUrls('https://www.instagram.com/p/C9abcDEF123/?igsh=xyz and https://www.instagram.com/someone/');
+  assert.deepStrictEqual(d.map((x) => x.platform), ['instagram']);
+  assert.strictEqual(ig.shortcodeOf(d[0].url), 'C9abcDEF123');
+  assert.strictEqual(ig.shortcodeOf('https://www.instagram.com/reels/ABC_d-1/'), 'ABC_d-1');
+});
+t('Instagram: shortcode → media id, cookies.txt → Cookie header', () => {
+  assert.strictEqual(ig.mediaIdOf('B'), '1');
+  assert.strictEqual(ig.mediaIdOf('BA'), '64');
+  assert.strictEqual(ig.mediaIdOf('_'), '63');
+  const f = path.join(os.tmpdir(), `igc_${process.pid}.txt`);
+  fs.writeFileSync(f, '﻿# Netscape HTTP Cookie File\n.instagram.com\tTRUE\t/\tTRUE\t0\tcsrftoken\tabc\n#HttpOnly_.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tdef\n.x.com\tTRUE\t/\tTRUE\t0\tct0\tzzz\n');
+  assert.strictEqual(ig.cookieHeader(f), 'csrftoken=abc; sessionid=def');
+  fs.unlinkSync(f);
+});
+t('Instagram: a photo carousel becomes a gallery, a single video becomes a video', async () => {
+  const cookie = path.join(root, 'data/instagram_cookies.txt');
+  const made = !fs.existsSync(cookie);
+  if (made) { fs.mkdirSync(path.dirname(cookie), { recursive: true }); fs.writeFileSync(cookie, '.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tx\n'); }
+  const orig = { fetchPost: ig.fetchPost, download: ig.download };
+  try {
+    let post = { username: 'someone', caption: 'hi', items: [{ type: 'photo', url: 'p1' }, { type: 'photo', url: 'p2' }, { type: 'video', url: 'v1' }] };
+    ig.fetchPost = async () => post;
+    ig.download = async (item, dest) => fs.writeFileSync(dest, Buffer.alloc(1000));
+    const tmp = [];
+    let r = await E.instagramViaApi('https://www.instagram.com/p/C9abcDEF123/', 10 * 1024 * 1024, tmp);
+    assert.strictEqual(r.kind, 'photos'); assert.strictEqual(r.files.length, 3); assert.strictEqual(r.post, true);
+    assert.deepStrictEqual(r.files.map((f) => path.extname(f)), ['.jpg', '.jpg', '.mp4']);
+    assert.strictEqual(r.info.uploader, 'someone');
+    post = { username: 'someone', items: [{ type: 'video', url: 'v1' }] };
+    r = await E.instagramViaApi('https://www.instagram.com/reel/C9abcDEF123/', 10 * 1024 * 1024, tmp);
+    assert.strictEqual(r.kind, 'video');
+    tmp.forEach((f) => { try { fs.unlinkSync(f); } catch {} });
+  } finally {
+    Object.assign(ig, orig);
+    if (made) fs.unlinkSync(cookie);
+  }
+});
+
 t('[ffmpeg] shrinkToFit brings a big video under the limit', async () => {
   if (!haveFfmpeg) return;
   const src = path.join(dir, 'noisy.mp4');
