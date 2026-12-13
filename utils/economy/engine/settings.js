@@ -175,11 +175,11 @@ const settings = {
     event_halloween2026_bronze: { name: 'Pumpkin Warden',    emoji: '🎃', eventName: 'Halloween Haunting', tierLabel: 'Bronze', tierEmoji: '🥉', rank: 1 },
     event_halloween2026_silver: { name: 'Crypt Keeper',      emoji: '🕸️', eventName: 'Halloween Haunting', tierLabel: 'Silver', tierEmoji: '🥈', rank: 2 },
     event_halloween2026_gold:   { name: 'Phantom Sovereign', emoji: '👻', eventName: 'Halloween Haunting', tierLabel: 'Gold',   tierEmoji: '🥇', rank: 3 },
-    event_christmas2026_bronze: { name: 'Gingerbread Pal',   emoji: 'ico:xm_t1', eventName: 'Winter Wonderland', tierLabel: 'Bronze', tierEmoji: '🥉', rank: 1 },
-    event_christmas2026_silver: { name: 'Snow Buddy',        emoji: 'ico:xm_t2', eventName: 'Winter Wonderland', tierLabel: 'Silver', tierEmoji: '🥈', rank: 2 },
-    event_christmas2026_gold:   { name: 'Wreath Keeper',     emoji: 'ico:xm_t3', eventName: 'Winter Wonderland', tierLabel: 'Gold',   tierEmoji: '🥇', rank: 3 },
+    event_christmas2026_bronze: { name: 'Gingerbread Pal',   emoji: 'ico:xm_t1', eventName: 'Christmas Event', tierLabel: 'Bronze', tierEmoji: '🥉', rank: 1 },
+    event_christmas2026_silver: { name: 'Snow Buddy',        emoji: 'ico:xm_t2', eventName: 'Christmas Event', tierLabel: 'Silver', tierEmoji: '🥈', rank: 2 },
+    event_christmas2026_gold:   { name: 'Wreath Keeper',     emoji: 'ico:xm_t3', eventName: 'Christmas Event', tierLabel: 'Gold',   tierEmoji: '🥇', rank: 3 },
     // Only ONE member can ever own this: the first to reach the maximum Cookies in the event.
-    event_christmas2026_star:   { name: 'Star of Winter',    emoji: 'ico:xm_t4', eventName: 'Winter Wonderland', tierLabel: 'First to the max', tierEmoji: '⭐', rank: 4 },
+    event_christmas2026_star:   { name: 'Star of Winter',    emoji: 'ico:xm_t4', eventName: 'Christmas Event', tierLabel: 'First to the max', tierEmoji: '⭐', rank: 4 },
   },
 
   // ── Night roles ───────────────────────────────────────────────────────────
@@ -232,7 +232,8 @@ const settings = {
       },
       'winter-2026': {
         id: 'winter-2026',
-        name: 'Winter Market',
+        name: 'Christmas Shop',
+        nameAr: 'متجر الكريسماس',
         emoji: 'ico:xm_shop',
         // Opens with the Christmas event and stays open 3 days after it ends, so members can spend the coins the
         // event pays out. Keep startAt the same as events.list['christmas-2026'].startAt when you move the dates.
@@ -317,8 +318,8 @@ const settings = {
       },
       'christmas-2026': {
         id: 'christmas-2026',
-        name: 'Winter Wonderland',
-        nameAr: 'أرض العجائب الشتوية',
+        name: 'Christmas Event',
+        nameAr: 'فعالية الكريسماس',
         emoji: '🎄',
         color: 0xC0392B,                           // embed colour (Halloween used orange)
         // The event's points. Halloween's were Candy 🍬.

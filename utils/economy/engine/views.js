@@ -349,9 +349,18 @@ function eventEmbed(s, lang = i18n.DEFAULT) {
   const embed = new EmbedBuilder().setColor(ev.color || 0xE67E22).setTitle(`${ev.emoji} ${eventName(ev, lang)}`);
 
   if (s.phase === 'upcoming') {
-    embed.setDescription(T(
-      `Starts ${fmt.tsRel(s.startAt)} (${fmt.tsFull(s.startAt)}) and runs for **${ev.durationDays} days**.\nEvery eligible minute in voice and every eligible message earns ${U} ${N} — get **${p.qualifyAt}** of the possible **${max}** to qualify for rewards.`,
-      `تبدأ ${fmt.tsRel(s.startAt)} (${fmt.tsFull(s.startAt)}) وتستمر **${ev.durationDays} أيام**.\nكل دقيقة محسوبة في الصوت وكل رسالة محسوبة تعطيك ${U} ${N} — اجمع **${p.qualifyAt}** من أصل **${max}** لتتأهل للجوائز.`));
+    embed.setDescription([
+      `📅 **${T('Starts', 'تبدأ')}:** ${fmt.tsRel(s.startAt)}  ·  ${fmt.tsFull(s.startAt)}`,
+      `⏳ **${T('Length', 'المدة')}:** ${T(`${ev.durationDays} days`, `${ev.durationDays} أيام`)}`,
+      '',
+      `${U} **${T(`How to earn ${N}`, `كيف تجمع ${N}`)}**`,
+      `• ${T(`Voice: up to **${p.voiceMax}**`, `الصوت: حتى **${p.voiceMax}**`)}`,
+      `• ${T(`Typing: up to **${p.textMax}**`, `الكتابة: حتى **${p.textMax}**`)}`,
+      ...(p.gamesMax ? [`• ${T(`Party games: up to **${p.gamesMax}**`, `ألعاب الشات: حتى **${p.gamesMax}**`)}`] : []),
+      '',
+      `🎯 ${T(`Collect **${p.qualifyAt}** of **${max}** ${N} to qualify for the rewards.`, `اجمع **${p.qualifyAt}** من أصل **${max}** ${N} لتتأهل للجوائز.`)}`,
+      '\u200b',
+    ].join('\n'));
   } else {
     embed.setDescription(
       `${s.phase === 'ended' ? T('🏁 **The event has ended.**', '🏁 **انتهت الفعالية.**') : `${T('Ends', 'تنتهي')} ${fmt.tsRel(s.endAt)}`}\n` +
@@ -383,22 +392,34 @@ function eventEmbed(s, lang = i18n.DEFAULT) {
     if (s.phase === 'ended' && s.rewarded) embed.addFields({ name: T('🎁 Your rewards', '🎁 جوائزك'), value: T('Paid! Check **/inventory** and **/profile**.', 'تم الدفع! راجع **/inventory** و **/profile**.'), inline: false });
   }
 
+  const tierBlock = (t) => {
+    const parts = [T(`${fmt.num(t.coins)} coins`, `${fmt.num(t.coins)} عملة`)];
+    if (t.textPotions) parts.push(T(`${t.textPotions} Typing Boost`, `${t.textPotions} معزز كتابة`));
+    if (t.voicePotions) parts.push(T(`${t.voicePotions} Voice Boost`, `${t.voicePotions} معزز صوت`));
+    return `${t.emoji} **${tierLabel(t, lang)}** — ${em(t.title.emoji)}**${t.title.name}**\n-# ${parts.join(' · ')}`;
+  };
   embed.addFields({
     name: T('🏆 Rewards (cumulative)', '🏆 الجوائز (تراكمية)'),
-    value: [...ev.tiers].reverse().map((t) => `${t.emoji} **${tierLabel(t, lang)}** — ${tierRewardText(t, lang)}`).join('\n') +
-      T(`\n-# Reaching a tier gives its reward AND every lower tier's reward, to every member with ${p.qualifyAt}+ ${N}. Rewards are paid after the event ends.`,
-        `\n-# الوصول لمستوى يعطي جائزته وجوائز كل المستويات الأقل منه، لكل عضو لديه ${p.qualifyAt}+ ${N}. تُدفع الجوائز بعد انتهاء الفعالية.`) +
-      (ev.firstTo100Title ? T(`\n⭐ **First to ${max} ${N}** also wins the one-of-a-kind title ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. Only one member will ever have it.`,
-        `\n⭐ **أول من يصل إلى ${max} ${N}** يفوز أيضًا باللقب الفريد ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. عضو واحد فقط سيحصل عليه.`) : ''),
+    value: [...ev.tiers].reverse().map(tierBlock).join('\n') +
+      T(`\n-# Reaching a tier also gives every lower tier's reward, to every member with ${p.qualifyAt}+ ${N}. Paid when the event ends.`,
+        `\n-# الوصول لمستوى يعطي أيضًا جوائز المستويات الأقل، لكل عضو لديه ${p.qualifyAt}+ ${N}. تُدفع بعد انتهاء الفعالية.`) + '\n\u200b',
     inline: false,
   });
+  if (ev.firstTo100Title) {
+    embed.addFields({
+      name: T('⭐ One-of-a-kind title', '⭐ لقب فريد'),
+      value: T(`The first member to reach **${max} ${N}** wins ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. Only one member will ever have it.`,
+        `أول عضو يصل إلى **${max} ${N}** يفوز بلقب ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. عضو واحد فقط سيحصل عليه.`) + '\n\u200b',
+      inline: false,
+    });
+  }
   const shop = require('../seasonalShop.js');
   const ss = shop.current();
   if (ss && ['upcoming', 'open'].includes(shop.phase(s.now, ss))) {
     const open = shop.phase(s.now, ss) === 'open';
     embed.addFields({ name: `${em(ss.emoji)}${(lang === 'ar' && ss.nameAr) || ss.name}`.trim(), value: T(
-      `Spend your coins on festive card colours, backgrounds and stickers in **/buy**. ${open ? `Open until <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `Opens <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`,
-      `اصرف عملاتك على ألوان وخلفيات وملصقات احتفالية للبطاقة في **/buy**. ${open ? `مفتوح حتى <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `يفتح <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`), inline: false });
+      `Spend your coins on festive card colours, backgrounds and stickers in **/buy**.\n${open ? `Open until <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `Opens <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`,
+      `اصرف عملاتك على ألوان وخلفيات وملصقات احتفالية للبطاقة في **/buy**.\n${open ? `مفتوح حتى <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `يفتح <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`), inline: false });
   }
   return embed;
 }

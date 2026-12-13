@@ -89,7 +89,7 @@ const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
       assert.strictEqual(s.me.total, 30);
       const json = JSON.stringify(views.eventEmbed(s).data);
       assert(/Cookies/.test(json) && /🍪/.test(json), 'Cookies'); assert(!/Candy|🍬/.test(json), 'no Candy left: ' + json.match(/.{40}(Candy|🍬).{40}/));
-      for (const name of ['Gingerbread Pal', 'Snow Buddy', 'Wreath Keeper', 'Star of Winter', 'Winter Market']) assert(json.includes(name), name);
+      for (const name of ['Gingerbread Pal', 'Snow Buddy', 'Wreath Keeper', 'Star of Winter', 'Christmas Shop']) assert(json.includes(name), name);
       assert(JSON.stringify(views.communityEmbed(s).data).includes('Cookies'));
       assert.strictEqual(views.eventEmbed(s).data.color, 0xC0392B);
     } finally { Date.now = realNow; }
