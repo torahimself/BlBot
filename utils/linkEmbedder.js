@@ -206,7 +206,7 @@ async function downloadShortVideo(det, maxBytes, tmp) {
 
   if (det.platform === 'instagram') {
     const viaApi = await instagramViaApi(url, maxBytes, tmp).catch((err) => {
-      console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 200)}) — trying yt-dlp`);
+      console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 1500)}) — trying yt-dlp`);
       return null;
     });
     if (viaApi) return viaApi;

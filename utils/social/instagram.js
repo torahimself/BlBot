@@ -27,18 +27,33 @@ function mediaIdOf(shortcode) {
   return id.toString();
 }
 
-/** A Netscape cookies.txt → "name=value; name2=value2" for instagram.com cookies. */
+/**
+ * A cookies file → "name=value; name2=value2" for instagram.com cookies. Accepts the Netscape cookies.txt
+ * format (tabs or spaces between columns) and the JSON format some browser extensions export.
+ */
 function cookieHeader(file) {
-  const out = [];
-  for (let line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    line = line.replace(/^﻿/, '');
-    if (line.startsWith('#HttpOnly_')) line = line.slice('#HttpOnly_'.length);
-    else if (!line.trim() || line.startsWith('#')) continue;
-    const parts = line.split('\t');
-    if (parts.length < 7 || !/instagram\.com$/i.test(parts[0])) continue;
-    out.push(`${parts[5]}=${parts[6].trim()}`);
+  const raw = fs.readFileSync(file, 'utf8').replace(/^﻿/, '');
+  const out = new Map();
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const j = JSON.parse(trimmed);
+      for (const c of (Array.isArray(j) ? j : j.cookies || [])) {
+        if (c && c.name && (!c.domain || /instagram\.com$/i.test(String(c.domain).replace(/\.$/, '')))) out.set(c.name, String(c.value));
+      }
+    } catch { /* fall through to the text format */ }
   }
-  return out.join('; ');
+  if (!out.size) {
+    for (let line of raw.split(/\r?\n/)) {
+      if (line.startsWith('#HttpOnly_')) line = line.slice('#HttpOnly_'.length);
+      else if (!line.trim() || line.startsWith('#')) continue;
+      let parts = line.split('\t');
+      if (parts.length < 7) parts = line.trim().split(/\s+/);
+      if (parts.length < 7 || !/instagram\.com\.?$/i.test(parts[0])) continue;
+      out.set(parts[5], parts.slice(6).join(' ').trim());
+    }
+  }
+  return [...out].map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
 const best = (list) => (list || []).slice().sort((a, b) => (b.width || 0) * (b.height || 0) - (a.width || 0) * (a.height || 0))[0];
@@ -150,7 +165,7 @@ async function fetchPost(url, cookiesFiles) {
     try { cookie = cookieHeader(f); } catch (err) { errors.push(`${f.split('/').pop()}: ${err.message}`); continue; }
     const name = f.split('/').pop();
     if (/(?:^|; )sessionid=/.test(cookie)) attempts.push([`${name} media API`, () => viaMediaApi(code, cookie, url)]);
-    else errors.push(`${name}: no sessionid cookie (export it again while logged into instagram.com)`);
+    else errors.push(`${name}: no sessionid cookie (found: ${cookie.split('; ').map((c) => c.split('=')[0]).filter(Boolean).join(', ') || 'no instagram.com cookies'})`);
     attempts.push([`${name} GraphQL`, () => viaGraphql(code, cookie, url)]);
   }
   attempts.push(['GraphQL without cookies', () => viaGraphql(code, '', url)]);
