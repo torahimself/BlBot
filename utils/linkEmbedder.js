@@ -282,7 +282,17 @@ async function prepare(det, guild, tmp, cleanups) {
     return (prelude) => buildTweetCard(tweet, prepared, { mode: 'link', prelude });
   }
 
-  const result = await downloadShortVideo(det, maxBytes, tmp);
+  let result;
+  try {
+    result = await downloadShortVideo(det, maxBytes, tmp);
+  } catch (err) {
+    if (det.platform !== 'instagram') throw err;
+    // Nothing could be downloaded (e.g. a photo post without a logged-in cookie): repost a link through an
+    // embed fixer, which Discord previews with the photo itself.
+    console.warn(`[LinkEmbed] instagram download failed (${String(err.message).slice(0, 300)}) — posting an embed-fixer link instead`);
+    const fix = cleanLink(det.url).replace(/^https?:\/\/(?:www\.)?instagram\.com/i, 'https://www.kkinstagram.com');
+    return (prelude) => ({ content: joinContent(prelude, det.spoiler ? `||${fix}||` : fix) });
+  }
   const label = TEXT.platform[det.platform];
   const by = result.info && result.info.uploader ? ` · @${result.info.uploader}` : '';
   const source = `-# ${det.platform === 'tiktok' ? '🎵' : '📸'} [${label}${by}](<${cleanLink(det.url)}>)`;
