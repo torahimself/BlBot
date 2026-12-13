@@ -214,6 +214,12 @@ async function downloadShortVideo(det, maxBytes, tmp) {
   }
 }
 
+// The link as shown in the repost, without the share-tracking part (?is_from_webapp=1&sender_device=pc,
+// ?igsh=…): those query strings can point back to the account that shared it.
+function cleanLink(url) {
+  try { const u = new URL(url); u.search = ''; u.hash = ''; return u.toString(); } catch { return url.split(/[?#]/)[0]; }
+}
+
 // Plain messages max out at 2000 characters: shorten the member's text, never the link.
 function joinContent(prelude, tail) {
   const room = 2000 - tail.length - 1;
@@ -243,7 +249,7 @@ async function prepare(det, guild, tmp, cleanups) {
   const result = await downloadShortVideo(det, maxBytes, tmp);
   const label = TEXT.platform[det.platform];
   const by = result.info && result.info.uploader ? ` · @${result.info.uploader}` : '';
-  const source = `-# ${det.platform === 'tiktok' ? '🎵' : '📸'} [${label}${by}](<${det.url}>)`;
+  const source = `-# ${det.platform === 'tiktok' ? '🎵' : '📸'} [${label}${by}](<${cleanLink(det.url)}>)`;
   const sp = det.spoiler ? 'SPOILER_' : '';
 
   if (result.kind === 'video') {
@@ -367,7 +373,7 @@ async function handleLinkEmbed(message) {
         console.error(`[LinkEmbed] ❌ ${det.platform} send failed: ${err.message}`);
         // The original is gone, so put the link back rather than lose it.
         await message.channel.send({
-          content: joinContent(i === 0 ? prelude : TEXT.sharedBy(message.author.id), det.url),
+          content: joinContent(i === 0 ? prelude : TEXT.sharedBy(message.author.id), det.platform === 'twitter' ? det.url : cleanLink(det.url)),
           allowedMentions: i === 0 ? allowed : { parse: [] },
         }).catch((e) => console.error('[LinkEmbed] Could not repost original link:', e.message));
       }
@@ -380,4 +386,5 @@ async function handleLinkEmbed(message) {
   }
 }
 
-module.exports = { handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl } };
+module.exports = {
+  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl } };
