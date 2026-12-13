@@ -109,19 +109,19 @@ const names = () => Object.keys(ICONS);
 const has = (e) => isIcon(e) && !!ICONS[nameOf(e)];
 
 // Stock emoji that appear in data (titles, badges, card labels) → BlBot's own icons. render.js paints the icon instead.
-// A target that is not in ICONS (e.g. x_headset, switched off for now) means: show no icon at all, never the stock emoji.
+// A target that is not in ICONS (e.g. x_headset, switched off for now) falls back to the stock emoji (Twemoji), so a badge is never empty.
 const STOCK = {
   '💰': 'x_coins', '🪙': 'x_coin', '🎧': 'x_headset', '🔊': 'x_headset', '🎙': 'x_mic', '⌨': 'x_keys', '🔥': 'st_flame', '🎮': 'g_pad',
   '📅': 'x_calendar', '🏅': 'g_medal', '⚡': 'st_bolt', '🎃': 'x_pumpkin', '🛡': 'x_shield', '🕸': 'x_web', '🛋': 'x_couch',
   '📻': 'x_radio', '🍬': 'x_candy', '🎲': 'x_dice', '⏳': 'x_hourglass', '👑': 'x_crown', '🥇': 'x_medal1', '🥈': 'x_medal2',
   '🥉': 'x_medal3', '🔷': 'x_gem_b', '🔶': 'x_gem_o', '🟢': 'x_gem_g', '💎': 'g_star', '👻': 'x_ghost', '🏆': 'g_trophy',
   '🏛': 'g_arena', '🌌': 'st_moon', '🌋': 'emberkeep', '🗡': 'x_dagger', '⚔': 'x_dagger', '✒': 'g_quill', '🖋': 'g_quill',
-  '🪶': 'g_quill', '📝': 'g_quill', '📜': 'x_scroll', '📖': 'x_book', '🎉': 'g_party', '✨': 'st_spark',
+  '🪶': 'g_quill', '📝': 'g_quill', '📜': 'x_scroll', '📖': 'x_book', '🎉': 'g_party', '✨': 'st_spark', '🎄': 'xm_event',
 };
 /** "ico:<name>" for a stock emoji we have our own icon for, else the emoji unchanged. */
 function alias(e) {
   const k = String(e || '').replace(/\uFE0F/g, '');
-  return STOCK[k] ? PREFIX + STOCK[k] : e;
+  return STOCK[k] && ICONS[STOCK[k]] ? PREFIX + STOCK[k] : e;
 }
 
 // ── the painter: a pixel sprite scaled up with no smoothing ───────────────────────────────────────────────
