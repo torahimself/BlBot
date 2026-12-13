@@ -1,110 +1,103 @@
-// /help — everything a member can do with the bot (no staff commands), in the member's language
-// (/settings). A menu opens each section; a button switches English ⇄ العربية for this message only.
+// /help — everything a member can do with the bot (no staff commands), in the member's language (/settings).
+// One page per section, laid out as embed fields (command → what it does), so lines never mix Arabic and
+// English text (mixed lines flip direction in Discord). The menu jumps to a section, ◀ ▶ page through them,
+// and 🌐 switches English ⇄ العربية for this message only.
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const i18n = require('../../utils/i18n.js');
 
 const COLOR = 0x8b5cf6;
 const sign = () => { try { return require('../../utils/games/config.js').trigger.sign; } catch (_) { return '.'; } };
 
+// Each section: emoji, name, tagline (one line, for the overview), intro (optional), items [[title, text]], note (optional).
 function sections(lang) {
   const s = sign();
+  const ar = lang === 'ar';
   const T = i18n.T(lang);
   return [
     {
       id: 'start', emoji: '✨', name: T('Getting started', 'البداية'),
-      body: T(
-        `• **/settings** — pick your language (English / العربية) and drop notifications.\n` +
-        `• Chat and hang out in voice: you earn **coins** and **XP** automatically.\n` +
-        `• **/profile** shows your card, **/inventory** your coins and potions.\n` +
-        `• Play games in the game channels — type \`${s}games\` there for the list.\n` +
-        `• Spend coins in **/buy**: your own role, card cosmetics and the seasonal shop.`,
-        `• **/settings** — اختر لغتك (العربية / English) وإشعارات الهدايا.\n` +
-        `• تحدّث في الشات وتواجد في الرومات الصوتية: تكسب **عملات** و**خبرة** تلقائيًا.\n` +
-        `• **/profile** يعرض بطاقتك، و**/inventory** عملاتك وجرعاتك.\n` +
-        `• العب في رومات الألعاب — اكتب \`${s}العاب\` هناك لعرض القائمة.\n` +
-        `• اصرف عملاتك في **/buy**: رتبتك الخاصة وزينة البطاقة والمتجر الموسمي.`),
+      tagline: T('Language, your card and where to begin', 'اللغة وبطاقتك ومن أين تبدأ'),
+      items: [
+        ['/settings', T('Pick your language and turn drop messages on or off.', 'اختر لغتك وفعّل أو أوقف رسائل الهدايا.')],
+        [T('Chat & voice', 'الشات والصوت'), T('Talking and hanging out in voice earn coins and XP by themselves.', 'الكلام والتواجد في الصوت يعطيانك عملات وخبرة تلقائيًا.')],
+        ['/profile · /inventory', T('Your card, your coins and your potions.', 'بطاقتك وعملاتك وجرعاتك.')],
+        [T('Games', 'الألعاب'), ar ? `اكتب ${s}العاب في روم الألعاب لعرض القائمة.` : `Type \`${s}games\` in a game channel for the list.`],
+        ['/buy', T('Spend coins on your own role and card cosmetics.', 'اصرف عملاتك على رتبتك الخاصة وزينة البطاقة.')],
+      ],
     },
     {
-      id: 'earn', emoji: '💰', name: T('Coins, levels & streaks', 'العملات والمستوى والسلاسل'),
-      body: T(
-        '• Chat and spend time in voice channels — coins and XP come automatically (with a weekly limit).\n' +
-        '• **/work** — a daily job for 250–1,000 coins.\n' +
-        '• Be active every day to grow your **daily streak**; streaks unlock titles and card backgrounds.\n' +
-        '• **Boost potions** drop while you chat — activate them in **/inventory** for double coins.\n' +
-        '• Milestones: talking and voice time unlock title tiers shown on your card.\n' +
-        '• **/topcoins** — the richest members.',
-        '• تحدّث وتواجد في الرومات الصوتية — العملات والخبرة تأتي تلقائيًا (مع حد أسبوعي).\n' +
-        '• **/work** — عمل يومي بين 250 و1,000 عملة.\n' +
-        '• تفاعل كل يوم لتكبر **سلسلتك اليومية**؛ السلاسل تفتح ألقابًا وخلفيات للبطاقة.\n' +
-        '• تسقط **جرعات التعزيز** أثناء الدردشة — فعّلها من **/inventory** لمضاعفة العملات.\n' +
-        '• الإنجازات: الكتابة والوقت في الصوت يفتحان مستويات ألقاب تظهر على بطاقتك.\n' +
-        '• **/topcoins** — أغنى الأعضاء.'),
+      id: 'earn', emoji: '💰', name: T('Coins & levels', 'العملات والمستوى'),
+      tagline: T('How you earn coins, XP and streaks', 'كيف تكسب العملات والخبرة والسلاسل'),
+      items: [
+        [T('Chat & voice', 'الشات والصوت'), T('Coins and XP come in automatically, up to a weekly limit.', 'العملات والخبرة تأتي تلقائيًا حتى حد أسبوعي.')],
+        ['/work', T('A daily job for 250–1,000 coins.', 'عمل يومي يعطيك من 250 إلى 1,000 عملة.')],
+        [T('Daily streak', 'السلسلة اليومية'), T('Be active every day. Streaks unlock titles and card backgrounds.', 'تفاعل كل يوم. السلاسل تفتح ألقابًا وخلفيات للبطاقة.')],
+        [T('Boost potions', 'جرعات التعزيز'), T('They drop while you chat. Activate one in /inventory for double coins.', 'تسقط أثناء الكلام. فعّلها من /inventory لمضاعفة العملات.')],
+        [T('Milestones', 'الإنجازات'), T('Typing and voice time unlock title tiers on your card.', 'الكتابة والوقت في الصوت يفتحان ألقابًا على بطاقتك.')],
+        ['/topcoins', T('The richest members.', 'أغنى الأعضاء.')],
+      ],
     },
     {
       id: 'chat', emoji: '🎮', name: T('Chat games', 'ألعاب الشات'),
-      body: T(
-        `Type a dot and the game name in a game channel (Arabic or English names both work):\n` +
-        `\`${s}flag\` flags · \`${s}capital\` capitals · \`${s}geo\` photo guessing · \`${s}typing\` typing race · \`${s}math\` quick maths · \`${s}chain\` word chain · \`${s}letters\` human-animal-plant · \`${s}roulette\` elimination wheel · \`${s}mafia\` mafia\n` +
-        `• Add a number to bet: \`${s}flag 500\` — everyone who joins pays the same and the winner takes the pot. No number = free.\n` +
-        `• Answers count in **both languages**: \`Egypt\` and \`مصر\` are the same answer.\n` +
-        `• \`${s}stop\` ends your game (the starter or a moderator) and refunds every bet.\n` +
-        `• \`${s}games\` lists every game with a short explanation.`,
-        `اكتب نقطة ثم اسم اللعبة في روم الألعاب (الأسماء العربية والإنجليزية تعمل):\n` +
-        `\`${s}علم\` أعلام · \`${s}عاصمة\` عواصم · \`${s}جيو\` تخمين الصورة · \`${s}كتابة\` سباق كتابة · \`${s}حساب\` حساب سريع · \`${s}سلسلة\` سلسلة كلمات · \`${s}ريبليكا\` إنسان حيوان نبات · \`${s}روليت\` روليت الطرد · \`${s}مافيا\` مافيا\n` +
-        `• أضف رقمًا للرهان: \`${s}علم 500\` — كل من ينضم يدفع نفس المبلغ والفائز يأخذ الجائزة. بدون رقم = مجانية.\n` +
-        `• الإجابات تُقبل **باللغتين**: \`مصر\` و\`Egypt\` نفس الإجابة.\n` +
-        `• \`${s}توقف\` تُنهي لعبتك (من بدأها أو المشرف) ويُعاد الرهان للجميع.\n` +
-        `• \`${s}العاب\` تعرض كل الألعاب مع شرح قصير.`),
+      tagline: T('Flags, geo, typing, mafia and more', 'أعلام وجيو وكتابة ومافيا والمزيد'),
+      intro: ar
+        ? 'اكتب نقطة ثم اسم اللعبة في روم الألعاب.\nالإجابات تُقبل بالعربي والإنجليزي.'
+        : 'Type a dot and the game name in a game channel.\nAnswers count in English and Arabic.',
+      items: ar ? [
+        ['🏳️ أعلام', `${s}علم`], ['🏛️ عواصم', `${s}عاصمة`], ['🌍 جيو', `${s}جيو`],
+        ['⌨️ سباق كتابة', `${s}كتابة`], ['➗ حساب سريع', `${s}حساب`], ['🔗 سلسلة كلمات', `${s}سلسلة`],
+        ['📝 إنسان حيوان نبات', `${s}ريبليكا`], ['🎡 روليت الطرد', `${s}روليت`], ['🕵️ مافيا', `${s}مافيا`],
+      ] : [
+        ['🏳️ Flags', `\`${s}flag\``], ['🏛️ Capitals', `\`${s}capital\``], ['🌍 Geo guessing', `\`${s}geo\``],
+        ['⌨️ Typing race', `\`${s}typing\``], ['➗ Quick maths', `\`${s}math\``], ['🔗 Word chain', `\`${s}chain\``],
+        ['📝 Human-animal-plant', `\`${s}letters\``], ['🎡 Elimination wheel', `\`${s}wheel\``], ['🕵️ Mafia', `\`${s}mafia\``],
+      ],
+      inline: true,
+      note: ar
+        ? `للرهان أضف رقمًا بعد اسم اللعبة، مثل ${s}علم 500.\nالفائز يأخذ كل الرهانات. ${s}توقف تنهي اللعبة وتعيد الرهانات.`
+        : `Add a number to bet, like \`${s}flag 500\`. The winner takes the pot.\n\`${s}stop\` ends your game and refunds every bet.`,
     },
     {
-      id: 'casino', emoji: '🎰', name: T('Casino (slash games)', 'الكازينو (ألعاب الأوامر)'),
-      body: T(
-        '**Duels** — challenge another member:\n`/coinflip` · `/numberduel` · `/blackjack`\n' +
-        '**Solo** — against the house:\n`/dice` (guess 1–4, wins ×4) · `/roulette` (red or black, wins ×2)\n' +
-        '**Group** — last survivor takes the pot:\n`/lastmanstanding` · `/russianroulette` · `/hotpotato`\n' +
-        '-# Every game can be free (leave the bet empty). Betting profit has a weekly limit; anything above it goes back to the other players.',
-        '**تحديات** — تحدَّ عضوًا آخر:\n`/coinflip` · `/numberduel` · `/blackjack`\n' +
-        '**فردي** — ضد البوت:\n`/dice` (خمّن 1–4، الربح ×4) · `/roulette` (أحمر أو أسود، الربح ×2)\n' +
-        '**جماعي** — آخر ناجٍ يأخذ الجائزة:\n`/lastmanstanding` · `/russianroulette` · `/hotpotato`\n' +
-        '-# كل لعبة يمكن لعبها مجانًا (اترك الرهان فارغًا). أرباح الرهان لها حد أسبوعي، وما يزيد عنه يعود للاعبين الآخرين.'),
+      id: 'casino', emoji: '🎰', name: T('Casino', 'الكازينو'),
+      tagline: T('Duels, solo bets and group games', 'تحديات ورهانات فردية وألعاب جماعية'),
+      items: [
+        ['/coinflip · /numberduel · /blackjack', T('Challenge another member.', 'تحدَّ عضوًا آخر.')],
+        ['/dice', T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4. الفوز يعطيك ×4.')],
+        ['/roulette', T('Red or black. A win pays ×2.', 'أحمر أو أسود. الفوز يعطيك ×2.')],
+        ['/lastmanstanding · /russianroulette · /hotpotato', T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
+      ],
+      note: T('Leave the bet empty to play for free. Betting profit has a weekly limit.', 'اترك الرهان فارغًا لتلعب مجانًا. أرباح الرهان لها حد أسبوعي.'),
     },
     {
       id: 'profile', emoji: '🪪', name: T('Profile & inventory', 'الملف والحقيبة'),
-      body: T(
-        '• **/profile** — your picture card: level, ranks, streak, titles and badges. Add a member to see theirs.\n' +
-        '• **/inventory** — coins, potions and active boosts; pick a potion from the menu to activate it.\n' +
-        '• The **🎨 Customize** button on your card: titles, card colour, background, sticker, avatar frame and shape.\n' +
-        '• **/event** — the running server event: your points, community goal and rewards (only during an event).',
-        '• **/profile** — بطاقتك المصورة: المستوى والترتيب والسلسلة والألقاب والأوسمة. اختر عضوًا لترى بطاقته.\n' +
-        '• **/inventory** — العملات والجرعات والتعزيزات المفعّلة؛ اختر جرعة من القائمة لتفعيلها.\n' +
-        '• زر **🎨 تخصيص** في بطاقتك: الألقاب ولون البطاقة والخلفية والملصق وإطار الصورة وشكلها.\n' +
-        '• **/event** — فعالية السيرفر الحالية: نقاطك وهدف المجتمع والجوائز (أثناء الفعاليات فقط).'),
+      tagline: T('Your card, potions and the server event', 'بطاقتك وجرعاتك وفعالية السيرفر'),
+      items: [
+        ['/profile', T('Your picture card: level, ranks, streak, titles and badges. Pick a member to see theirs.', 'بطاقتك المصورة: المستوى والترتيب والسلسلة والألقاب والأوسمة. اختر عضوًا لترى بطاقته.')],
+        ['/inventory', T('Coins, potions and active boosts. Activate a potion from the menu.', 'العملات والجرعات والتعزيزات. فعّل جرعة من القائمة.')],
+        [T('🎨 Customize', '🎨 تخصيص'), T('The button under your card: titles, colours, background, stickers and frame.', 'الزر تحت بطاقتك: الألقاب والألوان والخلفية والملصقات والإطار.')],
+        ['/event', T('The running event: your points, the community goal and rewards.', 'الفعالية الحالية: نقاطك وهدف المجتمع والجوائز.')],
+      ],
     },
     {
-      id: 'shop', emoji: '🛒', name: T('Shop, gifts & your role', 'المتجر والهدايا ورتبتك'),
-      body: T(
-        '• **/buy** — buy your own custom role, card cosmetics (colours, backgrounds, avatar frames — always open) or open the limited seasonal shop.\n' +
-        '• **/gift** — send a potion, or a card colour / background / frame / title (buy it for them, or give away one you own).\n' +
-        '• **/trade** — swap coins with another member.\n' +
-        '• **/myrole** · **/editrole** · **/rolecolor** — see and change your role (name, icon, solid / gradient / holographic colour).\n' +
-        '• **/addmember** · **/removemember** · **/extendrole** — share your role or extend it.',
-        '• **/buy** — اشترِ رتبتك الخاصة، أو زينة البطاقة (ألوان وخلفيات وإطارات — متاحة دائمًا)، أو افتح المتجر الموسمي المحدود.\n' +
-        '• **/gift** — أهدِ جرعة، أو لون بطاقة / خلفية / إطار / لقب (اشترِه له أو أعطه شيئًا تملكه).\n' +
-        '• **/trade** — بادل العملات مع عضو آخر.\n' +
-        '• **/myrole** · **/editrole** · **/rolecolor** — اعرض رتبتك وعدّلها (الاسم والأيقونة واللون الواحد / المتدرج / الهولوغرافيك).\n' +
-        '• **/addmember** · **/removemember** · **/extendrole** — شارك رتبتك أو مدّدها.'),
+      id: 'shop', emoji: '🛒', name: T('Shop & your role', 'المتجر ورتبتك'),
+      tagline: T('Buy, gift and trade', 'الشراء والإهداء والتبادل'),
+      items: [
+        ['/buy', T('Your own custom role, card cosmetics and the seasonal shop.', 'رتبتك الخاصة وزينة البطاقة والمتجر الموسمي.')],
+        ['/gift', T('Send someone a potion, a card colour, a background, a frame or a title.', 'أهدِ أحدًا جرعة أو لون بطاقة أو خلفية أو إطارًا أو لقبًا.')],
+        ['/trade', T('Swap coins with another member.', 'بادل العملات مع عضو آخر.')],
+        ['/myrole · /editrole · /rolecolor', T('See and change your role: name, icon and colour.', 'اعرض رتبتك وعدّلها: الاسم والأيقونة واللون.')],
+        ['/addmember · /removemember · /extendrole', T('Share your role or extend it.', 'شارك رتبتك أو مدّدها.')],
+      ],
     },
     {
       id: 'more', emoji: '🔗', name: T('Links & more', 'الروابط والمزيد'),
-      body: T(
-        '• Post a TikTok or Instagram link and I repost the video right in the chat.\n' +
-        '• New posts from tracked X accounts appear automatically.\n' +
-        '• **/ping** — check that the bot is online.\n' +
-        '-# Need staff help? Ask a moderator.',
-        '• ضع رابط تيك توك أو إنستغرام وأعيد نشر الفيديو في الشات مباشرة.\n' +
-        '• تظهر المنشورات الجديدة للحسابات المتابَعة على X تلقائيًا.\n' +
-        '• **/ping** — تأكد أن البوت يعمل.\n' +
-        '-# تحتاج مساعدة من الإدارة؟ كلّم أحد المشرفين.'),
+      tagline: T('Video links, X posts and more', 'روابط الفيديو ومنشورات X والمزيد'),
+      items: [
+        [T('Video links', 'روابط الفيديو'), T('Post a TikTok or Instagram link and the bot reposts the video in the chat.', 'ضع رابط تيك توك أو إنستغرام وسيعيد البوت نشر الفيديو في الشات.')],
+        [T('X posts', 'منشورات X'), T('New posts from tracked accounts appear by themselves.', 'المنشورات الجديدة للحسابات المتابَعة تظهر تلقائيًا.')],
+        ['/ping', T('Check that the bot is online.', 'تأكد أن البوت يعمل.')],
+      ],
+      note: T('Need staff help? Ask a moderator.', 'تحتاج مساعدة من الإدارة؟ كلّم أحد المشرفين.'),
     },
   ];
 }
@@ -113,24 +106,37 @@ function build(lang, userId, page = 'home') {
   const T = i18n.T(lang);
   const all = sections(lang);
   const other = lang === 'ar' ? 'en' : 'ar';
+  const idx = all.findIndex(x => x.id === page);
   const embed = new EmbedBuilder().setColor(COLOR);
-  if (page === 'home' || !all.some(x => x.id === page)) {
-    embed.setTitle(T('📖 BlBot — what I can do', '📖 BlBot — ماذا أستطيع أن أفعل؟'))
-      .setDescription(T(
-        'Earn coins by chatting and hanging out in voice, play games, collect titles and badges, and customise your profile card.\nPick a section in the menu for details.',
-        'اكسب العملات بالدردشة والتواجد في الصوت، والعب الألعاب، واجمع الألقاب والأوسمة، وخصّص بطاقة ملفك.\nاختر قسمًا من القائمة للتفاصيل.'));
-    for (const x of all) embed.addFields({ name: `${x.emoji} ${x.name}`, value: x.body.split('\n')[0].slice(0, 1024) });
-  } else {
-    const x = all.find(y => y.id === page);
-    embed.setTitle(`${x.emoji} ${x.name}`).setDescription(x.body.slice(0, 4000));
-  }
-  embed.setFooter({ text: T('Language: English · change it with /settings', 'اللغة: العربية · غيّرها من /settings') });
 
-  const menu = new StringSelectMenuBuilder().setCustomId(`help:${lang}:${userId}:menu`).setPlaceholder(T('Choose a section…', 'اختر قسمًا…'))
-    .addOptions([{ label: T('Overview', 'نظرة عامة'), value: 'home', emoji: '📖', default: page === 'home' },
-      ...all.map(x => ({ label: x.name.slice(0, 100), value: x.id, emoji: x.emoji, default: page === x.id }))]);
+  if (idx < 0) {
+    page = 'home';
+    embed.setTitle(T('📖 BlBot help', '📖 مساعدة BlBot'))
+      .setDescription(T(
+        'Earn coins, play games, collect titles and dress up your profile card.\nPick a section below.',
+        'اكسب العملات، والعب، واجمع الألقاب، وزيّن بطاقة ملفك.\nاختر قسمًا من الأسفل.'));
+    for (const x of all) embed.addFields({ name: `${x.emoji} ${x.name}`, value: x.tagline, inline: true });
+    if (all.length % 3 === 2) embed.addFields({ name: '​', value: '​', inline: true });   // keeps the 3-column grid even
+  } else {
+    const x = all[idx];
+    embed.setTitle(`${x.emoji} ${x.name}`);
+    if (x.intro) embed.setDescription(x.intro);
+    for (const [name, value] of x.items) embed.addFields({ name: String(name).slice(0, 256), value: String(value).slice(0, 1024), inline: !!x.inline });
+    if (x.note) embed.addFields({ name: '​', value: `-# ${x.note.split('\n').join('\n-# ')}` });
+  }
+  embed.setFooter({ text: idx < 0
+    ? T('Language: English · change it in /settings', 'اللغة: العربية · غيّرها من /settings')
+    : T(`Page ${idx + 1} of ${all.length} · /settings to change language`, `صفحة ${idx + 1} من ${all.length} · غيّر اللغة من /settings`) });
+
+  const menu = new StringSelectMenuBuilder().setCustomId(`help:${lang}:${userId}:menu`).setPlaceholder(T('Jump to a section…', 'اذهب إلى قسم…'))
+    .addOptions([{ label: T('Overview', 'نظرة عامة'), value: 'home', emoji: '📖', default: idx < 0 },
+      ...all.map(x => ({ label: x.name.slice(0, 100), description: x.tagline.slice(0, 100), value: x.id, emoji: x.emoji, default: x.id === page }))]);
+  const prev = idx < 0 ? all[all.length - 1].id : idx === 0 ? 'home' : all[idx - 1].id;
+  const next = idx < 0 ? all[0].id : idx === all.length - 1 ? 'home' : all[idx + 1].id;
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`help:${other}:${userId}:${page}`).setLabel(lang === 'ar' ? 'English' : 'العربية').setEmoji('🌐').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`help:${lang}:${userId}:${prev}`).setEmoji('◀️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`help:${lang}:${userId}:${next}`).setEmoji('▶️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`help:${other}:${userId}:${page}:lang`).setLabel(lang === 'ar' ? 'English' : 'العربية').setEmoji('🌐').setStyle(ButtonStyle.Primary),
   );
   return { content: null, embeds: [embed], components: [new ActionRowBuilder().addComponents(menu), row] };
 }
@@ -142,7 +148,7 @@ module.exports = {
     await i18n.init();
     await interaction.editReply(build(i18n.of(interaction), interaction.user.id));
   },
-  /** customId "help:<lang>:<userId>[:<page>|:menu]" (button or the section menu). */
+  /** customId "help:<lang>:<userId>:<page>[:lang]" (buttons) or "help:<lang>:<userId>:menu" (the section menu). */
   async handle(interaction) {
     const [, lang, owner, extra] = String(interaction.customId).split(':');
     if (owner && owner !== interaction.user.id) {
