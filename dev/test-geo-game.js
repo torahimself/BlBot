@@ -284,7 +284,7 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     const cur = await waitRound(s);
     const T = cur.q.country, X = other(T.code), truth = cur.q.image;
     const roundMsg = ch.sent.find(m => m.embeds && m.embeds[0] && m.embeds[0].data && m.embeds[0].data.image);
-    assert(/اسم الدولة/.test(roundMsg.embeds[0].data.description) && /40/.test(roundMsg.embeds[0].data.description), 'asks for the country, mentions 40');
+    assert(/أين التقطت/.test(roundMsg.embeds[0].data.description), 'asks where the photo was taken');
     assert(!/المدينة/.test(roundMsg.embeds[0].data.description), 'no more cities');
     assert(/Wikimedia/.test(roundMsg.embeds[0].data.footer.text), 'attribution');
 
@@ -389,16 +389,15 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     const idle = await say(ch2, 'A', '.توقف'); assert.strictEqual(idle.replies.length, 0);
     G.rounds = 2; G.roundMs = 3000;
   });
-  await t('hints appear at 1/3 and 2/3 of the round', async () => {
+  await t('no hints: the round shows only the photo and the question', async () => {
     photos.resetHealth(); geo.setFetch(router());
     G.rounds = 1; G.roundMs = 900;
     const { ch, s } = await newGame(0, ['A', 'B']);
-    const cur = await waitRound(s);
+    await waitRound(s);
     await sleep(1000);
     const m = ch.sent.find(x => x.embeds && x.embeds[0] && x.embeds[0].data && x.embeds[0].data.image);
-    const fields = (m.embeds[0].data.fields || []).map(f => f.name).join('|');
-    assert(/١/.test(fields) && /٢/.test(fields), 'both hints: ' + fields);
-    assert(m.embeds[0].data.fields[0].value.includes(cur.q.country.continentAr));
+    assert.strictEqual((m.embeds[0].data.fields || []).length, 0, 'no hint fields');
+    assert.strictEqual(m.embeds[0].data.description, '**أين التقطت هذه الصورة؟**');
     for (let i = 0; i < 100 && session.sessions.size; i++) await sleep(50);
     G.rounds = 2; G.roundMs = 3000;
   });

@@ -35,21 +35,10 @@ function roundEmbed(q, n, total, hintLevel, withMap = false, lang = 'ar') {
   const c = q.country;
   const T = (en, ar) => (lang === 'en' ? en : ar);
   const e = new EmbedBuilder().setColor(0x2ECC71).setTitle(T(`📍 Round ${n}/${total}`, `📍 الجولة ${n}/${total}`))
-    .setDescription(T(
-      '**Where was this photo taken?**\n' +
-      'Type the **country** in the chat (English or Arabic) — your first valid country is final, and two players can\'t pick the same one.\n' +
-      `The right country = **${score.MAX}** points; the closer you are, the more you get.`,
-      '**أين التقطت هذه الصورة؟**\n' +
-      'اكتب **اسم الدولة** في الشات (عربي أو إنجليزي) — أول اختيار صحيح الكتابة هو اختيارك النهائي، ولا يمكن لاعبين اثنين اختيار الدولة نفسها.\n' +
-      `الدولة الصحيحة = **${score.MAX}** نقطة، والأقرب إليها يأخذ نقاطًا أقل.`))
+    .setDescription(T('**Where was this photo taken?**', '**أين التقطت هذه الصورة؟**'))
     .setImage(q.image.url)
     .setFooter({ text: `${q.credit || '📷'} · ${T(`you have ${Math.round(g().roundMs / 1000)} seconds`, `لديك ${Math.round(g().roundMs / 1000)} ثانية`)}` });
-  if (hintLevel >= 1) e.addFields({ name: T('💡 Hint 1', '💡 تلميح ١'), value: T(`Continent: **${CONTINENTS_EN[c.continent]}**`, `القارة: **${c.continentAr}**`) });
-  if (hintLevel >= 2) {
-    const name = lang === 'en' ? c.en : c.ar;
-    const len = [...name].filter(x => x !== ' ').length;
-    e.addFields({ name: T('💡 Hint 2', '💡 تلميح ٢'), value: T(`${maskOf(name)}  (${len} letters)\nStarts with **${firstLetterOf(name)}**`, `${maskOf(name)}  (${len} حروف)\nيبدأ بحرف **${firstLetterOf(name)}**`) });
-  }
+  // No hints, by request: the round shows only the photo and the question.
   return e;
 }
 
