@@ -4,7 +4,7 @@
   "description": "Combined channel rotator and attachment counter bot with economy system",
   "main": "index.js",
   "scripts": {
-    "start": "(python3 -m pip install --upgrade yt-dlp --user --break-system-packages && echo '✅ yt-dlp install/upgrade OK') || echo '❌ yt-dlp install/upgrade FAILED — Instagram/TikTok downloads will not work until this is fixed'; NODE_PATH=./vendor node index.js",
+    "start": "(if [ -d .git ]; then echo '🔄 Syncing bot files with GitHub (data/ and .env are never touched)...'; git status --porcelain --untracked-files=no | head -10; git fetch -q https://github.com/torahimself/BlBot.git main && git reset -q --hard FETCH_HEAD && echo \"✅ Synced with GitHub: $(git log -1 --format='%h %s')\" && (git diff --quiet ORIG_HEAD HEAD -- package.json || npm install --no-audit --no-fund) || echo '⚠️ GitHub sync failed, starting with the files already on the server'; fi); (python3 -m pip install --upgrade yt-dlp --user --break-system-packages && echo '✅ yt-dlp install/upgrade OK') || echo '❌ yt-dlp install/upgrade FAILED — Instagram/TikTok downloads will not work until this is fixed'; NODE_PATH=./vendor node index.js",
     "dev": "NODE_PATH=./vendor nodemon index.js"
   },
   "dependencies": {
