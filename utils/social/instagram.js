@@ -5,7 +5,7 @@
 // posts and carousels (several photos/videos) come from here.
 
 const fs = require('fs');
-const { fetchJson, downloadFile } = require('./net.js');
+const { downloadFile } = require('./net.js');
 
 const APP_ID = '936619743392459';   // the public id Instagram's own website sends
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -50,22 +50,119 @@ function pick(item) {
   return img ? { type: 'photo', url: img.url } : null;
 }
 
-/** Fetches a post's info: { username, caption, items: [{type, url}] }. Throws on failure. */
-async function fetchPost(url, cookiesFile) {
-  const code = shortcodeOf(url);
-  const id = code && mediaIdOf(code);
-  if (!id) throw new Error('not an Instagram post link');
-  const cookie = cookieHeader(cookiesFile);
-  if (!/sessionid=/.test(cookie)) throw new Error(`${cookiesFile.split('/').pop()} has no sessionid cookie — export it again while logged into instagram.com`);
-  const data = await fetchJson(`https://www.instagram.com/api/v1/media/${id}/info/`, {
-    headers: { Cookie: cookie, 'X-IG-App-ID': APP_ID, 'X-Requested-With': 'XMLHttpRequest', Referer: 'https://www.instagram.com/' },
-    timeoutMs: 15000,
+const https = require('https');
+const { UA } = require('./net.js');
+
+/** One HTTPS request → { status, json } (json is null when the answer isn't JSON, e.g. a login page). */
+function request(url, { method = 'GET', headers = {}, body = null, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, timeout: timeoutMs, headers: { 'User-Agent': UA, ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; if (data.length > 5 * 1024 * 1024) req.destroy(new Error('response too large')); });
+      res.on('end', () => { let json = null; try { json = JSON.parse(data); } catch { /* not JSON */ } resolve({ status: res.statusCode, json }); });
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    if (body) req.write(body);
+    req.end();
   });
-  const post = data && data.items && data.items[0];
-  if (!post) throw new Error(`Instagram API: ${(data && (data.message || data.status)) || 'no post returned'} (cookies expired?)`);
+}
+
+const cookieValue = (cookie, name) => { const m = new RegExp(`(?:^|; )${name}=([^;]*)`).exec(cookie); return m ? m[1] : ''; };
+
+// The headers Instagram's own website sends with its API calls.
+function apiHeaders(cookie, referer) {
+  return {
+    Accept: '*/*', Origin: 'https://www.instagram.com', Referer: referer || 'https://www.instagram.com/',
+    'X-IG-App-ID': APP_ID, 'X-ASBD-ID': '198387', 'X-IG-WWW-Claim': '0', 'X-Requested-With': 'XMLHttpRequest',
+    ...(cookie ? { Cookie: cookie, 'X-CSRFToken': cookieValue(cookie, 'csrftoken') } : {}),
+  };
+}
+
+/** Way 1: the logged-in media API (needs a sessionid cookie). */
+async function viaMediaApi(code, cookie, url) {
+  const id = mediaIdOf(code);
+  const { status, json } = await request(`https://www.instagram.com/api/v1/media/${id}/info/`, { headers: apiHeaders(cookie, url) });
+  const post = json && json.items && json.items[0];
+  if (!post) throw new Error(`media API answered ${status}${json && json.message ? ` (${json.message})` : ''}`);
   const items = (post.carousel_media && post.carousel_media.length ? post.carousel_media : [post]).map(pick).filter(Boolean);
-  if (!items.length) throw new Error('Instagram API: post has no photo or video');
   return { username: post.user && post.user.username, caption: post.caption && post.caption.text, items };
+}
+
+/** Way 2: the GraphQL query Instagram's post page uses (works with or without cookies). */
+async function viaGraphql(code, cookie, url) {
+  const body = new URLSearchParams({
+    variables: JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null }),
+    doc_id: '8845758582119845',
+  }).toString();
+  const { status, json } = await request('https://www.instagram.com/graphql/query/', {
+    method: 'POST', body, headers: { ...apiHeaders(cookie, url), 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  const m = json && json.data && (json.data.xdt_shortcode_media || json.data.shortcode_media);
+  if (!m) throw new Error(`GraphQL answered ${status}${json && json.message ? ` (${json.message})` : ''}`);
+  const nodes = m.edge_sidecar_to_children && m.edge_sidecar_to_children.edges && m.edge_sidecar_to_children.edges.length
+    ? m.edge_sidecar_to_children.edges.map((e) => e.node) : [m];
+  const items = nodes.map((n) => (n.is_video && n.video_url ? { type: 'video', url: n.video_url } : (n.display_url ? { type: 'photo', url: n.display_url } : null))).filter(Boolean);
+  const cap = m.edge_media_to_caption && m.edge_media_to_caption.edges && m.edge_media_to_caption.edges[0];
+  return { username: m.owner && m.owner.username, caption: cap && cap.node && cap.node.text, items };
+}
+
+/** Way 3: the public embed page (no cookies). Gives at least the first photo of a post. */
+async function viaEmbedPage(code) {
+  const html = await new Promise((resolve, reject) => {
+    const req = https.get(`https://www.instagram.com/p/${code}/embed/captioned/`, { timeout: 15000, headers: { 'User-Agent': UA, Accept: 'text/html' } }, (res) => {
+      let d = ''; res.setEncoding('utf8');
+      res.on('data', (c) => { d += c; if (d.length > 3 * 1024 * 1024) req.destroy(new Error('too large')); });
+      res.on('end', () => resolve(d)); res.on('error', reject);
+    });
+    req.on('error', reject); req.on('timeout', () => req.destroy(new Error('timeout')));
+  });
+  const unescape = (u) => u.replace(/&amp;/g, '&').replace(/\\u0026/g, '&').replace(/\\\//g, '/');
+  const items = [];
+  // The embedded JSON (carousels) has display_url / video_url per item; otherwise use the <img>.
+  const re = /"(display_url|video_url)":"(https:[^"]+)"/g;
+  let m; const seen = new Set();
+  while ((m = re.exec(html)) !== null) { const u = unescape(m[2]); if (!seen.has(u)) { seen.add(u); items.push({ type: m[1] === 'video_url' ? 'video' : 'photo', url: u }); } }
+  if (!items.length) {
+    const img = /class="EmbeddedMediaImage"[^>]*src="([^"]+)"/.exec(html) || /<img[^>]+class="EmbeddedMediaImage"[^>]*>/.exec(html);
+    const src = img && (img[1] || (/src="([^"]+)"/.exec(img[0]) || [])[1]);
+    if (src) items.push({ type: 'photo', url: unescape(src) });
+  }
+  if (!items.length) throw new Error('embed page had no photo');
+  const user = /class="UsernameText"[^>]*>([^<]+)</.exec(html);
+  return { username: user ? user[1].trim() : undefined, caption: undefined, items };
+}
+
+/**
+ * Fetches a post's info: { username, caption, items: [{type, url}] }. Tries every cookie file with both
+ * ways, then GraphQL without cookies. Throws one error listing what each attempt said.
+ */
+async function fetchPost(url, cookiesFiles) {
+  const code = shortcodeOf(url);
+  if (!code || !mediaIdOf(code)) throw new Error('not an Instagram post link');
+  const files = Array.isArray(cookiesFiles) ? cookiesFiles : [cookiesFiles].filter(Boolean);
+  const errors = [];
+  const attempts = [];
+  for (const f of files) {
+    let cookie = '';
+    try { cookie = cookieHeader(f); } catch (err) { errors.push(`${f.split('/').pop()}: ${err.message}`); continue; }
+    const name = f.split('/').pop();
+    if (/(?:^|; )sessionid=/.test(cookie)) attempts.push([`${name} media API`, () => viaMediaApi(code, cookie, url)]);
+    else errors.push(`${name}: no sessionid cookie (export it again while logged into instagram.com)`);
+    attempts.push([`${name} GraphQL`, () => viaGraphql(code, cookie, url)]);
+  }
+  attempts.push(['GraphQL without cookies', () => viaGraphql(code, '', url)]);
+  attempts.push(['embed page', () => viaEmbedPage(code)]);
+  for (const [label, run] of attempts) {
+    try {
+      const post = await run();
+      if (post.items.length) return post;
+      errors.push(`${label}: no photo or video in the answer`);
+    } catch (err) { errors.push(`${label}: ${err.message}`); }
+  }
+  throw new Error(errors.join(' | '));
 }
 
 /** Downloads one item to destPath. */
@@ -73,4 +170,4 @@ function download(item, destPath, maxBytes) {
   return downloadFile(item.url, destPath, { referer: 'https://www.instagram.com/', maxBytes, timeoutMs: 60000 });
 }
 
-module.exports = { fetchPost, download, shortcodeOf, mediaIdOf, cookieHeader };
+module.exports = { fetchPost, download, shortcodeOf, mediaIdOf, cookieHeader, _parse: { viaGraphql, viaMediaApi, viaEmbedPage, request } };

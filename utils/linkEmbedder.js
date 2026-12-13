@@ -170,14 +170,7 @@ async function buildSlideshow(info, maxBytes, tmp) {
 // Returns a downloadShortVideo result, or throws.
 async function instagramViaApi(url, maxBytes, tmp) {
   const cookies = igCookieFiles();
-  if (!cookies.length) throw new Error('Missing data/instagram_cookies.txt');
-  let post = null, lastErr = null;
-  for (let k = 0; k < cookies.length && !post; k++) {
-    const file = cookies[(igTurn + k) % cookies.length];
-    try { post = await ig.fetchPost(url, file); } catch (err) { lastErr = err; }
-  }
-  igTurn++;
-  if (!post) throw lastErr;
+  const post = await ig.fetchPost(url, cookies);
   const info = { uploader: post.username, title: post.caption };
 
   if (post.items.length === 1 && post.items[0].type === 'video') {
