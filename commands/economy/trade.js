@@ -55,7 +55,11 @@ module.exports = {
                 new ButtonBuilder()
                     .setCustomId(`trade_decline_${trade.id}`)
                     .setLabel(T('Decline', 'رفض'))
-                    .setStyle(ButtonStyle.Danger)
+                    .setStyle(ButtonStyle.Danger),
+                new ButtonBuilder()
+                    .setCustomId(`trade_cancel_${trade.id}`)
+                    .setLabel(T('Cancel', 'إلغاء'))
+                    .setStyle(ButtonStyle.Secondary)
             );
 
         const msg = await interaction.editReply({

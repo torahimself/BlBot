@@ -225,6 +225,30 @@ module.exports = {
         return;
       }
 
+      // --- Trade Cancel (either member, at any point before the coins move) ---
+      if (interaction.customId.startsWith('trade_cancel_')) {
+        const tradeId = interaction.customId.slice('trade_cancel_'.length);
+        const trade = getTrade(tradeId);
+
+        if (!trade) {
+          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
+        }
+        if (interaction.user.id !== trade.initiatorId && interaction.user.id !== trade.targetId) {
+          return interaction.reply({ content: T('❌ You are not part of this trade.', '❌ أنت لست طرفًا في هذا التبادل.'), flags: 64 });
+        }
+
+        cancelTrade(trade.id, 'cancelled');
+        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
+
+        const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
+        if (originalMsg) {
+          await originalMsg.edit({ content: TT(`🚫 Trade cancelled by <@${interaction.user.id}>. No coins were moved.`, `🚫 ألغى <@${interaction.user.id}> التبادل. لم يُنقل أي شيء.`), components: [], allowedMentions: { parse: [] } }).catch(() => {});
+        }
+
+        await interaction.reply({ content: T('✅ You cancelled the trade.', '✅ ألغيت التبادل.'), flags: 64 });
+        return;
+      }
+
       // --- Trade Confirm ---
       if (interaction.customId.startsWith('trade_confirm_')) {
         const tradeId = interaction.customId.slice('trade_confirm_'.length);
@@ -351,14 +375,18 @@ module.exports = {
           const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
           const a = `<@${trade.initiatorId}>`, b = `<@${trade.targetId}>`;
           const tradeSummary = TT(
-            `**Trade summary**\n${a} offers: **${trade.initiatorOffer}** coins\n${b} offers: **${trade.targetOffer}** coins\n\nBoth members must click **Confirm trade** below.`,
-            `**ملخص التبادل**\n${a} يعرض: **${trade.initiatorOffer}** عملة\n${b} يعرض: **${trade.targetOffer}** عملة\n\nيجب على العضوين الضغط على **تأكيد التبادل** بالأسفل.`);
+            `**Trade summary**\n${a} offers: **${trade.initiatorOffer}** coins\n${b} offers: **${trade.targetOffer}** coins\n\nBoth members must click **Confirm trade** below, or either can cancel.`,
+            `**ملخص التبادل**\n${a} يعرض: **${trade.initiatorOffer}** عملة\n${b} يعرض: **${trade.targetOffer}** عملة\n\nيجب على العضوين الضغط على **تأكيد التبادل** بالأسفل، ويمكن لأي منهما الإلغاء.`);
 
           const confirmRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
               .setCustomId(`trade_confirm_${trade.id}`)
               .setLabel(TT('Confirm trade', 'تأكيد التبادل'))
-              .setStyle(ButtonStyle.Success)
+              .setStyle(ButtonStyle.Success),
+            new ButtonBuilder()
+              .setCustomId(`trade_cancel_${trade.id}`)
+              .setLabel(TT('Cancel trade', 'إلغاء التبادل'))
+              .setStyle(ButtonStyle.Danger)
           );
 
           await originalMsg.edit({ content: tradeSummary, components: [confirmRow], allowedMentions: { parse: [] } });
