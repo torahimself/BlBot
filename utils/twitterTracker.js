@@ -19,6 +19,7 @@ const ACCOUNTS = [
   { username: 'Emmaoinkk',   displayName: 'Emma 🐷' },
   { username: 'vxard8',      displayName: 'Vxard' },
   { username: 'vxard9',      displayName: 'Vxard' },
+  { username: 'th1x8',       displayName: 'th1x8' },
 ];
 
 // Post the account's own threads (a reply to their own post)? Replies to other

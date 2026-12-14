@@ -70,15 +70,6 @@ function model(data, prefs) {
 const rankText = (n) => (n ? `#${fmt.num(n)}` : '—');
 const leftText = (ms, T = (en) => en) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? T(`${Math.floor(m / 60)}h ${m % 60}m left`, `باقي ${Math.floor(m / 60)}س ${m % 60}د`) : T(`${m}m left`, `باقي ${m}د`); };
 
-/** Four corner brackets, like a game HUD. */
-function corners(g, x, y, w, h, len, color, lw) {
-  g.save(); g.strokeStyle = color; g.lineWidth = lw; g.lineCap = 'round';
-  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
-    g.beginPath(); g.moveTo(cx + dx * len, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * len); g.stroke();
-  }
-  g.restore();
-}
-
 /** The level ring on the right of the header. */
 async function levelRing(g, cx, cy, r, lw, lv, accent, P, T = (en) => en) {
   g.save(); g.lineCap = 'round'; g.lineWidth = lw;
@@ -164,7 +155,6 @@ async function render({ name, avatar, data, prefs, lang }) {
   const { c, g } = R.newCanvas(W, H);
   if (!(art && await backgrounds.paint(g, W, H, prefs.bg, accent))) R.background(g, W, H, theme, accent);
   R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 30, art ? 'rgba(6,6,18,0.34)' : P.panel, P.faint, 2);
-  corners(g, PAD - 6, PAD - 6, W - PAD * 2 + 12, H - PAD * 2 + 12, 46, R.rgba(accent, 0.95), 4);
 
   // ── header ──
   const AV = 150, avCx = L + AV / 2 + 4, avCy = PAD + 36 + AV / 2;
