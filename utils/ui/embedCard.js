@@ -77,7 +77,7 @@ function resolveText(s, ctx) {
     .replace(/<https?:\/\/[^>]+>/g, m => m.slice(1, -1))
     .replace(/<@!?(\d+)>/g, (_, id) => '\u0001@' + ((rs.user && rs.user(id)) || 'member') + '\u0002')
     .replace(/<@&(\d+)>/g, (_, id) => '\u0001@' + ((rs.role && rs.role(id)) || 'role') + '\u0002')
-    .replace(/<#(\d+)>/g, (_, id) => '\u0001#' + ((rs.channel && rs.channel(id)) || 'channel') + '\u0002')
+    .replace(/<#(\d+)>/g, (_, id) => '\u0001' + ((rs.channel && rs.channel(id)) || (ctx.lang === 'ar' ? 'الروم' : 'channel')) + '\u0002')
     .replace(/<\/([\w\- ]+):\d+>/g, '`/$1`')
     .replace(/<t:(\d+)(?::([tTdDfFR]))?>/g, (_, ts, st) => fmtTime(Number(ts), st || 'f', ctx.lang))
     .replace(/\|\|/g, '').replace(/~~/g, '').replace(/__/g, '');

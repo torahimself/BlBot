@@ -39,17 +39,25 @@ function convertible(p) {
   return list.every(e => e && !hasOwnPicture(e) && (e.title || e.description || (e.fields && e.fields.length)));
 }
 
+// Server names often carry decorations the card font can't draw («🎲。cas・shop», «𝓜𝓮𝓻𝓾»): keep letters,
+// digits and simple punctuation, so a channel reads «cas shop» and a fancy name its plain letters.
+function cleanName(name) {
+  const s = String(name || '').normalize('NFKC').replace(/[^\p{L}\p{N}\p{M} _'.-]+/gu, ' ').replace(/\s+/g, ' ')
+    .replace(/^[\s._'-]+|[\s._'-]+$/g, '');
+  return s || null;
+}
+
 function resolver(interaction) {
   const guild = interaction.guild;
   return {
     user: (id) => {
       const m = guild && guild.members.cache.get(id);
-      if (m) return m.displayName;
+      if (m) return cleanName(m.displayName) || cleanName(m.user && m.user.username);
       const u = interaction.client.users.cache.get(id);
-      return u ? (u.globalName || u.username) : null;
+      return u ? (cleanName(u.globalName) || cleanName(u.username)) : null;
     },
-    role: (id) => { const r = guild && guild.roles.cache.get(id); return r ? r.name : null; },
-    channel: (id) => { const c = interaction.client.channels.cache.get(id); return c ? c.name : null; },
+    role: (id) => { const r = guild && guild.roles.cache.get(id); return r ? cleanName(r.name) : null; },
+    channel: (id) => { const c = interaction.client.channels.cache.get(id); return c ? cleanName(c.name) : null; },
   };
 }
 
@@ -61,8 +69,8 @@ async function convert(interaction, payload, isEdit) {
   if (fromText) {
     if (typeof payload === 'string') payload = { content: payload };
     const c = payload.content;
-    // Mentions keep pinging: they stay as text above the picture.
-    const pings = [...new Set(c.match(/<@[!&]?\d+>|<#\d+>/g) || [])].join(' ');
+    // Member and role mentions keep pinging: they stay as text above the picture (channel links don't ping).
+    const pings = [...new Set(c.match(/<@[!&]?\d+>/g) || [])].join(' ');
     payload = { ...payload, content: pings || (isEdit ? '' : undefined), embeds: [{ description: c, color: accentOf(c) }] };
   }
   try {
@@ -106,4 +114,4 @@ function wrap(interaction, command) {
   }
 }
 
-module.exports = { wrap, convert, convertible, textConvertible };
+module.exports = { wrap, convert, convertible, textConvertible, cleanName };

@@ -27,7 +27,15 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
   });
   await t('mentions and #channels resolve to names, links keep their text', () => {
     const s = card.resolveText('<@5> in <#6> [docs](https://a.b) </help:1>', { resolve: { user: () => 'Dana', channel: () => 'games' } });
-    assert(/@Dana/.test(s) && /#games/.test(s) && /docs/.test(s) && !/https/.test(s) && /`\/help`/.test(s), s);
+    assert(/@Dana/.test(s) && /games/.test(s) && !/#/.test(s) && /docs/.test(s) && !/https/.test(s) && /`\/help`/.test(s), s);
+  });
+  await t('decorated channel and member names are drawn plain, and channel links are not repeated as text', async () => {
+    assert.strictEqual(pr.cleanName('🎲。cas・shop'), 'cas shop');
+    assert.strictEqual(pr.cleanName('🎲。casino'), 'casino');
+    assert.strictEqual(pr.cleanName('𝓜𝓮𝓻𝓾 ✨'), 'Meru');
+    assert.strictEqual(pr.cleanName('✨✨'), null);
+    const out = await pr.convert(fakeInteraction(), { content: '❌ Only in <#1> or <#2>.' }, false);
+    assert.strictEqual(out.content, undefined);
   });
   await t('a text reply turns into a picture and keeps its pings as text', async () => {
     const out = await pr.convert(fakeInteraction(), { content: '🤝 <@1> wants to trade with <@2>.' }, false);
