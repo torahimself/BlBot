@@ -215,6 +215,7 @@ async function startFromMessage(message, trig) {
 }
 
 async function handleMessage(message) {
+  require('../ui/pictureReplies.js').installChannelPictures(require('../gameChannels.js').IDS);   // game messages as pictures
   try {
     if (!message || !message.author || message.author.bot || !message.guild) return false;
 
@@ -231,7 +232,7 @@ async function handleMessage(message) {
       const word = message.content.slice(cfg.trigger.sign.length).trim();
       const lang = i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (/^[a-z]+$/i.test(word) ? 'en' : i18n.of(message.author.id));
       if (!channelAllowed(message.channel.id)) {
-        const note = await message.reply({ content: whereGames(lang), allowedMentions: { parse: [] } }).catch(() => null);
+        const note = await message.reply({ content: whereGames(lang), allowedMentions: { parse: [] }, pictures: true }).catch(() => null);
         if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
         return true;
       }
@@ -244,7 +245,7 @@ async function handleMessage(message) {
     const trig = i18n.hasChosen(message.author.id) ? parseTrigger(message.content, i18n.of(message.author.id)) : first;
     if (!channelAllowed(message.channel.id)) {
       // Tell them where games live (the notice removes itself so the channel stays clean).
-      const note = await message.reply({ content: whereGames(i18n.of(message.author.id, trig.wordLang)), allowedMentions: { parse: [] } }).catch(() => null);
+      const note = await message.reply({ content: whereGames(i18n.of(message.author.id, trig.wordLang)), allowedMentions: { parse: [] }, pictures: true }).catch(() => null);
       if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
       return true;
     }

@@ -63,6 +63,7 @@ function resolver(interaction) {
 
 async function convert(interaction, payload, isEdit) {
   if (OFF || !R.available()) return payload;
+  if (payload && typeof payload === 'object' && 'pictures' in payload) { const { pictures, ...rest } = payload; payload = rest; }
   const fromText = textConvertible(payload);
   if (!fromText && !convertible(payload)) return payload;
   const original = payload;
@@ -70,15 +71,18 @@ async function convert(interaction, payload, isEdit) {
     if (typeof payload === 'string') payload = { content: payload };
     const c = payload.content;
     // Member and role mentions keep pinging: they stay as text above the picture (channel links don't ping).
-    const pings = [...new Set(c.match(/<@[!&]?\d+>/g) || [])].join(' ');
+    // (Not when the message was sent with mentions turned off — then they would only add a line of names.)
+    const am = payload.allowedMentions;
+    const silent = am && Array.isArray(am.parse) && !am.parse.length && !(am.users && am.users.length) && !(am.roles && am.roles.length);
+    const pings = silent ? '' : [...new Set(c.match(/<@[!&]?\d+>/g) || [])].join(' ');
     payload = { ...payload, content: pings || (isEdit ? '' : undefined), embeds: [{ description: c, color: accentOf(c) }] };
   }
   try {
     const i18n = require('../i18n.js');
     let lang = 'ar';
-    try { lang = i18n.of(interaction); } catch (_) {}
+    try { lang = interaction.user ? i18n.of(interaction) : (i18n.DEFAULT || 'ar'); } catch (_) {}
     let bg = null;
-    try { bg = (await require('./prefs.js').get(interaction.user.id)).bg || null; } catch (_) {}
+    try { if (interaction.user) bg = (await require('./prefs.js').get(interaction.user.id)).bg || null; } catch (_) {}
     const resolve = resolver(interaction);
     const files = [];
     let n = 0;
@@ -114,4 +118,33 @@ function wrap(interaction, command) {
   }
 }
 
-module.exports = { wrap, convert, convertible, textConvertible, cleanName };
+// ── messages the bot posts in the game channels (the «.» games) ──────────────
+// discord.js sends Message#reply through channel.send, so patching send + Message#edit covers every game message.
+// Only the game channels are touched (and a send that passes `pictures: true`), so logs, X posts and video links
+// keep their normal look. The background: the member being answered, else the default gradient.
+let installed = false;
+function installChannelPictures(channelIds) {
+  if (installed || OFF) return;
+  installed = true;
+  const ids = new Set(channelIds || []);
+  const { BaseGuildTextChannel, Message } = require('discord.js');
+  const want = (ch, p) => (p && typeof p === 'object' && p.pictures === true) || (ch && ids.has(ch.id));
+  const src = (ch, user) => ({ user: user || null, guild: ch.guild, client: ch.client, locale: null });
+  const send = BaseGuildTextChannel.prototype.send;
+  BaseGuildTextChannel.prototype.send = async function (payload) {
+    if (want(this, payload)) {
+      let user = null;
+      const ref = payload && payload.reply && payload.reply.messageReference;
+      if (ref) { const m = this.messages.cache.get(typeof ref === 'string' ? ref : ref.messageId || ref.id); user = m && m.author && !m.author.bot ? m.author : null; }
+      payload = await convert(src(this, user), payload, false);
+    } else if (payload && typeof payload === 'object' && 'pictures' in payload) { const { pictures, ...rest } = payload; payload = rest; }
+    return send.call(this, payload);
+  };
+  const edit = Message.prototype.edit;
+  Message.prototype.edit = async function (payload) {
+    if (this.author && this.client.user && this.author.id === this.client.user.id && want(this.channel, payload)) payload = await convert(src(this.channel, null), payload, true);
+    return edit.call(this, payload);
+  };
+}
+
+module.exports = { installChannelPictures, wrap, convert, convertible, textConvertible, cleanName };

@@ -55,6 +55,26 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
     const it2 = { ...fakeInteraction(), editReply: async (p) => sent.push(p) }; pr.wrap(it2, { pictures: false });
     await it2.editReply('✅ Saved.'); assert.strictEqual(sent[3], '✅ Saved.');
   });
+  await t('in the game channels the bot\'s own messages become pictures; other channels are left alone', async () => {
+    const { BaseGuildTextChannel, Message } = require('discord.js');
+    const got = [];
+    BaseGuildTextChannel.prototype.send = async function (p) { got.push(p); return p; };
+    Message.prototype.edit = async function (p) { got.push(p); return p; };
+    pr.installChannelPictures(['game']);
+    const mk = (id) => Object.assign(Object.create(BaseGuildTextChannel.prototype), { id, guild: null, client: { users: { cache: new Map() }, channels: { cache: new Map() } }, messages: { cache: new Map() } });
+    await mk('game').send({ embeds: [{ title: 'Round 1', description: 'What is 2 + 2?' }] });
+    await mk('other').send({ embeds: [{ title: 'Log' }] });
+    await mk('other').send({ content: '🎮 Games only work in <#1>', pictures: true, allowedMentions: { parse: [] } });
+    assert(got[0].files && got[0].embeds.length === 0, 'game channel → picture');
+    assert(!got[1].files && got[1].embeds.length === 1, 'other channel untouched');
+    assert(got[2].files && !('pictures' in got[2]) && !got[2].content, 'forced picture, no ping line');
+    const msg = Object.assign(Object.create(Message.prototype), {});
+    Object.defineProperty(msg, 'channel', { value: mk('game') });
+    Object.defineProperty(msg, 'author', { value: { id: 'bot' } });
+    Object.defineProperty(msg, 'client', { value: { user: { id: 'bot' } } });
+    await msg.edit({ content: '⏹️ The game was stopped.', embeds: [], components: [] });
+    assert(got[3].files && Array.isArray(got[3].attachments), 'edit → picture');
+  });
   console.log(`\n${failed ? '❌' : '✅'}  ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

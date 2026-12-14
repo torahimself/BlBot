@@ -200,13 +200,22 @@ function visualOrder(line, D) {
 }
 
 
+// Every word is drawn left-to-right: the canvas applies a direction change late (the next word can come out
+// mirrored), so we never switch it. An Arabic word is shaped right-to-left by the font engine anyway; only its edge
+// punctuation would land on the wrong side, so for an Arabic word that punctuation is swapped round here.
+const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '«': '»', '»': '«', '<': '>', '>': '<' };
+const flipEdge = (p) => [...p].reverse().map(ch => MIRROR[ch] || ch).join('');
 function drawWord(g, str, x, y, o) {
+  str = String(str);
+  if (o.rtl) {
+    const m = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{N}]*)$/u.exec(str);
+    if (m && m[2]) str = flipEdge(m[3]) + m[2] + flipEdge(m[1]);
+  }
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  g.direction = o.rtl ? 'rtl' : 'ltr';
+  g.direction = 'ltr';
   g.font = R.font(o.size, o.bold);
   g.fillStyle = o.color;
-  g.fillText(String(str), x, y);
-  g.direction = 'ltr';
+  g.fillText(str, x, y);
 }
 
 async function loadEmoji(runsList) {
