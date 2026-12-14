@@ -23,6 +23,8 @@ module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
     if (await blocklist.gateInteraction(interaction)) return;
+    // Replies with embeds are sent as pictures in the /profile style (utils/ui/pictureReplies.js).
+    if (!interaction.isAutocomplete()) require('../utils/ui/pictureReplies.js').wrap(interaction, interaction.isChatInputCommand() ? commandHandler.commands.get(interaction.commandName) : null);
     const T = i18n.T(i18n.of(interaction));   // this member's language (/settings)
     if (interaction.isChatInputCommand()) require('../utils/economy/engine/streaks.js').touch(interaction.user.id).catch(() => {});   // any command keeps the daily streak
 

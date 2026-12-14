@@ -79,7 +79,7 @@ const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
   await t('/event is registered while the event is set', () => {
     commandHandler.loadCommands();
     const cmd = commandHandler.getCommands().find(c => c.name === 'event');
-    assert(cmd, '/event'); assert(/Cookies/.test(cmd.description), cmd.description);
+    assert(cmd, '/event'); assert(/event/i.test(cmd.description) && /الفعالية/.test(cmd.description), cmd.description);
   });
   await t('the /event embed talks about Cookies, shows the tiers, the rare title and the Winter Market', async () => {
     const realNow = Date.now; Date.now = () => START + 3600000;
