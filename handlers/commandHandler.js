@@ -37,7 +37,8 @@ function loadCommands() {
 }
 
 function getCommands() {
-  return Array.from(commands.values()).map(cmd => cmd.data.toJSON());
+  const { withArabic } = require('../utils/commandText.js');
+  return Array.from(commands.values()).map(cmd => withArabic(cmd.data.toJSON()));
 }
 
 module.exports = { loadCommands, getCommands, commands };
