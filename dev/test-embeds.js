@@ -125,7 +125,7 @@ t('tweet card serialises (Components V2) with header, text, quote, gallery, stat
   assert.strictEqual(p.flags, 32768);
   assert.strictEqual(json.length, 2);
   const s = JSON.stringify(json);
-  for (const needle of ['look <@2>', '### [Bob \\\\*B\\\\*]', 'Hello & welcome', '> **[Amy]', 'a cat', '❤️ 45K', '👁️ 1.3M', 'View on X']) assert(s.includes(needle), `missing ${needle}\n${s}`);
+  for (const needle of ['look <@2>', '### Bob \\\\*B\\\\*\\n', 'Hello & welcome', '> **[Amy]', 'a cat', '❤️ 45K', '👁️ 1.3M', 'View on X']) assert(s.includes(needle), `missing ${needle}\n${s}`);
   const total = s.match(/"content":"(?:[^"\\]|\\.)*"/g).join('').length;
   assert(total < 4400);
 });

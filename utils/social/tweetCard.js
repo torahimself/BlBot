@@ -198,7 +198,7 @@ function buildTweetCard(tweet, prepared, { mode = 'link', prelude = null, accent
   const ts = tweet.createdAt ? Math.floor(new Date(tweet.createdAt).getTime() / 1000) : null;
 
   const headLines = [
-    `### [${escapeMd(a.name || a.handle || 'X')}](<${profileUrl}>)`,
+    `### ${escapeMd(a.name || a.handle || 'X')}`,   // plain: Discord headings don't render masked links (the @handle line below links to the profile)
     `-# [@${escapeMd(a.handle || '')}](<${profileUrl}>)${ts ? ` · <t:${ts}:R>` : ''}${mode === 'tracker' ? ' · 🔔' : ''}`,
   ];
   if (tweet.replyingTo) headLines.push(`-# ↩️ ${escapeMd(TEXT.replyingTo(tweet.replyingTo))}`);
