@@ -11,7 +11,11 @@ class Trade {
     this.initiatorConfirmed = false;
     this.targetConfirmed = false;
     this.createdAt = Date.now();
-    this.timeout = setTimeout(() => this.cancel('Trade timed out after 2 minutes.'), 120000);
+    this.onExpire = null;   // set by /trade: edits the trade message when nobody finished in time
+    this.timeout = setTimeout(() => {
+      this.cancel('Trade timed out after 2 minutes.');
+      if (typeof this.onExpire === 'function') Promise.resolve().then(() => this.onExpire()).catch(() => {});
+    }, 120000);
   }
 
   cancel(reason) {

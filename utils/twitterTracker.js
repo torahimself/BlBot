@@ -3,6 +3,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { Scraper } = require('@the-convocation/twitter-scraper');
+const cookieAlert = require('./cookieAlert.js');
 const { TextDisplayBuilder, MessageFlags } = require('discord.js');
 const { buildTweetCard, prepareMedia, decodeEntities } = require('./social/tweetCard.js');
 const { uploadLimit } = require('./social/media.js');
@@ -80,6 +81,7 @@ async function initScraper() {
     const names = cookieStrings.map((c) => c.split('=')[0]);
     if (!names.includes('auth_token') || !names.includes('ct0')) {
       console.error('🐦 [TwitterTracker] data/twitter_cookies.txt has no auth_token/ct0 cookie — export it again while logged into x.com (Netscape format).');
+      cookieAlert.alert('x', 'the cookie file has no auth_token/ct0 cookie (exported while logged out?)');
       return false;
     }
     scraper = new Scraper();      // fresh cookie jar, so old/expired cookies don't linger
@@ -90,9 +92,11 @@ async function initScraper() {
     const probe = scraper.getTweets(ACCOUNTS[0].username, 1);
     try { await probe.next(); } finally { probe.return().catch(() => {}); }
     console.log('🐦 [TwitterTracker] ✅ Authenticated via cookies.');
+    cookieAlert.ok('x');
     return true;
   } catch (err) {
     console.error(`🐦 [TwitterTracker] Cookie login failed (${String(err.message).slice(0, 200)}). Cookies may be expired — re-export and re-upload data/twitter_cookies.txt.`);
+    if (isAuthError(err)) cookieAlert.alert('x', String(err.message).slice(0, 200));
     return false;
   }
 }
@@ -400,6 +404,7 @@ function scheduleAccountLoop(account, client, state, initialDelayMs) {
 
 async function startTracker(client) {
   if (_started) return;
+  cookieAlert.setClient(client);
   _started = true;
   try {
     const names = ACCOUNTS.map((a) => `@${a.username}`).join(', ');

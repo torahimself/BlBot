@@ -340,13 +340,14 @@ function communityEmbed(s, lang = i18n.DEFAULT) {
     .setTimestamp(s.now);
 }
 
-function eventEmbed(s, lang = i18n.DEFAULT) {
+function eventEmbed(s, lang = i18n.DEFAULT, { withImage = false } = {}) {
   const T = Tl(lang);
   const ev = s.ev;
   const p = ev.points;
   const u = events.unitOf(ev, lang), U = u.emoji, N = u.name;
   const max = p.voiceMax + p.textMax + (p.gamesMax || 0);
   const embed = new EmbedBuilder().setColor(ev.color || 0xE67E22).setTitle(`${ev.emoji} ${eventName(ev, lang)}`);
+  if (withImage) embed.setImage('attachment://event.png');
 
   if (s.phase === 'upcoming') {
     embed.setDescription([
@@ -362,34 +363,36 @@ function eventEmbed(s, lang = i18n.DEFAULT) {
       '\u200b',
     ].join('\n'));
   } else {
-    embed.setDescription(
-      `${s.phase === 'ended' ? T('🏁 **The event has ended.**', '🏁 **انتهت الفعالية.**') : `${T('Ends', 'تنتهي')} ${fmt.tsRel(s.endAt)}`}\n` +
-      `${fmt.tsFull(s.startAt)} → ${fmt.tsFull(s.endAt)}  (**${ev.durationDays} ${T('days', 'أيام')}**)`
-    );
     const me = s.me;
     const needed = Math.max(0, p.qualifyAt - me.total);
-    const mins = lang === 'ar' ? arMin(fmt.minutesText(me.voiceMinutes)) : fmt.minutesText(me.voiceMinutes);
     const voiceLeft = p.voiceMinutesPerPoint - (me.voiceMinutes % p.voiceMinutesPerPoint);
     const textLeft = p.textCharsPerPoint - (me.textChars % p.textCharsPerPoint);
-    embed.addFields(
-      {
-        name: T(`🧑 Your ${N} ${U}`, `🧑 ${N} الخاصة بك ${U}`),
-        value:
-          `🎧 ${T('Voice', 'الصوت')}: **${me.voice}** / ${p.voiceMax}  (${mins})${me.voice >= p.voiceMax ? T(' ✅ max', ' ✅ الحد الأقصى') : `\n   ↳ ${T(`next ${U} in **${voiceLeft} min**`, `${U} التالية بعد **${voiceLeft} دقيقة**`)} ${fmt.bar((me.voiceMinutes % p.voiceMinutesPerPoint) / p.voiceMinutesPerPoint)}`}\n` +
-          `⌨️ ${T('Typing', 'الكتابة')}: **${me.text}** / ${p.textMax}  (${fmt.num(me.textChars)} ${T('counted letters', 'حرف محسوب')})${me.text >= p.textMax ? T(' ✅ max', ' ✅ الحد الأقصى') : `\n   ↳ ${T(`next ${U} needs **${fmt.num(textLeft)}** more letters`, `${U} التالية تحتاج **${fmt.num(textLeft)}** حرف إضافي`)} ${fmt.bar((me.textChars % p.textCharsPerPoint) / p.textCharsPerPoint)} (${fmt.num(me.textChars % p.textCharsPerPoint)} / ${p.textCharsPerPoint})`}\n` +
-          T(`🎮 Games: **${me.games}** / ${p.gamesMax || 0}  (${me.gamesPlayed} finished — ${p.pointsPerGame} ${N} each, max ${p.gamesPerDayMax || '∞'} games a day)\n`,
-            `🎮 الألعاب: **${me.games}** / ${p.gamesMax || 0}  (${me.gamesPlayed} منتهية — ${p.pointsPerGame} ${N} لكل لعبة، حد أقصى ${p.gamesPerDayMax || '∞'} ألعاب يوميًا)\n`) +
-          `**${T('Total', 'المجموع')}: ${me.total} / ${max}**\n` +
-          (me.qualified
-            ? T(`✅ You qualify for the rewards (${p.qualifyAt}+ ${N}).`, `✅ أنت مؤهل للجوائز (${p.qualifyAt}+ ${N}).`)
-            : T(`❌ Not qualified yet — **${needed}** more ${N} to go (${p.qualifyAt} needed).`, `❌ لست مؤهلًا بعد — باقي **${needed}** ${N} (المطلوب ${p.qualifyAt}).`)) +
-          T(`\n-# Only letters and digits count (spaces, emoji, links, mentions, commands, spam and repeated messages don't), so what you type is a bit more than what counts. ${p.textCharsPerPoint} counted letters = 1 ${U}; a point is added only when complete.`,
-            `\n-# تُحسب الحروف والأرقام فقط (المسافات والإيموجي والروابط والمنشن والأوامر والسبام والرسائل المكررة لا تُحسب). كل ${p.textCharsPerPoint} حرف محسوب = 1 ${U}، وتُضاف النقطة عند اكتمالها فقط.`),
-        inline: false,
-      },
-      { name: T('🌍 Community goal', '🌍 هدف المجتمع'), value: `${communityLines(s, lang)}\n👥 ${fmt.num(s.community.participants)} ${T('members', 'عضو')} · ${fmt.num(s.community.qualified)} ${T('qualified', 'مؤهل')}`, inline: false },
-    );
-    if (s.phase === 'ended' && s.rewarded) embed.addFields({ name: T('🎁 Your rewards', '🎁 جوائزك'), value: T('Paid! Check **/inventory** and **/profile**.', 'تم الدفع! راجع **/inventory** و **/profile**.'), inline: false });
+    const done = T('✅ max', '✅ مكتمل');
+    embed.setDescription([
+      s.phase === 'ended'
+        ? T('🏁 **The event has ended.**', '🏁 **انتهت الفعالية.**')
+        : `⏳ **${T('Ends', 'تنتهي')}:** ${fmt.tsRel(s.endAt)}  ·  ${fmt.tsFull(s.endAt)}`,
+      '\u200b',
+    ].join('\n'));
+    embed.addFields({
+      name: T(`${U} Your ${N} — ${me.total} / ${max}`, `${U} ${N} الخاصة بك — ${me.total} / ${max}`),
+      value: [
+        `🎧 ${T('Voice', 'الصوت')} **${me.voice}/${p.voiceMax}**  ${me.voice >= p.voiceMax ? done : `· ${T(`next in ${voiceLeft} min`, `التالية بعد ${voiceLeft} دقيقة`)}`}`,
+        `⌨️ ${T('Typing', 'الكتابة')} **${me.text}/${p.textMax}**  ${me.text >= p.textMax ? done : `· ${T(`next in ${fmt.num(textLeft)} letters`, `التالية بعد ${fmt.num(textLeft)} حرف`)}`}`,
+        ...(p.gamesMax ? [`🎮 ${T('Games', 'الألعاب')} **${me.games}/${p.gamesMax}**  ${me.games >= p.gamesMax ? done : `· ${T(`${p.pointsPerGame} per finished game, ${p.gamesPerDayMax || '∞'} a day`, `${p.pointsPerGame} لكل لعبة منتهية، ${p.gamesPerDayMax || '∞'} يوميًا`)}`}`] : []),
+        '',
+        me.qualified
+          ? T(`✅ **You qualify for the rewards.**`, `✅ **أنت مؤهل للجوائز.**`)
+          : T(`🎯 **${needed}** more ${N} to qualify (${p.qualifyAt} needed).`, `🎯 باقي **${needed}** ${N} لتتأهل (المطلوب ${p.qualifyAt}).`),
+        T(`-# Only letters and digits count toward typing; spam and repeats don't.`, `-# تُحسب الحروف والأرقام فقط في الكتابة، والسبام والتكرار لا يُحسب.`),
+        '\u200b',
+      ].join('\n'),
+      inline: false,
+    });
+    if (!withImage) {
+      embed.addFields({ name: T('🌍 Server progress', '🌍 تقدّم السيرفر'), value: `${communityLines(s, lang)}\n👥 ${fmt.num(s.community.participants)} ${T('members', 'عضو')} · ${fmt.num(s.community.qualified)} ${T('qualified', 'مؤهل')}\n\u200b`, inline: false });
+    }
+    if (s.phase === 'ended' && s.rewarded) embed.addFields({ name: T('🎁 Your rewards', '🎁 جوائزك'), value: T('Paid! Check **/inventory** and **/profile**.', 'تم الدفع! راجع **/inventory** و **/profile**.') + '\n\u200b', inline: false });
   }
 
   const tierBlock = (t) => {
@@ -424,8 +427,25 @@ function eventEmbed(s, lang = i18n.DEFAULT) {
   return embed;
 }
 
+/** /event leaderboard: the top members and the viewer's own place. */
+function eventTopEmbed(s, rows, mine, lang = i18n.DEFAULT) {
+  const T = Tl(lang);
+  const ev = s.ev;
+  const u = events.unitOf(ev, lang);
+  const max = ev.points.voiceMax + ev.points.textMax + (ev.points.gamesMax || 0);
+  const medal = (i) => ['🥇', '🥈', '🥉'][i] || `\`#${i + 1}\``;
+  const lines = rows.length
+    ? rows.map((r, i) => `${medal(i)} <@${r.userId}> — **${r.total}** ${u.emoji}${r.total >= max ? ' ⭐' : ''}`)
+    : [T('Nobody has any points yet. Be the first!', 'لا أحد لديه نقاط بعد. كن الأول!')];
+  return new EmbedBuilder()
+    .setColor(ev.color || 0xE67E22)
+    .setTitle(T(`🏆 ${eventName(ev, lang)} — Top ${rows.length || 10}`, `🏆 ${eventName(ev, lang)} — أفضل ${rows.length || 10}`))
+    .setDescription(lines.join('\n') + '\n\u200b')
+    .addFields({ name: T('📍 Your place', '📍 ترتيبك'), value: mine ? T(`#${fmt.num(mine.rank)} with **${mine.total}** ${u.name}`, `#${fmt.num(mine.rank)} بـ **${mine.total}** ${u.name}`) : T(`No ${u.name} yet.`, `لا يوجد لديك ${u.name} بعد.`), inline: false });
+}
+
 module.exports = {
   profileData, profileEmbed, buildProfile,
   inventoryPayload, handleInventorySelect, inventoryState, groupPotions, earnedTiers,
-  eventEmbed, communityEmbed, titleInfo, INV_PREFIX,
+  eventEmbed, eventTopEmbed, communityEmbed, titleInfo, INV_PREFIX,
 };

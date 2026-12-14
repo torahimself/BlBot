@@ -71,5 +71,10 @@ module.exports = {
 
         trade.channelId = interaction.channelId;
         trade.messageId = msg.id;
+        // Nobody finished within 2 minutes: say so and take the buttons away.
+        trade.onExpire = async () => {
+            const m = await interaction.channel.messages.fetch(msg.id).catch(() => null);
+            if (m) await m.edit({ content: T(`⌛ Trade expired: ${initiator} and ${target} didn't finish within 2 minutes. No coins were moved.`, `⌛ انتهى وقت التبادل بين ${initiator} و ${target} خلال دقيقتين. لم يُنقل أي شيء.`), components: [], allowedMentions: { parse: [] } }).catch(() => {});
+        };
     }
 };

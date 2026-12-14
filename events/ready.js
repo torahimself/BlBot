@@ -14,7 +14,7 @@ const { startPeriodicCheck: startJailCheck } = require('../utils/jail/jailManage
 const { startExpirationCheck: startWarnCheck } = require('../utils/warn/warnManager.js');
 
 module.exports = {
-  name: 'ready',
+  name: require('discord.js').Events.ClientReady || 'ready',   // 'clientReady' in discord.js 14.22+ (the old 'ready' name goes away in v15)
   once: true,
   async execute(client) {
     console.log(`✅ Bot logged in as ${client.user.tag}`);

@@ -48,9 +48,9 @@ const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
     assert.strictEqual(events.unitOf().name, 'Cookies'); assert.strictEqual(events.unitOf().emoji, '🍪'); assert.strictEqual(events.maxPoints(), 100);
     assert.strictEqual(events.unitOf(settings.events.list['halloween-2026']).name, 'Candy', 'Halloween keeps Candy');
   });
-  await t('dates: event 20 → 27 Dec, shop opens with it and stays open 3 more days', () => {
-    assert.strictEqual(new Date(START).toISOString(), '2026-12-19T21:00:00.000Z');
-    assert.strictEqual(new Date(END).toISOString(), '2026-12-26T21:00:00.000Z');
+  await t('dates: event 15 → 22 Dec, shop opens with it and stays open 3 more days', () => {
+    assert.strictEqual(new Date(START).toISOString(), '2026-12-14T21:00:00.000Z');
+    assert.strictEqual(new Date(END).toISOString(), '2026-12-21T21:00:00.000Z');
     assert.strictEqual(Date.parse(ws.startAt), START); assert.strictEqual(SHOP_END - END, 3 * 86400000);
     assert.strictEqual(events.phase(START - 1), 'upcoming'); assert.strictEqual(events.phase(START), 'active'); assert.strictEqual(events.phase(END), 'ended');
   });
@@ -108,10 +108,26 @@ const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
     assert.strictEqual(sent.length, 1); assert(/100\/100 Cookies/.test(sent[0]) && /Star of Winter/.test(sent[0]), sent[0]);
     const info = views.titleInfo('event_christmas2026_star'); assert.strictEqual(info.name, 'Star of Winter'); assert.strictEqual(info.kind, 'event');
   });
+  await t('leaderboard: best first, own rank, and the /event picture + Top 10 embed render', async () => {
+    const rows = await events.leaderboard(undefined, 10);
+    assert.deepStrictEqual(rows.slice(0, 2).map(r => r.total), [100, 100]);
+    assert(rows.every((r, i) => i === 0 || rows[i - 1].total >= r.total), 'sorted');
+    const a = await events.rankOf('A'); assert.strictEqual(a.total, 30); assert.strictEqual(a.rank, 3);
+    assert.strictEqual(await events.rankOf('nobody'), null);
+    const realNow = Date.now; Date.now = () => START + 3600000;
+    try {
+      const s = await events.summary('A');
+      const top = views.eventTopEmbed(s, rows, a, 'en').data;
+      assert(/#3/.test(JSON.stringify(top.fields)), 'own place shown');
+      const png = await require('../utils/ui/eventCard.js').eventCard(s, 'ar');
+      if (require('../utils/ui/render.js').available()) assert(png && png.length > 5000);
+      assert.strictEqual(views.eventEmbed(s, 'en', { withImage: true }).data.image.url, 'attachment://event.png');
+    } finally { Date.now = realNow; }
+  });
   await t('at the end, qualified members get every reached tier (cumulative) and the Winter Night background unlocks', async () => {
     const realN = notify.notifyDeveloper; notify.notifyDeveloper = async () => true;
     try {
-      for (let i = 0; i < 80; i++) await setPoints('m' + i, 3600, 240, 8);   // 80 × 100 = 8,000 + others → Gold
+      for (let i = 0; i < 500; i++) await setPoints('m' + i, 3600, 240, 8);  // 500 × 100 = 50,000 → Gold
       await setPoints('low', 120, 0, 0);                                     // 1 Cookie: not qualified
       const r = await events.finalizeIfDue(null, END + 1000);
       assert.deepStrictEqual(r.tiers, ['bronze', 'silver', 'gold']);

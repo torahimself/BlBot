@@ -212,6 +212,38 @@ async function communityAgg(ev) {
   return { participants: row.participants, total: row.total, qualified: row.qualified };
 }
 
+/** The members with the most points, best first: [{ userId, total }]. Blocked members are left out. */
+async function leaderboard(ev = current(), limit = 10) {
+  if (!ev) return [];
+  const p = ev.points;
+  const num = (n) => Number(n);
+  return dbx.all(
+    `SELECT userId, (MIN(${num(p.voiceMax)}, voiceMinutes / ${num(p.voiceMinutesPerPoint)})
+                   + MIN(${num(p.textMax)},  textChars    / ${num(p.textCharsPerPoint)})
+                   + MIN(${num(p.gamesMax || 0)}, games * ${num(p.pointsPerGame || 0)})) AS total
+       FROM event_points WHERE eventId = ?${require('../../blocklist.js').sqlExclude()}
+      ORDER BY total DESC, userId ASC LIMIT ${Math.max(1, Math.min(25, num(limit)))}`,
+    [ev.id]
+  ).then((rows) => rows.filter((r) => r.total > 0));
+}
+
+/** A member's place on the leaderboard (1 = first), or null when they have no points yet. */
+async function rankOf(userId, ev = current()) {
+  if (!ev || !userId) return null;
+  const row = await dbx.get('SELECT textChars, voiceMinutes, games FROM event_points WHERE eventId = ? AND userId = ?', [ev.id, userId]);
+  const mine = pointsOf(ev, row || {}).total;
+  if (!mine) return null;
+  const p = ev.points, num = (n) => Number(n);
+  const r = await dbx.get(
+    `SELECT COUNT(*) AS n FROM event_points WHERE eventId = ?${require('../../blocklist.js').sqlExclude()}
+        AND (MIN(${num(p.voiceMax)}, voiceMinutes / ${num(p.voiceMinutesPerPoint)})
+           + MIN(${num(p.textMax)},  textChars    / ${num(p.textCharsPerPoint)})
+           + MIN(${num(p.gamesMax || 0)}, games * ${num(p.pointsPerGame || 0)})) > ?`,
+    [ev.id, mine]
+  );
+  return { rank: r.n + 1, total: mine };
+}
+
 async function summary(userId, now = Date.now()) {
   const ev = current();
   if (!ev) return null;
@@ -340,6 +372,13 @@ async function announce(client, ev, result) {
     if (ch && ch.isTextBased()) await ch.send(summaryText).catch(() => {});
   }
 
+  // Ping the owner directly too, so they know to have the event switched off.
+  await notify.dm(client, settings.devUserId,
+    `${ev.emoji} **${ev.name} has ended.** Rewards have been paid automatically.\n` +
+    `Community total: **${Math.floor(result.total).toLocaleString('en-US')}** ${u.emoji} from **${result.participants.toLocaleString('en-US')}** members · tiers reached: ${result.tiers.length ? result.tiers.join(', ') : 'none'}.\n\n` +
+    `👉 Next step: ask Claude to switch the event off (it'll show you the change and wait for your OK before pushing).`
+  ).catch(() => {});
+
   await notify.notifyDeveloper(client,
     `${summaryText}\n\n` +
     `🛠️ **The event has ended and every reward has been paid.**\n` +
@@ -373,6 +412,6 @@ async function updateProgressMessage(client, now = Date.now()) {
 }
 
 module.exports = {
-  current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary,
+  current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary, leaderboard, rankOf,
   finalizeIfDue, updateProgressMessage, getState, checkFirstTo100,
 };

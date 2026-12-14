@@ -168,6 +168,12 @@ module.exports = {
         return;
       }
 
+      // --- /event: Top 10 button ---
+      if (interaction.customId === 'evt:top') {
+        await require('../commands/economy/event.js').handleButton(interaction);
+        return;
+      }
+
       // --- Trade Accept ---
       if (interaction.customId.startsWith('trade_accept_')) {
         const tradeId = interaction.customId.slice('trade_accept_'.length);

@@ -237,8 +237,8 @@ const settings = {
         emoji: 'ico:xm_shop',
         // Opens with the Christmas event and stays open 3 days after it ends, so members can spend the coins the
         // event pays out. Keep startAt the same as events.list['christmas-2026'].startAt when you move the dates.
-        startAt: '2026-12-20T00:00:00+03:00',    // Sun 20 Dec 2026 00:00 Riyadh
-        durationDays: 10,                         // closes Wed 30 Dec 00:00 Riyadh
+        startAt: '2026-12-15T00:00:00+03:00',    // Tue 15 Dec 2026 00:00 Riyadh
+        durationDays: 10,                         // closes Fri 25 Dec 00:00 Riyadh
         announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
         items: [
           // card colours
@@ -324,10 +324,9 @@ const settings = {
         color: 0xC0392B,                           // embed colour (Halloween used orange)
         // The event's points. Halloween's were Candy 🍬.
         unit: { name: 'Cookies', nameAr: 'كوكيز', emoji: '🍪' },
-        // Starts Sun 20 Dec 2026 00:00 Riyadh and runs 7 days (ends Sun 27 Dec 00:00), so Christmas Day is inside
-        // it. Change this line to move it.
-        startAt: '2026-12-20T00:00:00+03:00',
-        durationDays: 7,   // 20 Dec 00:00 → 27 Dec 00:00 Riyadh
+        // Starts Tue 15 Dec 2026 00:00 Riyadh and runs 7 days (ends Tue 22 Dec 00:00). Change this line to move it.
+        startAt: '2026-12-15T00:00:00+03:00',
+        durationDays: 7,   // 15 Dec 00:00 → 22 Dec 00:00 Riyadh
         progressChannelId: null,
         announceChannelId: null,
         // The first member to reach the maximum (100 Cookies) gets a shout-out here AND the one-of-a-kind title below.
@@ -346,14 +345,16 @@ const settings = {
           qualifyAt: 40,
         },
         // Cumulative, like Halloween: reaching Gold pays Bronze + Silver + Gold to everyone with 40+ Cookies.
+        // Server-wide targets (sum of every member's Cookies). Sized for ~1,000–4,000 daily active members:
+        // about 1,500 taking part at ~35 Cookies on average ≈ 50,000. Bronze = 30%, Silver = 50%, Gold = 100%.
         tiers: [
-          { key: 'bronze', label: 'Bronze', emoji: '🥉', target: 3000,
+          { key: 'bronze', label: 'Bronze', emoji: '🥉', target: 15000,
             coins: 9500,  textPotions: 1, voicePotions: 1,
             title: { id: 'event_christmas2026_bronze', name: 'Gingerbread Pal', emoji: 'ico:xm_t1' } },
-          { key: 'silver', label: 'Silver', emoji: '🥈', target: 5000,
+          { key: 'silver', label: 'Silver', emoji: '🥈', target: 25000,
             coins: 15000, textPotions: 1, voicePotions: 1,
             title: { id: 'event_christmas2026_silver', name: 'Snow Buddy',      emoji: 'ico:xm_t2' } },
-          { key: 'gold',   label: 'Gold',   emoji: '🥇', target: 7500,
+          { key: 'gold',   label: 'Gold',   emoji: '🥇', target: 50000,
             coins: 30000, textPotions: 2, voicePotions: 2,
             title: { id: 'event_christmas2026_gold',   name: 'Wreath Keeper',   emoji: 'ico:xm_t3' } },
         ],

@@ -17,6 +17,7 @@ const { AttachmentBuilder, PermissionFlagsBits, MessageFlags, TextDisplayBuilder
 const { fetchJson, resolveUrl, downloadFile } = require('./social/net.js');
 const media = require('./social/media.js');
 const ig = require('./social/instagram.js');
+const cookieAlert = require('./cookieAlert.js');
 const { fetchTweet } = require('./social/fxtwitter.js');
 const { buildTweetCard, prepareMedia } = require('./social/tweetCard.js');
 const { TEXT } = require('./social/text.js');
@@ -207,8 +208,11 @@ async function downloadShortVideo(det, maxBytes, tmp) {
   if (det.platform === 'instagram') {
     const viaApi = await instagramViaApi(url, maxBytes, tmp).catch((err) => {
       console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 1500)}) — trying yt-dlp`);
+      // Every cookie file was refused or has no login in it: tell the owner once.
+      if (/no sessionid|login_required|answered 40[13]|Missing data\/instagram_cookies/i.test(err.message)) cookieAlert.alert('instagram', String(err.message).slice(0, 300));
       return null;
     });
+    if (viaApi) cookieAlert.ok('instagram');
     if (viaApi) return viaApi;
   }
 
@@ -352,6 +356,7 @@ function captionFor(message, dets) {
 
 // ── Main handler ──────────────────────────────────────────────────────────────
 async function handleLinkEmbed(message) {
+  cookieAlert.setClient(message.client);
   if (!message.guild || !message.channel?.isTextBased()) return false;
   if (message.author.bot) return false;
   if (!message.member?.roles?.cache?.has(EMBED_ROLE_ID)) return false;
