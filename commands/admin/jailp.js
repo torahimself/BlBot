@@ -63,6 +63,6 @@ module.exports = {
             ? `<t:${Math.floor(result.releaseAt / 1000)}:R>`
             : 'permanently (until manually unjailed)';
 
-        await interaction.editReply(`✅ <@${targetUser.id}> has been jailed (jailp). Auto-unjail: ${durationText}. Saved ${result.previousRoleCount} previous role(s).`);
+        await interaction.editReply(`✅ <@${targetUser.id}> has been jailed (jailp). Auto-unjail: ${durationText}. Saved ${result.previousRoleCount} previous role(s).` + `\nReason: **${(reason || '').trim() || 'none'}**`);
     }
 };

@@ -48,7 +48,8 @@ module.exports = {
         await interaction.editReply(
             `✅ <@${targetUser.id}> has been warned (Warning ID: ${result.warningId}).\n` +
             `Active warnings: **${result.activeCount}**\n` +
-            `Punishment: **${result.punishment ? result.punishment.type : 'none'}**`
+            `Punishment: **${result.punishment ? result.punishment.type : 'none'}**` +
+            `\nReason: **${(reason || '').trim() || 'none'}**`
         );
     }
 };

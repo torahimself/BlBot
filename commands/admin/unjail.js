@@ -26,6 +26,6 @@ module.exports = {
             return interaction.editReply(`❌ ${result.message}`);
         }
 
-        await interaction.editReply(`✅ <@${targetUser.id}> has been unjailed.`);
+        await interaction.editReply(`✅ <@${targetUser.id}> has been unjailed.` + `\nReason: **${(reason || '').trim() || 'none'}**`);
     }
 };
