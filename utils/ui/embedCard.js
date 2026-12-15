@@ -17,9 +17,11 @@ const PAD = 26;              // panel margin
 const IN = 36;               // text margin inside the panel
 const MAX_H = 3000;
 
+// BlBot's picture theme: dark plum → burnt orange (same as the BL Broadcast panels).
 const C = {
-  text: '#f4f1ff', muted: '#b8b0d9', faint: 'rgba(255,255,255,0.10)', card: 'rgba(255,255,255,0.055)',
-  mention: '#c9b8ff', codeBg: 'rgba(167,139,250,0.20)', codeFg: '#ede6ff', quote: 'rgba(196,181,253,0.55)',
+  text: '#f6e3d8', muted: '#b89a8e', faint: 'rgba(255,200,170,0.13)', card: 'rgba(255,170,120,0.06)',
+  mention: '#ffb27a', codeBg: 'rgba(255,138,61,0.18)', codeFg: '#ffe6d6', quote: 'rgba(255,170,120,0.55)',
+  accent: '#ff8a3d', panel: 'rgba(22,9,18,0.74)', panelLine: 'rgba(255,200,170,0.14)',
 };
 const SIZE = { title: 38, h1: 34, h2: 30, h3: 27, p: 24, small: 19, fname: 23, fval: 22, footer: 19, author: 21 };
 
@@ -126,7 +128,9 @@ function blocksOf(text, ctx, opt = {}) {
     if (!raw.trim()) { blocks.push({ kind: 'blank' }); continue; }
     const runs = inCode ? [{ s: raw, code: true }] : runsOf(raw, bold);
     const plainText = runs.map(r => r.s || '').join(' ');
-    const rtl = R.isArabic(plainText) || (!/\p{L}/u.test(plainText) && ctx.rtl);
+    // A line's direction comes from its first letter (the Unicode rule), so «في /help و/profile» reads right-to-left.
+    const first = /[\u0600-\u06FF\u0750-\u077F]|[A-Za-z\u00C0-\u024F]/u.exec(plainText);
+    const rtl = first ? /[\u0600-\u06FF\u0750-\u077F]/u.test(first[0]) : !!ctx.rtl;
     blocks.push({ kind, runs, rtl, alignRight: !rtl && ctx.rtl });
   }
   while (blocks.length && blocks[blocks.length - 1].kind === 'blank') blocks.pop();
@@ -144,7 +148,11 @@ function wrapRuns(g, runs, size, maxW) {
   for (const r of runs) {
     if (r.emoji) { toks.push({ ...r, w: size * 1.12 }); continue; }
     if (r.code || r.mention) { toks.push({ ...r, w: R.measure(g, r.s, size, r.bold) + (r.code ? 14 : 0) }); continue; }
-    const words = r.s.split(/(\s+)/).flatMap(w => (/\s/.test(w) ? [w] : w.split(/(?<=-)/)));   // long-hyphenated-words may break after a «-»
+    // long-hyphenated-words may break after a «-»; a word that mixes Arabic and Latin («و/profile») is cut where the
+    // script changes, so each part is laid out in its own direction.
+    const AR = '\\u0600-\\u06FF\\u0750-\\u077F';
+    const cut = new RegExp(`(?<=[${AR}])(?=[^${AR}\\s])|(?<=[^${AR}\\s])(?=[${AR}])`, 'u');
+    const words = r.s.split(/(\s+)/).flatMap(w => (/\s/.test(w) ? [w] : w.split(/(?<=-)/).flatMap(x => x.split(cut))));
     for (const w of words) {
       if (!w) continue;
       if (/^\s+$/.test(w)) { toks.push({ space: true, w: R.measure(g, 'a a', size) - R.measure(g, 'aa', size) }); continue; }
@@ -210,6 +218,7 @@ function drawWord(g, str, x, y, o) {
   if (o.rtl) {
     const m = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{N}]*)$/u.exec(str);
     if (m && m[2]) str = flipEdge(m[3]) + m[2] + flipEdge(m[1]);
+    else str = flipEdge(str);                              // «(» / «)» / «.» on their own in Arabic text
   }
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.direction = 'ltr';
@@ -280,20 +289,36 @@ function blocksHeight(g, blocks, w, base) {
 // ── background ───────────────────────────────────────────────────────────────
 function defaultBackground(g, W, H) {
   const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, '#170b2e'); grad.addColorStop(0.55, '#2a1760'); grad.addColorStop(1, '#22307a');
+  grad.addColorStop(0, '#2a0f2a'); grad.addColorStop(0.55, '#3a1424'); grad.addColorStop(1, '#8a3a16');
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
-  for (const [cx, cy, r, col] of [[0.12, 0.0, 0.75, 'rgba(168,85,247,0.30)'], [0.95, 1.0, 0.8, 'rgba(79,108,255,0.28)'], [0.75, 0.25, 0.45, 'rgba(139,92,246,0.16)']]) {
-    const gl = g.createRadialGradient(W * cx, H * cy, 0, W * cx, H * cy, Math.max(W, H) * r);
-    gl.addColorStop(0, col); gl.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gl; g.fillRect(0, 0, W, H);
-  }
-  let s = 99; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  g.fillStyle = 'rgba(255,255,255,0.22)';
-  for (let i = 0; i < Math.round(W * H / 9000); i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.4, 0, Math.PI * 2); g.fill(); }
+  const glow = g.createRadialGradient(W * 0.9, H, 10, W * 0.9, H, Math.max(W, H) * 0.7);
+  glow.addColorStop(0, 'rgba(255,138,61,0.22)'); glow.addColorStop(1, 'rgba(255,138,61,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  // Diagonal double lines, like the frame in the BL artwork.
+  const D = Math.max(H, 600);
+  g.save();
+  g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 10;
+  for (const off of [-0.15, 0.55]) { g.beginPath(); g.moveTo(W * off, H); g.lineTo(W * off + D, H - D); g.stroke(); }
+  g.strokeStyle = 'rgba(255,90,60,0.16)'; g.lineWidth = 3;
+  for (const off of [-0.12, 0.58]) { g.beginPath(); g.moveTo(W * off + 18, H); g.lineTo(W * off + D + 18, H - D); g.stroke(); }
+  g.restore();
+  let s = 11; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  g.fillStyle = 'rgba(255,230,210,0.10)';
+  for (let i = 0; i < Math.round(W * H / 9000); i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.8, 0, Math.PI * 2); g.fill(); }
 }
 
 // ── the card ─────────────────────────────────────────────────────────────────
-const hex = (n) => (n == null ? '#8b5cf6' : '#' + Number(n).toString(16).padStart(6, '0'));
+// The embed's own colour is kept only when it means something (red = error / Christmas, green = success);
+// everything else gets the theme's orange.
+function hex(n) {
+  if (n == null) return C.accent;
+  const v = Number(n), r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx - mn < 40) return C.accent;
+  let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+  h = (h * 60 + 360) % 360;
+  return h < 12 || h > 345 || (h > 90 && h < 165) ? '#' + v.toString(16).padStart(6, '0') : C.accent;
+}
 const isBlank = (s) => !String(s || '').replace(/[​\s]/g, '');
 
 /**
@@ -413,8 +438,11 @@ async function render(embed, ctx = {}) {
 
   const H = Math.min(MAX_H, Math.max(150, Math.ceil(pass(mg, false))));
   const { c, g } = R.newCanvas(W, H);
-  if (!(ctx.bg && await backgrounds.paint(g, W, H, ctx.bg, accent))) defaultBackground(g, W, H);
-  R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 34, 'rgba(10,6,26,0.46)', 'rgba(255,255,255,0.12)', 2);
+  const bgPainted = !!(ctx.bg && await backgrounds.paint(g, W, H, ctx.bg, accent));
+  if (!bgPainted) defaultBackground(g, W, H);
+  // On the default theme the panel is the BL one; on a member's own background it stays lighter so the art shows.
+  const own = !!(ctx.bg && bgPainted);
+  R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 36, own ? 'rgba(10,6,20,0.50)' : C.panel, C.panelLine, 2);
   pass(g, true, H);
   return ctx.format === 'webp' ? c.toBuffer('image/webp', 92) : R.toPng(c);      // WebP is ~10× smaller to upload
 }

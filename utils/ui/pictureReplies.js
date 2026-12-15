@@ -28,7 +28,7 @@ function textConvertible(p) {
   const c = typeof p.content === 'string' ? p.content.trim() : '';
   return !!c && !/https?:\/\//.test(c) && /\p{L}/u.test(c);
 }
-const accentOf = (c) => (/^\s*(❌|⛔|🚫|⚠️)/u.test(c) ? 0xef4444 : /^\s*(✅|🎉|💰|🏆)/u.test(c) ? 0x22c55e : 0x8b5cf6);
+const accentOf = (c) => (/^\s*(❌|⛔|🚫|⚠️)/u.test(c) ? 0xef4444 : /^\s*(✅|🎉|💰|🏆)/u.test(c) ? 0x22c55e : null);
 
 function convertible(p) {
   if (!p || typeof p !== 'object' || p.textEmbeds) return false;
