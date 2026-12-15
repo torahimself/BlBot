@@ -27,7 +27,16 @@ function init() {
 
 const cfg = () => settings.seasonalShop || { current: null, list: {} };
 const current = () => cfg().list[cfg().current] || null;
-const windowOf = (s) => { const startAt = Date.parse(s.startAt); return { startAt, endAt: startAt + s.durationDays * DAY }; };
+// startAt: 'event:<id>' → the shop opens together with that event (handy when the event starts by hand).
+const windowOf = (s) => {
+  let startAt = Date.parse(s.startAt);
+  const m = /^event:(.+)$/.exec(String(s.startAt || ''));
+  if (m) { const ev = settings.events.list[m[1]]; startAt = ev ? require('./engine/events.js').window(ev).startAt : NaN; }
+  return { startAt, endAt: startAt + s.durationDays * DAY };
+};
+
+/** false while the shop waits for a hand-started event that hasn't begun (no date to show yet). */
+const startKnown = (s) => windowOf(s).startAt < 8e15;
 
 /** 'none' | 'upcoming' | 'open' | 'closed' */
 function phase(now = Date.now(), s = current()) {
@@ -122,4 +131,4 @@ async function tick(client, now = Date.now()) {
   }
 }
 
-module.exports = { init, current, phase, windowOf, titleInfo, itemById, ownedIds, buy, tick, titleIdOf };
+module.exports = { init, current, phase, windowOf, startKnown, titleInfo, itemById, ownedIds, buy, tick, titleIdOf };

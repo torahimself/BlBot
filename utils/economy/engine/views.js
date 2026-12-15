@@ -351,7 +351,9 @@ function eventEmbed(s, lang = i18n.DEFAULT, { withImage = false } = {}) {
 
   if (s.phase === 'upcoming') {
     embed.setDescription([
-      `📅 **${T('Starts', 'تبدأ')}:** ${fmt.tsRel(s.startAt)}  ·  ${fmt.tsFull(s.startAt)}`,
+      events.startKnown(ev)
+        ? `📅 **${T('Starts', 'تبدأ')}:** ${fmt.tsRel(s.startAt)}  ·  ${fmt.tsFull(s.startAt)}`
+        : `📅 **${T('Starts', 'تبدأ')}:** ${T('soon, the date will be announced', 'قريبًا، سيُعلن الموعد')}`,
       `⏳ **${T('Length', 'المدة')}:** ${T(`${ev.durationDays} days`, `${ev.durationDays} أيام`)}`,
       '',
       `${U} **${T(`How to earn ${N}`, `كيف تجمع ${N}`)}**`,
@@ -421,8 +423,8 @@ function eventEmbed(s, lang = i18n.DEFAULT, { withImage = false } = {}) {
   if (ss && ['upcoming', 'open'].includes(shop.phase(s.now, ss))) {
     const open = shop.phase(s.now, ss) === 'open';
     embed.addFields({ name: `${em(ss.emoji)}${(lang === 'ar' && ss.nameAr) || ss.name}`.trim(), value: T(
-      `Spend your coins on festive card colours, backgrounds and stickers in **/buy**.\n${open ? `Open until <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `Opens <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`,
-      `اصرف عملاتك على ألوان وخلفيات وملصقات احتفالية للبطاقة في **/buy**.\n${open ? `مفتوح حتى <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : `يفتح <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.`}`), inline: false });
+      `Spend your coins on festive card colours, backgrounds and stickers in **/buy**.\n${open ? `Open until <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : (shop.startKnown(ss) ? `Opens <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.` : 'Opens when the event starts.')}`,
+      `اصرف عملاتك على ألوان وخلفيات وملصقات احتفالية للبطاقة في **/buy**.\n${open ? `مفتوح حتى <t:${Math.floor(shop.windowOf(ss).endAt / 1000)}:F>.` : (shop.startKnown(ss) ? `يفتح <t:${Math.floor(shop.windowOf(ss).startAt / 1000)}:R>.` : 'يفتح مع بداية الفعالية.')}`), inline: false });
   }
   return embed;
 }

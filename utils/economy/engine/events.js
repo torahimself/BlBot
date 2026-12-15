@@ -39,8 +39,12 @@ function current() {
   return settings.events.list[settings.events.current] || null;
 }
 
+// startAt: 'manual' → the event waits until staff run /eventstart (utils/economy/engine/eventStart.js).
+const isManual = (ev) => !!ev && ev.startAt === 'manual';
+const startKnown = (ev) => !isManual(ev) || require('./eventStart').get(ev.id) != null;
 function window(ev) {
-  const startAt = Date.parse(ev.startAt);
+  const es = require('./eventStart');
+  const startAt = isManual(ev) ? (es.get(ev.id) ?? es.NOT_STARTED) : Date.parse(ev.startAt);
   return { startAt, endAt: startAt + ev.durationDays * 24 * 60 * 60 * 1000 };
 }
 
@@ -412,6 +416,6 @@ async function updateProgressMessage(client, now = Date.now()) {
 }
 
 module.exports = {
-  current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary, leaderboard, rankOf,
+  isManual, startKnown, current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary, leaderboard, rankOf,
   finalizeIfDue, updateProgressMessage, getState, checkFirstTo100,
 };

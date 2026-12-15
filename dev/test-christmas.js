@@ -4,6 +4,7 @@ process.env.BL_DEFAULT_LANG = process.env.BL_DEFAULT_LANG || 'en';   // these ch
 // Winter Market shop (card colours, backgrounds and card stickers).   Run:  node dev/test-christmas.js
 // Writes preview pictures to dev/out/christmas-*.png when the canvas module is installed.
 process.env.BL_ECONOMY_DB = ':memory:';
+process.env.BL_EVENT_START_FILE = require('path').join(require('os').tmpdir(), `bl-event-start-${process.pid}.json`);
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -35,8 +36,12 @@ const setPoints = (id, textChars, voiceMinutes, games) => dbx.run(
 
 const ev = settings.events.list['christmas-2026'];
 const ws = settings.seasonalShop.list['winter-2026'];
-const START = Date.parse(ev.startAt), END = START + ev.durationDays * 86400000;
-const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
+const eventStart = require(path.join(root, 'utils/economy/engine/eventStart.js'));
+// Christmas starts by hand (/eventstart). Before that it waits; the tests below then start it at 15 Dec 00:00 Riyadh.
+const WAITING = { phase: events.phase(Date.parse('2026-12-20T00:00:00Z')), shop: shop.phase(Date.parse('2026-12-20T00:00:00Z')), known: events.startKnown(ev), shopKnown: shop.startKnown(ws) };
+eventStart.set('christmas-2026', Date.parse('2026-12-15T00:00:00+03:00'));
+const START = events.window(ev).startAt, END = START + ev.durationDays * 86400000;
+const SHOP_END = shop.windowOf(ws).endAt;
 
 (async () => {
   await db.ready; await shop.init();
@@ -48,10 +53,15 @@ const SHOP_END = Date.parse(ws.startAt) + ws.durationDays * 86400000;
     assert.strictEqual(events.unitOf().name, 'Cookies'); assert.strictEqual(events.unitOf().emoji, '🍪'); assert.strictEqual(events.maxPoints(), 100);
     assert.strictEqual(events.unitOf(settings.events.list['halloween-2026']).name, 'Candy', 'Halloween keeps Candy');
   });
+  await t('the event is postponed: it waits (no date) until staff run /eventstart, and the shop waits with it', () => {
+    assert.strictEqual(ev.startAt, 'manual'); assert.strictEqual(ws.startAt, 'event:christmas-2026');
+    assert.deepStrictEqual(WAITING, { phase: 'upcoming', shop: 'upcoming', known: false, shopKnown: false });
+    assert(fs.existsSync(path.join(root, 'commands/admin/eventstart.js')));
+  });
   await t('dates: event 15 → 22 Dec, shop opens with it and stays open 3 more days', () => {
     assert.strictEqual(new Date(START).toISOString(), '2026-12-14T21:00:00.000Z');
     assert.strictEqual(new Date(END).toISOString(), '2026-12-21T21:00:00.000Z');
-    assert.strictEqual(Date.parse(ws.startAt), START); assert.strictEqual(SHOP_END - END, 3 * 86400000);
+    assert.strictEqual(shop.windowOf(ws).startAt, START); assert.strictEqual(SHOP_END - END, 3 * 86400000);
     assert.strictEqual(events.phase(START - 1), 'upcoming'); assert.strictEqual(events.phase(START), 'active'); assert.strictEqual(events.phase(END), 'ended');
   });
   await t('the Christmas pictures are loaded from assests/backgrounds/ with the right unlocks', () => {

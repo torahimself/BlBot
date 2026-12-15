@@ -69,7 +69,9 @@ async function home(userId, now = Date.now(), lang = null) {
       `${em(s.emoji)}**${sName}** — ${kinds.length > 1 ? kinds.slice(0, -1).join('، ') + and + kinds[kinds.length - 1] : kinds[0] || 'عناصر'} لفترة محدودة. يغلق <t:${end}:R>!`));
     ssLabel = T(`${sName} (closes soon)`, `${sName} (يغلق قريبًا)`); ssDisabled = false;
   } else if (s && ph === 'upcoming') {
-    lines.push(T(`${em(s.emoji)}**${sName}** opens <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`, `${em(s.emoji)}**${sName}** يفتح <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`));
+    lines.push(seasonal.startKnown(s)
+      ? T(`${em(s.emoji)}**${sName}** opens <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`, `${em(s.emoji)}**${sName}** يفتح <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`)
+      : T(`${em(s.emoji)}**${sName}** opens when the event starts.`, `${em(s.emoji)}**${sName}** يفتح مع بداية الفعالية.`));
     ssLabel = T(`${sName} (opens soon)`, `${sName} (يفتح قريبًا)`);
   } else {
     lines.push(T('**Seasonal shop** — closed right now. The next one is coming!', '**المتجر الموسمي** — مغلق حاليًا. القادم في الطريق!'));

@@ -236,9 +236,10 @@ const settings = {
         nameAr: 'متجر الكريسماس',
         emoji: 'ico:xm_shop',
         // Opens with the Christmas event and stays open 3 days after it ends, so members can spend the coins the
-        // event pays out. Keep startAt the same as events.list['christmas-2026'].startAt when you move the dates.
-        startAt: '2026-12-15T00:00:00+03:00',    // Tue 15 Dec 2026 00:00 Riyadh
-        durationDays: 10,                         // closes Fri 25 Dec 00:00 Riyadh
+        // event pays out.
+        // Opens together with the Christmas event (which staff start by hand with /eventstart).
+        startAt: 'event:christmas-2026',
+        durationDays: 10,                         // stays open 3 days after the 7-day event
         announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
         items: [
           // card colours
@@ -266,7 +267,7 @@ const settings = {
   events: {
     // Halloween 2026 is over and its rewards were paid, so nothing is active. The block below is kept as a
     // TEMPLATE: copy it for Christmas, then set `current` to the new id (the /event command comes back by itself).
-    // Christmas 2026 is set up below. Change its startAt / durationDays to move it (keep the Winter Market's startAt
+    // Christmas 2026 is set up below. Its startAt is 'manual' (staff start it with /eventstart; the Winter Market
     // the same). Before the start /event shows a countdown; Cookies count only between start and end.
     current: 'christmas-2026',
     list: {
@@ -324,9 +325,10 @@ const settings = {
         color: 0xC0392B,                           // embed colour (Halloween used orange)
         // The event's points. Halloween's were Candy 🍬.
         unit: { name: 'Cookies', nameAr: 'كوكيز', emoji: '🍪' },
-        // Starts Tue 15 Dec 2026 00:00 Riyadh and runs 7 days (ends Tue 22 Dec 00:00). Change this line to move it.
-        startAt: '2026-12-15T00:00:00+03:00',
-        durationDays: 7,   // 15 Dec 00:00 → 22 Dec 00:00 Riyadh
+        // Postponed: it waits until staff run /eventstart, then runs 7 days from that moment.
+        // (A date like '2026-12-15T00:00:00+03:00' here starts it on a schedule instead.)
+        startAt: 'manual',                         // postponed: staff start it with /eventstart (it then runs durationDays)
+        durationDays: 7,
         progressChannelId: null,
         announceChannelId: null,
         // The first member to reach the maximum (100 Cookies) gets a shout-out here AND the one-of-a-kind title below.
@@ -392,7 +394,7 @@ function validate(s = settings) {
   if (ev) {
     const tg = ev.tiers.map(t => t.target);
     if (!tg.length || tg.some((x, i) => i && !(x > tg[i - 1]))) problems.push('event tier targets must increase');
-    if (!Number.isFinite(Date.parse(ev.startAt))) problems.push('event startAt is not a valid date');
+    if (ev.startAt !== 'manual' && !Number.isFinite(Date.parse(ev.startAt))) problems.push("event startAt is not a valid date (or 'manual')");
     for (const t of ev.tiers) if (!s.eventTitles[t.title.id]) problems.push(`title ${t.title.id} is missing from eventTitles`);
     if (ev.firstTo100Title && !s.eventTitles[ev.firstTo100Title.id]) problems.push(`title ${ev.firstTo100Title.id} is missing from eventTitles`);
   }
