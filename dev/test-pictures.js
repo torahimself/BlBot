@@ -75,6 +75,21 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
     await msg.edit({ content: '⏹️ The game was stopped.', embeds: [], components: [] });
     assert(got[3].files && Array.isArray(got[3].attachments), 'edit → picture');
   });
+  await t('a long embed becomes readable pages with ◀ ▶, and only the member who ran it can turn them', async () => {
+    const fields = Array.from({ length: 8 }, (_, i) => ({ name: `Warning #${i + 1}`, value: 'Reason: spam\nIssued by: <@2>\nDate: <t:1797000000:d>\nEvidence: none\nPunishment: none' }));
+    const out = await pr.convert(fakeInteraction(), { embeds: [{ title: 'User Warning History', fields }], components: [] }, false);
+    const nav = out.components[out.components.length - 1].components;
+    assert(/^1 \/ \d+$/.test(nav[1].label) && Number(nav[1].label.split('/ ')[1]) > 1, nav[1].label);
+    assert(nav[0].disabled && !nav[2].disabled);
+    let got = null;
+    await pr.handleButton({ customId: nav[2].custom_id, user: { id: '1' }, locale: 'en', update: async (p) => { got = p; } });
+    assert(got && got.files.length === 1 && got.components[0].components[1].label.startsWith('2 / '));
+    let denied = null;
+    await pr.handleButton({ customId: nav[2].custom_id, user: { id: 'someone-else' }, locale: 'en', reply: async (p) => { denied = p; }, update: async () => { throw new Error('should not turn'); } });
+    assert(denied && denied.flags === 64);
+    const card = require('../utils/ui/embedCard.js');
+    assert(!/[\u200e\u200f]/.test(card.resolveText('<t:1797000000:d>', { lang: 'ar' })), 'no direction marks in dates');
+  });
   console.log(`\n${failed ? '❌' : '✅'}  ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

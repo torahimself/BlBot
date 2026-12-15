@@ -23,7 +23,11 @@ const C = {
   mention: '#ffb27a', codeBg: 'rgba(255,138,61,0.18)', codeFg: '#ffe6d6', quote: 'rgba(255,170,120,0.55)',
   accent: '#ff8a3d', panel: 'rgba(22,9,18,0.74)', panelLine: 'rgba(255,200,170,0.14)',
 };
-const SIZE = { title: 38, h1: 34, h2: 30, h3: 27, p: 24, small: 19, fname: 23, fval: 22, footer: 19, author: 21 };
+// Big type: Discord shows a picture about 550 px wide in the chat, so a 1000 px card is read at roughly half size.
+const SIZE = { title: 44, h1: 40, h2: 36, h3: 32, p: 29, small: 24, fname: 29, fval: 28, footer: 24, author: 26 };
+// Discord fits a chat picture into about 550 × 400 px. Taller than MAX_FIT_H and the text shrinks below readable,
+// so such cards are laid out in two columns or split into pages (utils/ui/pictureReplies.js adds ◀ ▶ buttons).
+const MAX_FIT_H = 760;
 
 // ── emoji ────────────────────────────────────────────────────────────────────
 // Our own assets first; the full Twemoji set (assets/emoji-full) covers everything else.
@@ -74,7 +78,6 @@ function fmtTime(ts, style, lang) {
 function resolveText(s, ctx) {
   const rs = ctx.resolve || {};
   return String(s == null ? '' : s)
-    .replace(/​/g, '')
     .replace(/\[([^\]]+)\]\((?:<)?https?:\/\/[^)\s]+(?:>)?\)/g, '$1')
     .replace(/<https?:\/\/[^>]+>/g, m => m.slice(1, -1))
     .replace(/<@!?(\d+)>/g, (_, id) => '\u0001@' + ((rs.user && rs.user(id)) || 'member') + '\u0002')
@@ -82,7 +85,8 @@ function resolveText(s, ctx) {
     .replace(/<#(\d+)>/g, (_, id) => '\u0001' + ((rs.channel && rs.channel(id)) || (ctx.lang === 'ar' ? 'الروم' : 'channel')) + '\u0002')
     .replace(/<\/([\w\- ]+):\d+>/g, '`/$1`')
     .replace(/<t:(\d+)(?::([tTdDfFR]))?>/g, (_, ts, st) => fmtTime(Number(ts), st || 'f', ctx.lang))
-    .replace(/\|\|/g, '').replace(/~~/g, '').replace(/__/g, '');
+    .replace(/\|\|/g, '').replace(/~~/g, '').replace(/__/g, '')
+    .replace(/[\u200b\u200e\u200f\u061c\u2066-\u2069\u202a-\u202e]/g, '');       // invisible direction marks (also in Arabic dates) would scramble «14/12/2026»
 }
 
 /** One line of text → runs: { s, bold, code, mention } or { emoji, custom?, animated? }. */
@@ -139,7 +143,7 @@ function blocksOf(text, ctx, opt = {}) {
 }
 
 // ── layout ───────────────────────────────────────────────────────────────────
-const sizeOf = (kind, base) => (kind === 'p' || kind === 'bullet' || kind === 'quote' || kind === 'code' ? base : kind === 'small' ? Math.min(base, SIZE.small) : SIZE[kind] || base);
+const sizeOf = (kind, base) => (kind === 'p' || kind === 'bullet' || kind === 'quote' || kind === 'code' || kind === 'fname' || kind === 'fval' ? base : kind === 'small' ? Math.min(base, SIZE.small) : SIZE[kind] || base);
 const colorOf = (kind) => (kind === 'small' ? C.muted : C.text);
 
 /** Splits runs into word tokens and wraps them into lines of at most maxW. */
@@ -351,12 +355,18 @@ async function render(embed, ctx = {}) {
   const thumb = ctx.thumb || null;
 
   // ── rows of fields: up to 3 inline fields share a row (Discord's rule) ──
-  const rows = [];
-  for (const f of fields) {
-    const last = rows[rows.length - 1];
-    if (f.inline && last && last.inline && last.items.length < 3) last.items.push(f);
-    else rows.push({ inline: f.inline, items: [f] });
+  // With stack = 2, full-width fields sit two to a row too (keeps long lists like a warning history wide, not tall).
+  function buildRows(stack) {
+    const rows = [];
+    for (const f of fields) {
+      const last = rows[rows.length - 1];
+      if (f.inline && last && last.inline && !last.stacked && last.items.length < 3) last.items.push(f);
+      else if (!f.inline && stack > 1 && last && last.stacked && last.items.length < stack) last.items.push(f);
+      else rows.push({ inline: f.inline || stack > 1, stacked: !f.inline && stack > 1, items: [f] });
+    }
+    return rows;
   }
+  let rows = buildRows(1);
   // Short messages (no fields) get a narrower card instead of a wide empty one.
   let W = MAX_W;
   if (!rows.length && !thumb) {
@@ -399,14 +409,15 @@ async function render(embed, ctx = {}) {
 
     for (const row of rows) {
       const n = row.inline ? row.items.length : 1;
-      const cols = row.inline ? Math.max(n, rows.some(r => r.inline && r.items.length === 3) ? 3 : n) : 1;
+      const cols = row.stacked ? 2 : row.inline ? Math.max(n, rows.some(r => r.inline && !r.stacked && r.items.length === 3) ? 3 : n) : 1;
       const cw = (innerW - GAP * (cols - 1)) / cols;
+      const fn = cols >= 3 ? SIZE.fname - 3 : SIZE.fname, fv = cols >= 3 ? SIZE.fval - 3 : SIZE.fval;   // narrow cards: a bit smaller
       const hs = row.items.map(f => {
         const inner = cw - FP * 2 - 6;
         let h = 0;
-        for (const b of f.name) h += drawBlock(g, b, 0, 0, inner, SIZE.fname, false);
+        for (const b of f.name) h += drawBlock(g, b, 0, 0, inner, fn, false);
         if (f.name.length && f.value.length) h += 2;
-        for (const b of f.value) h += drawBlock(g, b, 0, 0, inner, SIZE.fval, false);
+        for (const b of f.value) h += drawBlock(g, b, 0, 0, inner, fv, false);
         return h;
       });
       const rowH = Math.max(...hs) + FP * 1.4;
@@ -419,9 +430,9 @@ async function render(embed, ctx = {}) {
         }
         let fy = y + FP * 0.7;
         const fx = cx + FP + (rtl ? 0 : 6), fw = cw - FP * 2 - 6;
-        for (const b of f.name) fy += drawBlock(g, b, fx, fy, fw, SIZE.fname, draw, em, accent);
+        for (const b of f.name) fy += drawBlock(g, b, fx, fy, fw, fn, draw, em, accent);
         if (f.name.length && f.value.length) fy += 2;
-        for (const b of f.value) fy += drawBlock(g, b, fx, fy, fw, SIZE.fval, draw, em, accent);
+        for (const b of f.value) fy += drawBlock(g, b, fx, fy, fw, fv, draw, em, accent);
       });
       y += rowH + GAP;
     }
@@ -436,7 +447,14 @@ async function render(embed, ctx = {}) {
     return y + 30 + PAD;
   }
 
-  const H = Math.min(MAX_H, Math.max(150, Math.ceil(pass(mg, false))));
+  let H = Math.ceil(pass(mg, false));
+  if (H > MAX_FIT_H && fields.filter(f => !f.inline).length > 1) {       // try two columns
+    const keep = rows; rows = buildRows(2);
+    const H2 = Math.ceil(pass(mg, false));
+    if (H2 < H) H = H2; else rows = keep;
+  }
+  if (ctx.measureOnly) return { W, H, fits: H <= MAX_FIT_H };
+  H = Math.min(MAX_H, Math.max(150, H));
   const { c, g } = R.newCanvas(W, H);
   const bgPainted = !!(ctx.bg && await backgrounds.paint(g, W, H, ctx.bg, accent));
   if (!bgPainted) defaultBackground(g, W, H);
@@ -447,4 +465,14 @@ async function render(embed, ctx = {}) {
   return ctx.format === 'webp' ? c.toBuffer('image/webp', 92) : R.toPng(c);      // WebP is ~10× smaller to upload
 }
 
-module.exports = { render, resolveText, blocksOf, defaultBackground };
+/** { W, H, fits }: the size the card would have, and whether Discord shows it without shrinking it. */
+const measure = (embed, ctx = {}) => render(embed, { ...ctx, measureOnly: true });
+
+/** True when the card reads right-to-left (its text is mostly Arabic). */
+function isRtl(e, lang) {
+  const sample = [e.title, e.description, ...(e.fields || []).flatMap(f => [f.name, f.value])].join(' ').replace(/<[^>]+>|`[^`]*`|\/\w+/g, ' ');
+  const ar = (sample.match(/[\u0600-\u06FF]/g) || []).length, lat = (sample.match(/[A-Za-z]/g) || []).length;
+  return ar + lat ? ar / (ar + lat) > 0.35 : lang === 'ar';
+}
+
+module.exports = { isRtl, render, measure, MAX_FIT_H, resolveText, blocksOf, defaultBackground };

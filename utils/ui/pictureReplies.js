@@ -86,6 +86,22 @@ async function convert(interaction, payload, isEdit) {
     const resolve = resolver(interaction);
     const files = [];
     let n = 0;
+    // One long embed → pages with ◀ ▶ buttons, so each picture stays readable in the chat.
+    const rows = (payload.components || []).map(c => (c && typeof c.toJSON === 'function' ? c.toJSON() : c));
+    if (payload.embeds.length === 1 && rows.length < 5) {
+      const e = typeof payload.embeds[0].toJSON === 'function' ? payload.embeds[0].toJSON() : payload.embeds[0];
+      const thumb = e.thumbnail && e.thumbnail.url ? await R.loadAvatar(e.thumbnail.url) : null;
+      const rctx = { lang, bg, resolve, thumb };
+      const pages = await splitPages(e, rctx);
+      if (pages.length > 1) {
+        const id = remember({ pages, rctx, owner: interaction.user ? interaction.user.id : null, rows });
+        const buf = await card.render(pages[0], { ...rctx, format: 'webp' });
+        if (!buf) return original;
+        const out = { ...payload, embeds: [], files: [{ attachment: buf, name: 'blbot-1.webp' }], components: [...rows, navRow(id, 0, pages.length)] };
+        if (isEdit) out.attachments = [];
+        return out;
+      }
+    }
     for (const raw of payload.embeds.slice(0, 4)) {
       const e = typeof raw.toJSON === 'function' ? raw.toJSON() : raw;
       let thumb = null;
@@ -101,6 +117,81 @@ async function convert(interaction, payload, isEdit) {
     console.error('[UI] picture reply failed, sending it as text:', err.message);
     return original;
   }
+}
+
+// ── pages ────────────────────────────────────────────────────────────────────
+const MAX_PAGES = 10;
+const pageWord = (lang) => (lang === 'ar' ? 'صفحة' : 'Page');
+function withPageFooter(e, i, n, lang) {
+  lang = card.isRtl(e, lang) ? 'ar' : 'en';                  // the card's own language, not the reader's
+  const base = e.footer && e.footer.text ? e.footer.text + ' · ' : '';
+  return { ...e, footer: { ...(e.footer || {}), text: `${base}${pageWord(lang)} ${i + 1}/${n}` } };
+}
+async function fits(e, rctx) { return (await card.measure(e, rctx)).fits; }
+
+/** Splits a too-tall embed into pages: by fields when it has several, else by lines of its description. */
+async function splitPages(e, rctx) {
+  if (await fits(e, rctx)) return [e];
+  const fields = e.fields || [];
+  let chunks = [];
+  if (fields.length >= 2) {
+    let cur = [];
+    for (const f of fields) {
+      const test = withPageFooter({ ...e, description: chunks.length ? undefined : e.description, fields: [...cur, f] }, 8, 9, rctx.lang);
+      if (cur.length && !(await fits(test, rctx))) { chunks.push(cur); cur = [f]; } else cur.push(f);
+    }
+    if (cur.length) chunks.push(cur);
+    chunks = chunks.slice(0, MAX_PAGES);
+    return chunks.map((fs, i) => withPageFooter({ ...e, description: i ? undefined : e.description, fields: fs }, i, chunks.length, rctx.lang));
+  }
+  const lines = String(e.description || '').split('\n');
+  if (lines.length < 2 || /```/.test(e.description || '')) return [e];
+  let cur = [];
+  for (const l of lines) {
+    const test = withPageFooter({ ...e, description: [...cur, l].join('\n'), fields: chunks.length ? [] : fields }, 8, 9, rctx.lang);
+    if (cur.length && !(await fits(test, rctx))) { chunks.push(cur); cur = [l]; } else cur.push(l);
+  }
+  if (cur.length) chunks.push(cur);
+  chunks = chunks.slice(0, MAX_PAGES);
+  return chunks.map((ls, i) => withPageFooter({ ...e, description: ls.join('\n'), fields: i === chunks.length - 1 ? fields : [] }, i, chunks.length, rctx.lang));
+}
+
+const store = new Map();          // page sets by id, kept an hour
+let seq = 0;
+function remember(entry) {
+  const now = Date.now();
+  for (const [k, v] of store) if (now - v.at > 3600000 || store.size > 300) store.delete(k);
+  const id = (now.toString(36) + (++seq).toString(36)).slice(-10);
+  store.set(id, { ...entry, at: now });
+  return id;
+}
+const btn = (custom_id, o) => ({ type: 2, style: 2, custom_id, ...o });
+function navRow(id, i, n) {
+  return { type: 1, components: [
+    btn(`bpic:${id}:${i - 1}`, { emoji: { name: '◀️' }, disabled: i <= 0 }),
+    btn(`bpic:${id}:n`, { label: `${i + 1} / ${n}`, disabled: true }),
+    btn(`bpic:${id}:${i + 1}`, { emoji: { name: '▶️' }, disabled: i >= n - 1 }),
+  ] };
+}
+
+/** The ◀ ▶ buttons under a paged picture. Returns true when it handled the click. */
+async function handleButton(interaction) {
+  const [, id, raw] = String(interaction.customId).split(':');
+  const entry = store.get(id), i = Number(raw);
+  const lang = (() => { try { return require('../i18n.js').of(interaction); } catch (_) { return 'ar'; } })();
+  if (!entry || !Number.isInteger(i)) {
+    await interaction.reply({ content: lang === 'ar' ? '⌛ انتهت صلاحية هذه الصفحات. استخدم الأمر مرة أخرى.' : '⌛ These pages expired. Run the command again.', flags: 64 }).catch(() => {});
+    return true;
+  }
+  if (entry.owner && interaction.user.id !== entry.owner) {
+    await interaction.reply({ content: lang === 'ar' ? '🔒 فقط من استخدم الأمر يقلّب الصفحات.' : '🔒 Only the member who ran the command can turn the pages.', flags: 64 }).catch(() => {});
+    return true;
+  }
+  const page = Math.max(0, Math.min(entry.pages.length - 1, i));
+  entry.at = Date.now();
+  const buf = await card.render(entry.pages[page], { ...entry.rctx, format: 'webp' });
+  await interaction.update({ files: [{ attachment: buf, name: `blbot-${page + 1}.webp` }], attachments: [], embeds: [], components: [...entry.rows, navRow(id, page, entry.pages.length)] }).catch((e) => console.error('[UI] page turn failed:', e.message));
+  return true;
 }
 
 /** Patches one interaction's reply methods. Safe to call more than once. */
@@ -147,4 +238,4 @@ function installChannelPictures(channelIds) {
   };
 }
 
-module.exports = { installChannelPictures, wrap, convert, convertible, textConvertible, cleanName };
+module.exports = { handleButton, splitPages, installChannelPictures, wrap, convert, convertible, textConvertible, cleanName };
