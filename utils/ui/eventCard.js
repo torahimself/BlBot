@@ -30,7 +30,9 @@ async function eventCard(s, lang = 'ar') {
   const tree = await R.emoji(ev.emoji && ev.emoji.startsWith('ico:') ? ev.emoji : 'ico:xm_event');
   R.drawEmoji(g, tree, 36, 26, 54);
   R.text(g, (lang === 'ar' && ev.nameAr) || ev.name, 104, 66, { size: 36, bold: true, maxW: 520 });
-  const when = s.phase === 'upcoming' ? T('Starts soon', 'تبدأ قريبًا') : s.phase === 'ended' ? T('Ended', 'انتهت') : T('Live now', 'جارية الآن');
+  const left = (() => { const m = Math.max(0, Math.ceil(((s.endAt || 0) - Date.now()) / 60000)); const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+    return d ? T(`${d}d ${h}h`, `${d}ي ${h}س`) : T(`${h}h ${m % 60}m`, `${h}س ${m % 60}د`); })();
+  const when = s.phase === 'upcoming' ? T('Starts soon', 'تبدأ قريبًا') : s.phase === 'ended' ? T('Ended', 'انتهت') : s.endAt ? T(`Ends in ${left}`, `تنتهي بعد ${left}`) : T('Live now', 'جارية الآن');
   const pillW = R.measure(g, when, 22, true) + 40;
   R.fillRR(g, W - 36 - pillW, 30, pillW, 44, 22, s.phase === 'active' ? 'rgba(46,204,113,0.22)' : 'rgba(255,255,255,0.10)', s.phase === 'active' ? green : 'rgba(255,255,255,0.25)');
   R.text(g, when, W - 36 - pillW / 2, 60, { size: 22, bold: true, align: 'center', color: s.phase === 'active' ? '#b8f5cf' : '#e5e7eb' });

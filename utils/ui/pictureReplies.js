@@ -78,6 +78,9 @@ function resolver(interaction) {
 async function convert(interaction, payload, isEdit) {
   if (OFF || !R.available()) return payload;
   if (payload && typeof payload === 'object' && 'pictures' in payload) { const { pictures, ...rest } = payload; payload = rest; }
+  // pictureTheme: 'event' → the event's own green / red look instead of the member's background.
+  let theme = null;
+  if (payload && typeof payload === 'object' && 'pictureTheme' in payload) { const { pictureTheme, ...rest } = payload; theme = pictureTheme; payload = rest; }
   const fromText = textConvertible(payload);
   if (!fromText && !convertible(payload)) return payload;
   const original = payload;
@@ -96,7 +99,7 @@ async function convert(interaction, payload, isEdit) {
     let lang = 'ar';
     try { lang = interaction.user ? i18n.of(interaction) : (i18n.DEFAULT || 'ar'); } catch (_) {}
     let bg = null;
-    try { if (interaction.user) bg = (await require('./prefs.js').get(interaction.user.id)).bg || null; } catch (_) {}
+    try { if (interaction.user && !theme) bg = (await require('./prefs.js').get(interaction.user.id)).bg || null; } catch (_) {}
     const resolve = resolver(interaction);
     const files = [];
     let n = 0;
@@ -108,7 +111,7 @@ async function convert(interaction, payload, isEdit) {
       const inner = innerImage(payload);
       const image = inner ? await R.canvas().loadImage(inner) : null;
       if (image) delete e.image;
-      const rctx = { lang, bg, resolve, thumb, image };
+      const rctx = { lang, bg, resolve, thumb, image, theme };
       const pages = await splitPages(e, rctx);
       if (pages.length === 1 && image) {
         const buf = await card.render(pages[0], { ...rctx, format: 'webp' });
@@ -130,7 +133,7 @@ async function convert(interaction, payload, isEdit) {
       const e = typeof raw.toJSON === 'function' ? raw.toJSON() : raw;
       let thumb = null;
       if (e.thumbnail && e.thumbnail.url) thumb = await R.loadAvatar(e.thumbnail.url);
-      const buf = await card.render(e, { lang, bg, resolve, thumb, format: 'webp' });
+      const buf = await card.render(e, { lang, bg, resolve, thumb, theme, format: 'webp' });
       if (!buf) return original;
       files.push({ attachment: buf, name: `blbot-${++n}.webp` });
     }

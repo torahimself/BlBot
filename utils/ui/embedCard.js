@@ -313,6 +313,15 @@ function defaultBackground(g, W, H) {
   for (let i = 0; i < Math.round(W * H / 9000); i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.8, 0, Math.PI * 2); g.fill(); }
 }
 
+// The seasonal event's own look (same as its progress picture): deep green → dark red with snow, gold accent.
+function eventBackground(g, W, H) {
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0f2a1f'); bg.addColorStop(1, '#2a0f14');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  let x = 7; const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < Math.round(W * H / 7000); i++) { g.fillStyle = `rgba(255,255,255,${0.04 + rnd() * 0.1})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, 1 + rnd() * 2.5, 0, Math.PI * 2); g.fill(); }
+}
+
 // ── the card ─────────────────────────────────────────────────────────────────
 // The embed's own colour is kept only when it means something (red = error / Christmas, green = success);
 // everything else gets the theme's orange.
@@ -338,7 +347,7 @@ async function render(embed, ctx = {}) {
   const sample = [e.title, e.description, ...(e.fields || []).flatMap(f => [f.name, f.value])].join(' ').replace(/<[^>]+>|`[^`]*`|\/\w+/g, ' ');
   const ar = (sample.match(/[\u0600-\u06FF]/g) || []).length, lat = (sample.match(/[A-Za-z]/g) || []).length;
   ctx = { ...ctx, rtl: ar + lat ? ar / (ar + lat) > 0.35 : ctx.lang === 'ar' };
-  const accent = hex(e.color);
+  const accent = ctx.theme === 'event' ? '#e8b04a' : hex(e.color);
   const { g: mg } = R.newCanvas(10, 10);                 // measuring canvas
 
   // ── collect content ──
@@ -472,11 +481,12 @@ async function render(embed, ctx = {}) {
   if (ctx.measureOnly) return { W, H, fits: H <= MAX_FIT_H };
   H = Math.min(MAX_H, Math.max(150, H));
   const { c, g } = R.newCanvas(W, H);
-  const bgPainted = !!(ctx.bg && await backgrounds.paint(g, W, H, ctx.bg, accent));
-  if (!bgPainted) defaultBackground(g, W, H);
+  const bgPainted = !!(ctx.bg && ctx.theme !== 'event' && await backgrounds.paint(g, W, H, ctx.bg, accent));
+  if (ctx.theme === 'event') eventBackground(g, W, H);
+  else if (!bgPainted) defaultBackground(g, W, H);
   // On the default theme the panel is the BL one; on a member's own background it stays lighter so the art shows.
   const own = !!(ctx.bg && bgPainted);
-  R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 36, own ? 'rgba(10,6,20,0.50)' : C.panel, C.panelLine, 2);
+  R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 36, ctx.theme === 'event' ? 'rgba(0,0,0,0.32)' : own ? 'rgba(10,6,20,0.50)' : C.panel, ctx.theme === 'event' ? 'rgba(255,255,255,0.10)' : C.panelLine, 2);
   pass(g, true, H);
   return ctx.format === 'webp' ? c.toBuffer('image/webp', 92) : R.toPng(c);      // WebP is ~10× smaller to upload
 }

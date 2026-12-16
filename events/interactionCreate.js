@@ -172,7 +172,7 @@ module.exports = {
       }
 
       // --- /event: Top 10 button ---
-      if (interaction.customId === 'evt:top') {
+      if (interaction.customId === 'evt:top' || interaction.customId === 'evt:info') {
         await require('../commands/economy/event.js').handleButton(interaction);
         return;
       }

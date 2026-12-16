@@ -94,7 +94,7 @@ async function tile(g, x, y, w, h, spec, P, accent) {
   R.drawEmoji(g, await R.emoji(spec.icon), x + w - 52, y + 16, 34);
   R.text(g, spec.label, x + 20, y + 30, { size: 16, bold: true, color: P.sub, baseline: 'middle', maxW: w - 84 });
   const hasLow = !!(spec.sub || spec.bar);
-  R.text(g, spec.value, x + 20, y + (hasLow ? 76 : 92), { size: 38, bold: true, color: P.text, maxW: w - 40, minSize: 20 });
+  R.text(g, spec.value, x + 20, y + (hasLow ? 76 : 92), { size: 38, bold: true, color: P.text, maxW: w - 76, minSize: 20 });
   if (spec.bar) {
     R.bar(g, x + 20, y + h - 28, w - 40 - (spec.bar.hint ? 62 : 0), 9, spec.bar.frac, accent, P.track);
     if (spec.bar.hint) R.text(g, spec.bar.hint, x + w - 20, y + h - 23, { size: 15, bold: true, color: P.sub, align: 'right', baseline: 'middle' });
