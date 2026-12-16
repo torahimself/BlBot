@@ -156,7 +156,9 @@ function wrapRuns(g, runs, size, maxW) {
     // script changes, so each part is laid out in its own direction.
     const AR = '\\u0600-\\u06FF\\u0750-\\u077F';
     const cut = new RegExp(`(?<=[${AR}])(?=[^${AR}\\s])|(?<=[^${AR}\\s])(?=[${AR}])`, 'u');
-    const words = r.s.split(/(\s+)/).flatMap(w => (/\s/.test(w) ? [w] : w.split(/(?<=-)/).flatMap(x => x.split(cut))));
+    // Opening brackets and closing punctuation are cut off too, so «40).» keeps its «).» on the right side in Arabic.
+    const edges = (x) => { const m = /^([(\[«{]*)([\s\S]*?)([)\]»}.,!?؟،:;]*)$/u.exec(x); return m && m[2] ? [m[1], m[2], m[3]].filter(Boolean) : [x]; };
+    const words = r.s.split(/(\s+)/).flatMap(w => (/\s/.test(w) ? [w] : w.split(/(?<=-)/).flatMap(x => x.split(cut)).flatMap(edges)));
     for (const w of words) {
       if (!w) continue;
       if (/^\s+$/.test(w)) { toks.push({ space: true, w: R.measure(g, 'a a', size) - R.measure(g, 'aa', size) }); continue; }
@@ -353,6 +355,7 @@ async function render(embed, ctx = {}) {
   const allRuns = [...title, ...author, ...desc, ...footer, ...fields.flatMap(f => [...f.name, ...f.value])].filter(b => b.runs).map(b => b.runs);
   const em = await loadEmoji(allRuns);
   const thumb = ctx.thumb || null;
+  const picture = ctx.image && !e._noImage ? ctx.image : null;
 
   // ── rows of fields: up to 3 inline fields share a row (Discord's rule) ──
   // With stack = 2, full-width fields sit two to a row too (keeps long lists like a warning history wide, not tall).
@@ -369,7 +372,7 @@ async function render(embed, ctx = {}) {
   let rows = buildRows(1);
   // Short messages (no fields) get a narrower card instead of a wide empty one.
   let W = MAX_W;
-  if (!rows.length && !thumb) {
+  if (!rows.length && !thumb && !picture) {
     const natural = (bl, size) => Math.max(0, ...bl.map(b => (b.runs ? wrapRuns(mg, b.runs, sizeOf(b.kind, size), 1e9)[0] || [] : []).reduce((a, t) => a + t.w, 0)));
     const need = Math.max(natural(title, SIZE.title), natural(desc, SIZE.p), natural(footer, SIZE.footer), natural(author, SIZE.author)) + (PAD + IN) * 2 + 8;
     W = Math.round(Math.max(MIN_W, Math.min(MAX_W, need)));
@@ -402,6 +405,11 @@ async function render(embed, ctx = {}) {
         R.fillRR(g, lx, y, lw, 5, 3, gr);
       }
       y += 22;
+    }
+    if (picture) {                                            // the message's own picture (e.g. /event progress)
+      const pw = innerW, ph = Math.round(picture.height * pw / picture.width);
+      if (draw) { g.save(); R.fillRR(g, x0, y, pw, ph, 22, null); g.clip(); g.drawImage(picture, x0, y, pw, ph); g.restore(); R.fillRR(g, x0, y, pw, ph, 22, null, C.panelLine, 2); }
+      y += ph + 22;
     }
     for (const b of desc) y += drawBlock(g, b, headX, y, headW, SIZE.p, draw, em, accent);
     if (thumb) y = Math.max(y, headTop + thumbS + 16);
@@ -447,6 +455,14 @@ async function render(embed, ctx = {}) {
     return y + 30 + PAD;
   }
 
+  // A page that is only the message's own picture: show the picture itself, full size.
+  if (picture && !title.length && !desc.length && !fields.length && !author.length) {
+    const PH = Math.round(picture.height * MAX_W / picture.width);
+    if (ctx.measureOnly) return { W: MAX_W, H: PH, fits: true };
+    const { c: pc, g: pg } = R.newCanvas(MAX_W, PH);
+    pg.drawImage(picture, 0, 0, MAX_W, PH);
+    return ctx.format === 'webp' ? pc.toBuffer('image/webp', 92) : R.toPng(pc);
+  }
   let H = Math.ceil(pass(mg, false));
   if (H > MAX_FIT_H && fields.filter(f => !f.inline).length > 1) {       // try two columns
     const keep = rows; rows = buildRows(2);

@@ -4,6 +4,8 @@
 // `price` field and checking it in customize.js.
 
 const THEMES = [
+  // BlBot's own look (the default): dark plum → burnt orange with diagonal double lines, like the BL artwork.
+  { id: 'bl',       label: 'BL Dusk',  emoji: '🌆', dark: true,  bg: ['#2a0f2a', '#8a3a16', '#3a1424'], pattern: 'bl',    accent: '#ff8a3d' },
   { id: 'midnight', label: 'Midnight', emoji: '🌙', dark: true,  bg: ['#0e1126', '#1f2650'], pattern: 'dots',  accent: '#7c8cff' },
   { id: 'pumpkin',  label: 'Pumpkin',  emoji: '🎃', dark: true,  bg: ['#1a0c03', '#47200a'], pattern: 'web',   accent: '#ff8a1f' },
   { id: 'ocean',    label: 'Ocean',    emoji: '🌊', dark: true,  bg: ['#06202e', '#0b4f6c'], pattern: 'waves', accent: '#19c8d8' },
@@ -50,7 +52,7 @@ const LAYOUTS = [
   { id: 'compact', label: 'Compact' },
 ];
 
-const DEFAULTS = { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } };
+const DEFAULTS = { theme: 'bl', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } };
 
 // Where stickers can sit around the avatar, and how big they can be (Customize → Stickers).
 const STICKER_SPOTS = [

@@ -109,9 +109,13 @@ function fillRR(g, x, y, w, h, r, fill, stroke, lw = 2) {
  * Draws one line of text. opts: size, bold, color, align ('left'|'right'|'center'), maxW (shrinks, then «…»),
  * minSize, baseline ('alphabetic'|'middle'|'top'). Returns the drawn width.
  */
+// Smallest type the picture cards use. Discord shows a ~1000 px card at about half size, so anything under ~22 px
+// becomes unreadable in the chat; the cards' small labels are raised to this.
+let MIN_SIZE = 22;
+const sz = (n) => Math.max(n, MIN_SIZE);
 function text(g, str, x, y, o = {}) {
   str = plain(str);
-  let size = o.size || 24;
+  let size = sz(o.size || 24);
   const min = o.minSize || Math.max(12, size * 0.6);
   g.textBaseline = o.baseline || 'alphabetic';
   g.direction = isArabic(str) ? 'rtl' : 'ltr';
@@ -133,7 +137,7 @@ function text(g, str, x, y, o = {}) {
   g.direction = 'ltr';
   return w;
 }
-function measure(g, str, size, bold) { str = plain(str); g.direction = isArabic(str) ? 'rtl' : 'ltr'; g.font = font(size, bold); const w = g.measureText(String(str)).width; g.direction = 'ltr'; return w; }
+function measure(g, str, size, bold) { size = sz(size); str = plain(str); g.direction = isArabic(str) ? 'rtl' : 'ltr'; g.font = font(size, bold); const w = g.measureText(String(str)).width; g.direction = 'ltr'; return w; }
 
 /** Word-wraps to at most maxLines lines (the last one gets «…»). */
 function wrap(g, str, maxW, size, maxLines, bold) {
@@ -205,7 +209,7 @@ function seeded(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10
 
 function background(g, W, H, theme, accent) {
   const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, theme.bg[0]); grad.addColorStop(1, theme.bg[1]);
+  grad.addColorStop(0, theme.bg[0]); if (theme.bg[2]) grad.addColorStop(0.55, theme.bg[2]); grad.addColorStop(1, theme.bg[1]);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * 0.85, H * 0.1, 10, W * 0.85, H * 0.1, W * 0.7);
   glow.addColorStop(0, rgba(accent, theme.dark ? 0.28 : 0.22)); glow.addColorStop(1, rgba(accent, 0));
@@ -256,6 +260,15 @@ function background(g, W, H, theme, accent) {
       g.strokeStyle = rgba('#ffffff', 0.12);
       for (let i = 0; i < 9; i++) { const x = rnd() * W, y = rnd() * H, r = 10 + rnd() * 14; for (let a = 0; a < 3; a++) { const ang = a * Math.PI / 3; g.beginPath(); g.moveTo(x - Math.cos(ang) * r, y - Math.sin(ang) * r); g.lineTo(x + Math.cos(ang) * r, y + Math.sin(ang) * r); g.stroke(); } }
       break;
+    case 'bl': {               // BlBot's own: diagonal double lines + soft specks
+      g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 10;
+      for (const off of [-0.15, 0.55]) { g.beginPath(); g.moveTo(W * off, H); g.lineTo(W * off + H, 0); g.stroke(); }
+      g.strokeStyle = 'rgba(255,90,60,0.16)'; g.lineWidth = 3;
+      for (const off of [-0.12, 0.58]) { g.beginPath(); g.moveTo(W * off + 18, H); g.lineTo(W * off + H + 18, 0); g.stroke(); }
+      g.fillStyle = 'rgba(255,230,210,0.10)';
+      for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 1.8, 0, Math.PI * 2); g.fill(); }
+      break;
+    }
     case 'diag':
       for (let x = -H; x < W; x += 36) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
       break;

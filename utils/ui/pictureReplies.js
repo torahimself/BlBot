@@ -30,9 +30,23 @@ function textConvertible(p) {
 }
 const accentOf = (c) => (/^\s*(❌|⛔|🚫|⚠️)/u.test(c) ? 0xef4444 : /^\s*(✅|🎉|💰|🏆)/u.test(c) ? 0x22c55e : null);
 
+// An embed that shows one of the message's own attached pictures (like /event's progress card) is drawn as one
+// picture: the card with that image inside it.
+const fileName = (f) => (f && (f.name || (f.data && f.data.name))) || null;
+const fileBuf = (f) => (f && Buffer.isBuffer(f.attachment) ? f.attachment : null);
+function innerImage(p) {
+  if (!p || !Array.isArray(p.embeds) || p.embeds.length !== 1 || !p.files || p.files.length !== 1) return null;
+  const e = typeof p.embeds[0].toJSON === 'function' ? p.embeds[0].toJSON() : p.embeds[0];
+  const url = e && e.image && e.image.url;
+  const m = /^attachment:\/\/(.+)$/.exec(url || '');
+  if (!m || fileName(p.files[0]) !== m[1] || !fileBuf(p.files[0])) return null;
+  return fileBuf(p.files[0]);
+}
+
 function convertible(p) {
   if (!p || typeof p !== 'object' || p.textEmbeds) return false;
   if (!Array.isArray(p.embeds) || !p.embeds.length) return false;
+  if (innerImage(p)) return true;
   if (p.files && p.files.length) return false;
   if (p.flags && (Number(p.flags) & (1 << 15))) return false;         // Components V2 message
   const list = p.embeds.map(e => (e && typeof e.toJSON === 'function' ? e.toJSON() : e));
@@ -88,12 +102,22 @@ async function convert(interaction, payload, isEdit) {
     let n = 0;
     // One long embed → pages with ◀ ▶ buttons, so each picture stays readable in the chat.
     const rows = (payload.components || []).map(c => (c && typeof c.toJSON === 'function' ? c.toJSON() : c));
-    if (payload.embeds.length === 1 && rows.length < 5) {
+    if (payload.embeds.length === 1 && (rows.length < 5 || innerImage(payload))) {
       const e = typeof payload.embeds[0].toJSON === 'function' ? payload.embeds[0].toJSON() : payload.embeds[0];
       const thumb = e.thumbnail && e.thumbnail.url ? await R.loadAvatar(e.thumbnail.url) : null;
-      const rctx = { lang, bg, resolve, thumb };
+      const inner = innerImage(payload);
+      const image = inner ? await R.canvas().loadImage(inner) : null;
+      if (image) delete e.image;
+      const rctx = { lang, bg, resolve, thumb, image };
       const pages = await splitPages(e, rctx);
-      if (pages.length > 1) {
+      if (pages.length === 1 && image) {
+        const buf = await card.render(pages[0], { ...rctx, format: 'webp' });
+        if (!buf) return original;
+        const out = { ...payload, embeds: [], files: [{ attachment: buf, name: 'blbot-1.webp' }] };
+        if (isEdit) out.attachments = [];
+        return out;
+      }
+      if (pages.length > 1 && rows.length < 5) {
         const id = remember({ pages, rctx, owner: interaction.user ? interaction.user.id : null, rows });
         const buf = await card.render(pages[0], { ...rctx, format: 'webp' });
         if (!buf) return original;
@@ -132,28 +156,35 @@ async function fits(e, rctx) { return (await card.measure(e, rctx)).fits; }
 /** Splits a too-tall embed into pages: by fields when it has several, else by lines of its description. */
 async function splitPages(e, rctx) {
   if (await fits(e, rctx)) return [e];
+  // A card with its own picture: the picture gets page 1, the text follows on the next pages.
+  if (rctx.image) {
+    const rest = await splitPages({ ...e, title: e.title, _noImage: true }, { ...rctx, image: null });
+    const all = [{ color: e.color, _pictureOnly: true }, ...rest.map(p => ({ ...p, _noImage: true }))];
+    const n = Math.min(all.length, MAX_PAGES);
+    return all.slice(0, n).map((p, i) => (p._pictureOnly ? p : withPageFooter({ ...p, footer: e.footer }, i, n, rctx.lang)));
+  }
   const fields = e.fields || [];
   let chunks = [];
   if (fields.length >= 2) {
     let cur = [];
     for (const f of fields) {
-      const test = withPageFooter({ ...e, description: chunks.length ? undefined : e.description, fields: [...cur, f] }, 8, 9, rctx.lang);
+      const test = withPageFooter({ ...e, description: chunks.length ? undefined : e.description, fields: [...cur, f], _noImage: chunks.length > 0 }, 8, 9, rctx.lang);
       if (cur.length && !(await fits(test, rctx))) { chunks.push(cur); cur = [f]; } else cur.push(f);
     }
     if (cur.length) chunks.push(cur);
     chunks = chunks.slice(0, MAX_PAGES);
-    return chunks.map((fs, i) => withPageFooter({ ...e, description: i ? undefined : e.description, fields: fs }, i, chunks.length, rctx.lang));
+    return chunks.map((fs, i) => withPageFooter({ ...e, description: i ? undefined : e.description, fields: fs, _noImage: i > 0 }, i, chunks.length, rctx.lang));
   }
   const lines = String(e.description || '').split('\n');
   if (lines.length < 2 || /```/.test(e.description || '')) return [e];
   let cur = [];
   for (const l of lines) {
-    const test = withPageFooter({ ...e, description: [...cur, l].join('\n'), fields: chunks.length ? [] : fields }, 8, 9, rctx.lang);
+    const test = withPageFooter({ ...e, description: [...cur, l].join('\n'), fields: chunks.length ? [] : fields, _noImage: chunks.length > 0 }, 8, 9, rctx.lang);
     if (cur.length && !(await fits(test, rctx))) { chunks.push(cur); cur = [l]; } else cur.push(l);
   }
   if (cur.length) chunks.push(cur);
   chunks = chunks.slice(0, MAX_PAGES);
-  return chunks.map((ls, i) => withPageFooter({ ...e, description: ls.join('\n'), fields: i === chunks.length - 1 ? fields : [] }, i, chunks.length, rctx.lang));
+  return chunks.map((ls, i) => withPageFooter({ ...e, description: ls.join('\n'), fields: i === chunks.length - 1 ? fields : [], _noImage: i > 0 }, i, chunks.length, rctx.lang));
 }
 
 const store = new Map();          // page sets by id, kept an hour

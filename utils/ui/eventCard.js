@@ -15,7 +15,7 @@ async function eventCard(s, lang = 'ar') {
   const ev = s.ev, p = ev.points;
   const unit = lang === 'ar' ? (ev.unit && ev.unit.nameAr) || ev.unit.name : ev.unit.name;
   const showMe = s.phase !== 'upcoming';
-  const H = showMe ? 590 : 330;
+  const H = showMe ? 610 : 350;
   const { c, g } = R.newCanvas(W, H);
   const accent = '#e8b04a', red = '#c0392b', green = '#2ecc71';
 
@@ -59,10 +59,10 @@ async function eventCard(s, lang = 'ar') {
     const label = (lang === 'ar' ? { bronze: 'برونزي', silver: 'فضي', gold: 'ذهبي' }[t.key] : t.label) || t.label;
     const align = mx > bx + bw - 60 ? 'right' : mx < bx + 60 ? 'left' : 'center';
     const tx = align === 'right' ? bx + bw : align === 'left' ? bx : mx;
-    R.text(g, `${label} · ${nf(t.target)}`, tx, y + bh + 78, { size: 19, bold: true, align, color: reached ? '#b8f5cf' : '#e5e7eb' });
-    R.text(g, `${Math.round((t.target / goal) * 100)}%`, tx, y + bh + 100, { size: 16, align, color: '#9ca3af' });
+    R.text(g, `${label} · ${nf(t.target)}`, tx, y + bh + 82, { size: 19, bold: true, align, color: reached ? '#b8f5cf' : '#e5e7eb' });
+    R.text(g, `${Math.round((t.target / goal) * 100)}%`, tx, y + bh + 110, { size: 16, align, color: '#9ca3af' });
   }
-  y += bh + 128;
+  y += bh + 146;
   R.text(g, T(`${nf(s.community.participants)} members taking part · ${nf(s.community.qualified)} qualified (${p.qualifyAt}+ ${unit})`,
     `${nf(s.community.participants)} عضو مشارك · ${nf(s.community.qualified)} مؤهل (${p.qualifyAt}+ ${unit})`), W / 2, y, { size: 19, align: 'center', color: '#cbd5e1', maxW: W - 80 });
 

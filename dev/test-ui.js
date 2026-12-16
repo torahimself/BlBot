@@ -45,14 +45,14 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
     assert.strictEqual(themes.cleanAbout('x'.repeat(200)).length, 60);
     assert.strictEqual(themes.cleanAbout(null), '');
   });
-  await t('every theme has what the renderer needs (two background colours, a pattern, an accent)', () => {
+  await t('every theme has what the renderer needs (two or three background colours, a pattern, an accent)', () => {
     assert(themes.THEMES.length >= 6);
-    for (const th of themes.THEMES) { assert(th.id && th.label && th.emoji && th.bg.length === 2 && th.pattern && themes.parseHex(th.accent), th.id); }
+    for (const th of themes.THEMES) { assert(th.id && th.label && th.emoji && th.bg.length >= 2 && th.pattern && themes.parseHex(th.accent), th.id); }
     assert.strictEqual(new Set(themes.THEMES.map(x => x.id)).size, themes.THEMES.length, 'unique ids');
   });
   await t('defaults for a new member; unknown values in the database fall back safely', async () => {
     const p = await prefs.get('NEW');
-    assert.deepStrictEqual(p, { theme: 'midnight', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } });
+    assert.deepStrictEqual(p, { theme: 'bl', accent: null, shape: 'circle', layout: 'full', featured: null, about: '', bg: null, chips: [], sticker: null, frame: null, stickers: { size: 'm' } });
     await dbx.run("INSERT INTO ui_prefs (userId, theme, accent, shape, layout, featured, about) VALUES ('BAD', 'nope', 'zzz', 'blob', 'huge', NULL, NULL)");
     assert.deepStrictEqual(await prefs.get('BAD'), p);
   });
