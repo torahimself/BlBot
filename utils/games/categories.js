@@ -16,6 +16,7 @@
 // players (✅/❌ buttons). The majority decides; with no votes or a tie the dictionary decides.
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const scoreCard = require('./scoreCard.js');
 const cfg = require('./config.js');
 const rules = require('./categoryRules.js');
 
@@ -346,13 +347,10 @@ async function start(s) {
     }
 
     // End of the letter: this round's points, running totals.
-    const roundLines = s.ids.map(id => ({ id, pts: d.roundPts.get(id) || 0 })).sort((a, b) => b.pts - a.pts)
-      .map(r => `▫️ <@${r.id}> — **${num(r.pts)}**${d.left.has(r.id) ? ' 🚪' : ''}`).join('\n');
-    const totalLines = eligibleSorted(s).map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} <@${r.id}> — **${r.pts}**`).join('\n');
-    await s.channel.send({
-      embeds: [new EmbedBuilder().setColor(0x5865F2).setTitle(s.T(`📋 Results for ${letter} (${n + 1}/${d.letters.length})`, `📋 نتائج حرف ${letter} (${n + 1}/${d.letters.length})`))
-        .addFields({ name: s.T('This round', 'نقاط هذه الجولة'), value: roundLines.slice(0, 1000) || '—' }, { name: s.T('Total', 'المجموع'), value: totalLines.slice(0, 1000) || '—' })],
-      allowedMentions: { parse: [] },
+    // The round's points as a picture: profile picture, total, and +points this round.
+    await scoreCard.sendScores(s, {
+      title: s.T(`Results for ${letter}`, `نتائج حرف ${letter}`), subtitle: s.T(`Round ${n + 1}/${d.letters.length}`, `الجولة ${n + 1}/${d.letters.length}`), emoji: '📋',
+      list: eligibleSorted(s).map(r => ({ id: r.id, points: r.pts, delta: d.roundPts.get(r.id) || 0, out: d.left.has(r.id) })),
     }).catch(() => {});
     if (n + 1 < d.letters.length) d.letterIdx = n + 1;       // so the next board shows the next letter
     else d.letterIdx = d.letters.length;
@@ -366,14 +364,10 @@ async function start(s) {
   const rows = eligibleSorted(s);
   const top = Math.max(...alive.map(id => d.totals.get(id) || 0));
   const winners = top > 0 ? alive.filter(id => (d.totals.get(id) || 0) === top) : [];
-  const board = rows.map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} <@${r.id}> — **${r.pts}**${d.left.has(r.id) ? ' 🚪' : ''}`).join('\n');
+  const list = rows.map(r => ({ id: r.id, points: r.pts, out: d.left.has(r.id) }));
   const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
   if (!fin) return;
-  await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
-      .setDescription(`${stopNote ? stopNote + '\n\n' : ''}${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
-    allowedMentions: { parse: [] },
-  }).catch(() => {});
+  await scoreCard.sendScores(s, { title: s.T('Game over', 'انتهت اللعبة'), subtitle: s.title, emoji: '🏁', list, content: `${stopNote ? stopNote + '\n' : ''}${scoreCard.winnersLine(s, winners)}${fin.noteText}` }).catch(() => {});
 }
 
 module.exports = {

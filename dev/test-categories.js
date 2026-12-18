@@ -341,17 +341,23 @@ const text = (s) => s.channel.sent.map(m => (m.content || '') + ' ' + (m.embeds 
   });
   await t('end of each letter: round summary + running totals; end of game: final board and winner', async () => {
     tune();
-    const { s, finish } = await play(['A', 'B', 'C'], good);
+    // The summaries are score pictures now (utils/games/scoreCard.js): watch what they are asked to draw.
+    const scoreCard = require('../utils/games/scoreCard.js');
+    const calls = []; const real = scoreCard.sendScores;
+    scoreCard.sendScores = (s, o) => { calls.push(o); return real(s, o); };
+    let s, finish;
+    try { ({ s, finish } = await play(['A', 'B', 'C'], good)); } finally { scoreCard.sendScores = real; }
     restore();
-    const summaries = s.channel.sent.filter(m => (m.embeds || []).some(e => /نتائج حرف/.test(e.toJSON().title || '')));
+    const summaries = calls.filter(o => /نتائج حرف/.test(o.title));
     assert.strictEqual(summaries.length, 5, 'one summary per letter');
-    const last = summaries[4].embeds[0].toJSON();
-    assert.strictEqual(last.fields[0].name, 'نقاط هذه الجولة'); assert.strictEqual(last.fields[1].name, 'المجموع');
-    const sumRound = (e) => e.toJSON().fields[0].value.match(/\*\*\+?(\d+)\*\*/g).map(x => Number(x.replace(/\D/g, ''))).reduce((a, b) => a + b, 0);
-    summaries.forEach(m => assert.strictEqual(sumRound(m.embeds[0]), 50, 'each letter hands out 5 × 10'));
+    assert(summaries.every(o => o.list.every(r => r.delta != null)), 'each row shows this round\'s points');
+    summaries.forEach(o => assert.strictEqual(o.list.reduce((a, r) => a + r.delta, 0), 50, 'each letter hands out 5 × 10'));
+    const last = summaries[4].list;
+    assert(last.every((r, i) => !i || last[i - 1].points >= r.points), 'sorted by total');
+    assert(s.channel.sent.some(m => m.files && m.files.some(f => f.name === 'scores.webp')) || s.channel.sent.some(m => (m.embeds || []).some(e => /نتائج حرف/.test((e.toJSON ? e.toJSON() : e).title || ''))), 'posted');
     const top = Math.max(...s.data.totals.values());
     assert(finish.winners.every(id => s.data.totals.get(id) === top), 'winners = highest total');
-    assert(/انتهت اللعبة/.test(text(s)));
+    assert(calls.some(o => /انتهت اللعبة/.test(o.title)), 'final board');
   });
   await t('no stale timers: after the game ends nothing is left running', async () => {
     tune();

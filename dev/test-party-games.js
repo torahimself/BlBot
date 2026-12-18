@@ -407,6 +407,7 @@ async function lobby(def, host, bet, ch) {
     }
     Object.assign(c, keep); c.letters.splice(0, c.letters.length, ...keep.letters);
     assert.strictEqual(session.sessions.size, 0, 'game finished');
+    for (let i = 0; i < 100 && (await bal('A')) + (await bal('B')) !== 20000; i++) await sleep(20);   // the pot is paid just after the session closes
     const a = await bal('A'), b = await bal('B');
     assert.strictEqual(a + b, 20000, 'conserved');
     assert.strictEqual(a, 10200); assert.strictEqual(b, 9800);

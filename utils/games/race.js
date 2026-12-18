@@ -5,10 +5,9 @@
 const { EmbedBuilder } = require('discord.js');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-function scoreboard(s) {
-  const rows = s.ids.map(id => ({ id, pts: s.data.scores.get(id) || 0 })).sort((a, b) => b.pts - a.pts);
-  return rows.map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} ${s.mention(r.id)} — **${r.pts}**`).join('\n');
-}
+const scoreCard = require('./scoreCard.js');
+const standings = (s) => s.ids.map(id => ({ id, points: s.data.scores.get(id) || 0 })).sort((a, b) => b.points - a.points);
+function scoreboard(s) { return scoreCard.textBoard(s, standings(s)); }
 
 // makeRound(index, total, session) — the session is passed so a game never shares state between two channels.
 function makeRace({ type, title, titleEn, emoji, color, blurb, blurbEn, c, intro, introEn, makeRound }) {
@@ -47,14 +46,10 @@ function makeRace({ type, title, titleEn, emoji, color, blurb, blurbEn, c, intro
 
     const top = Math.max(0, ...s.data.scores.values());
     const winners = top > 0 ? s.ids.filter(id => (s.data.scores.get(id) || 0) === top) : [];
-    const board = scoreboard(s);
+    const list = standings(s);
     const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
     if (!fin) return;
-    await s.channel.send({
-      embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
-        .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
-      allowedMentions: { parse: [] },
-    });
+    await scoreCard.sendScores(s, { title: s.T('Game over', 'انتهت اللعبة'), subtitle: s.title, emoji: '🏁', list, content: `${scoreCard.winnersLine(s, winners)}${fin.noteText}` });
   }
 
   // Synchronous on purpose: two answers in the same instant are handled strictly in arrival order.

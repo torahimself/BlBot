@@ -97,7 +97,13 @@ class Session {
       new ButtonBuilder().setCustomId(`pg:${this.id}:start`).setLabel(T('Start', 'ابدأ')).setEmoji('▶️').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId(`pg:${this.id}:cancel`).setLabel(T('Cancel', 'إلغاء')).setStyle(ButtonStyle.Danger),
     );
-    return { embeds: [embed], components: [row], allowedMentions: { parse: [] } };
+    // The small picture that explains the game sits inside the embed. The first post uploads it; later edits
+    // point at the picture already on the message, so a join / leave only changes the text.
+    const out = { embeds: [embed], components: [row], allowedMentions: { parse: [] }, textEmbeds: true };
+    const posted = this.message && this.message.embeds && this.message.embeds[0] && this.message.embeds[0].image && this.message.embeds[0].image.url;
+    if (posted) embed.setImage(posted);
+    else if (this.rulesPic) { embed.setImage('attachment://rules.webp'); out.files = [{ attachment: this.rulesPic, name: 'rules.webp' }]; }
+    return out;
   }
 
   async refreshLobby() {
@@ -191,7 +197,7 @@ class Session {
     if (this.message) await this.message.edit({
       embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(`${this.def.emoji} ${this.title}`)
         .setDescription(`${this.T('🚀 **The game has started!**', '🚀 **بدأت اللعبة!**')}\n👥 ${this.ids.map(i => this.mention(i)).join(' ')}\n${this.bet > 0 ? this.T(`💰 Pot: **${this.bet * this.players.size}** coins`, `💰 الجائزة: **${this.bet * this.players.size}** عملة`) : this.T('🆓 Free game', '🆓 لعب مجاني')}`)],
-      components: [], allowedMentions: { parse: [] },
+      components: [], attachments: [], allowedMentions: { parse: [] }, textEmbeds: true,
     }).catch(() => {});
     this.status = 'running';
     try {
@@ -225,7 +231,7 @@ class Session {
     await this.release();
     for (const id of ids) await this.refundOne(id).catch((e) => console.error('[Party] refund failed:', e));
     const text = `❌ **${this.title}** — ${reason}${this.bet > 0 ? this.T('\n💸 All bets were refunded.', '\n💸 تم إرجاع الرهانات.') : ''}`;
-    if (wasLobby && this.message) await this.message.edit({ content: text, embeds: [], components: [] }).catch(() => {});
+    if (wasLobby && this.message) await this.message.edit({ content: text, embeds: [], components: [], attachments: [] }).catch(() => {});
     else await this.channel.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {});
   }
 
@@ -327,6 +333,7 @@ async function create({ type, def, interaction, bet = 0, options = {}, lang = nu
     sessions.delete(s.id); byChannel.delete(channel.id);
     return { ok: false, error: joined.error };
   }
+  s.rulesPic = await require('./scoreCard.js').rulesCard(s);
   try {
     s.message = await interaction.editReply(s.lobbyPayload());
   } catch (err) {

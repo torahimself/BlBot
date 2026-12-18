@@ -42,10 +42,8 @@ function roundEmbed(q, n, total, hintLevel, withMap = false, lang = 'ar') {
   return e;
 }
 
-function scoreboard(s) {
-  const rows = s.ids.map(id => ({ id, pts: s.data.scores.get(id) || 0 })).sort((a, b) => b.pts - a.pts);
-  return rows.map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} ${s.mention(r.id)} — **${r.pts}**`).join('\n');
-}
+const scoreCard = require('./scoreCard.js');
+const standings = (s) => s.ids.map(id => ({ id, points: s.data.scores.get(id) || 0 })).sort((a, b) => b.points - a.points);
 
 const mapLink = (im) => (im.lat != null ? `https://www.google.com/maps?q=${im.lat},${im.lon}` : null);
 
@@ -121,40 +119,39 @@ async function start(s) {
 
   const top = Math.max(0, ...s.data.scores.values());
   const winners = top > 0 ? s.ids.filter(id => (s.data.scores.get(id) || 0) === top) : [];
-  const board = scoreboard(s);
+  const list = standings(s);
   const fin = await s.finish({ winners, active: s.ids.filter(id => s.players.get(id).active) });
   if (!fin) return;
-  await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(s.T('🏁 Game over', '🏁 انتهت اللعبة'))
-      .setDescription(`${board}\n\n${winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز')}${fin.noteText}`)],
-    allowedMentions: { parse: [] },
-  }).catch(() => {});
+  await scoreCard.sendScores(s, { title: s.T('Game over', 'انتهت اللعبة'), subtitle: s.title, emoji: '🏁', list, content: `${scoreCard.winnersLine(s, winners)}${fin.noteText}` }).catch(() => {});
 }
 
 async function showResult(s, cur, rows, n, total) {
   const q = cur.q, truth = q.image;
   const link = mapLink(truth);
   const guessed = rows.filter(r => r.pin);
-  const lines = guessed.map((r, k) => `${NUM[k] || '▫️'} ${s.mention(r.id)} — ${r.pin.label} · ${r.right ? s.T('✅ **right!**', '✅ **صحيح**') : (r.km != null ? s.T(`**${score.formatKm(r.km, 'en')}** from the real spot`, `**${score.formatKm(r.km)}** عن المكان الحقيقي`) : '')} · **+${r.pts}**`);
-  const silent = rows.filter(r => !r.pin).map(r => s.mention(r.id));
-  if (silent.length) lines.push(s.T(`💤 ${silent.join(' ')} — no country picked (+0)`, `💤 ${silent.join(' ')} — لم يختاروا دولة (+0)`));
-
   const both = s.lang === 'en' ? `${q.country.en} · ${q.country.ar}` : `${q.country.ar} · ${q.country.en}`;
-  const embed = new EmbedBuilder().setColor(guessed.length ? 0x2ECC71 : 0xE67E22)
-    .setTitle(s.T(`✅ Answer: ${both} ${q.country.flag} — round ${n}/${total}`, `✅ الجواب: ${both} ${q.country.flag} — الجولة ${n}/${total}`))
-    .setDescription(`${lines.join('\n') || s.T('Nobody picked a country.', 'لم يختر أحد دولة.')}${link ? s.T(`\n\n🌍 [The real spot on the map](${link})${truth.page ? ` · [the photo](${truth.page})` : ''}`, `\n\n🌍 [الموقع الحقيقي على الخريطة](${link})${truth.page ? ` · [الصورة](${truth.page})` : ''}`) : ''}`);
+  // The round's points as a picture: profile picture, the country they picked and how far off, +points, total.
+  const noteOf = (r) => (!r.pin ? s.T('no country picked', 'لم يختر دولة')
+    : `${r.pin.label} · ${r.right ? s.T('right!', 'صحيح') : (r.km != null ? score.formatKm(r.km, s.lang) : '')}`);
+  const list = rows.map(r => ({ id: r.id, points: s.data.scores.get(r.id) || 0, delta: r.pts, note: noteOf(r) }));
 
-  const payload = { embeds: [embed], allowedMentions: { parse: [] } };
+  const embed = new EmbedBuilder().setColor(guessed.length ? 0x2ECC71 : 0xE67E22)
+    .setDescription(link ? s.T(`🌍 [The real spot on the map](${link})${truth.page ? ` · [the photo](${truth.page})` : ''}`, `🌍 [الموقع الحقيقي على الخريطة](${link})${truth.page ? ` · [الصورة](${truth.page})` : ''}`) : null);
+  const files = [];
   if (guessed.length && truth.lat != null) {
     let png = null;
     try { png = geoMap.render(truth, guessed.map(r => r.pin)); } catch (err) { console.error('[Geo] map render failed:', err.message); }
     if (png) {
-      payload.files = [new AttachmentBuilder(png, { name: 'geo-result.png' })];
+      files.push(new AttachmentBuilder(png, { name: 'geo-result.png' }));
       embed.setImage('attachment://geo-result.png');
-      embed.setFooter({ text: s.T('⭐ the real spot · numbers = pin order', '⭐ الموقع الحقيقي · الأرقام = ترتيب الدبابيس') });
+      embed.setFooter({ text: s.T('⭐ the real spot · pin numbers follow the score list', '⭐ الموقع الحقيقي · أرقام الدبابيس بترتيب قائمة النقاط') });
     }
   }
-  await s.channel.send(payload).catch(async () => { await s.channel.send({ embeds: [embed.setImage(null)], allowedMentions: { parse: [] } }).catch(() => {}); });
+  const embeds = embed.data.description || embed.data.image ? [embed] : [];
+  await scoreCard.sendScores(s, {
+    title: s.T(`Round ${n}/${total}`, `الجولة ${n}/${total}`), subtitle: s.T(`Answer: ${both}`, `الجواب: ${both}`), emoji: '📍', list,
+    content: s.T(`✅ **Answer:** ${both} ${q.country.flag}`, `✅ **الجواب:** ${both} ${q.country.flag}`), embeds, files,
+  }).catch(async () => { await s.channel.send({ content: s.T(`✅ **Answer:** ${both} ${q.country.flag}`, `✅ **الجواب:** ${both} ${q.country.flag}`), allowedMentions: { parse: [] } }).catch(() => {}); });
 }
 
 /** A short notice that removes itself, so the channel stays clean. */

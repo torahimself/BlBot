@@ -272,6 +272,10 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
   }
   const waitRound = async (s) => { for (let i = 0; i < 100 && !(s.data.current && !s.data.current.resolved); i++) await sleep(30); assert(s.data.current, 'round open'); return s.data.current; };
   const say = async (ch, uid, text) => { const m = mkMessage(ch, uid, text); await games.handleMessage(m); await sleep(40); return m; };
+  // Round results are now a score picture (utils/games/scoreCard.js): watch what it is asked to draw.
+  const scoreCard = require('../utils/games/scoreCard.js');
+  const scoreCalls = []; const realSend = scoreCard.sendScores;
+  scoreCard.sendScores = (s, o) => { scoreCalls.push(o); return realSend(s, o); };
   const resultMsg = (ch, n) => ch.sent.filter(m => m.embeds && m.embeds[0] && m.embeds[0].data && /الجواب/.test(m.embeds[0].data.title || ''))[n];
 
   const other = (code) => countries.COUNTRIES.find(c => c.code !== code && c.code !== 'US' && GEO[c.code]);
@@ -309,15 +313,17 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     // D is silent; the round runs to its time limit
     for (let i = 0; i < 200 && session.sessions.size; i++) await sleep(50);
     assert.strictEqual(session.sessions.size, 0, 'finished');
-    const text = resultMsg(ch, 0).embeds[0].data.description;
+    const round = scoreCalls.filter(o => o.list.some(r => r.delta != null))[0];
+    const text = JSON.stringify(round.list);
     const kmB = score.haversineKm(truth.lat, truth.lon, ...GEO[X.code].points[0]);
     const ptsB = Math.min(39, score.pointsFor(kmB));
-    assert(/\+40/.test(text) && text.indexOf('<@A>') < text.indexOf('<@B>'), 'A first with +40: ' + text);
-    assert(new RegExp('\\+' + ptsB + '(\\*\\*|\\s|$)').test(text.split('\n').find(l => l.includes('<@B>'))), `B gets ${ptsB}: ` + text);
-    assert(/لم يختاروا دولة/.test(text) && text.includes('<@C>') && text.includes('<@D>'), 'silent players listed with +0');
+    assert(/الجواب/.test(round.subtitle), 'the answer is named');
+    assert(round.list[0].id === 'A' && round.list[0].delta === 40 && round.list[1].id === 'B', 'A first with +40: ' + text);
+    assert.strictEqual(round.list[1].delta, ptsB, `B gets ${ptsB}: ` + text);
+    assert(round.list.filter(r => /لم يختر دولة/.test(r.note)).map(r => r.id).sort().join() === 'C,D', 'silent players listed with +0: ' + text);
     assert.strictEqual(s.data.scores.get('A'), 40); assert.strictEqual(s.data.scores.get('B'), ptsB); assert(ptsB < 40);
     assert.strictEqual(s.data.scores.get('C'), 0); assert.strictEqual(s.data.scores.get('D'), 0);
-    if (geoMap.canvas()) assert(resultMsg(ch, 0).files && resultMsg(ch, 0).files[0], 'map attached');
+    if (geoMap.canvas()) assert(round.files && round.files[0], 'map attached');
     assert.strictEqual(await bal('A'), 10000 - 100 + 400, 'A wins the pot of 4 × 100');
     assert.strictEqual((await bal('A')) + (await bal('B')) + (await bal('C')) + (await bal('D')), 40000, 'coins conserved');
     G.rounds = 2; G.roundMs = 3000;

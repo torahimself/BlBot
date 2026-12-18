@@ -245,15 +245,19 @@ function wrap(interaction, command) {
 
 // ── messages the bot posts in the game channels (the «.» games) ──────────────
 // discord.js sends Message#reply through channel.send, so patching send + Message#edit covers every game message.
-// Only the game channels are touched (and a send that passes `pictures: true`), so logs, X posts and video links
-// keep their normal look. The background: the member being answered, else the default gradient.
+// Only a send that passes `pictures: true` is touched, so game turns, logs, X posts and video links keep their
+// normal look. The background: the member being answered, else the default gradient.
 let installed = false;
 function installChannelPictures(channelIds) {
   if (installed || OFF) return;
   installed = true;
   const ids = new Set(channelIds || []);
   const { BaseGuildTextChannel, Message } = require('discord.js');
-  const want = (ch, p) => (p && typeof p === 'object' && p.pictures === true) || (ch && ids.has(ch.id));
+  // Game channels used to turn every message into a picture; now a game draws its own pictures only where they
+  // help (the lobby's rules card, the score boards in utils/games/scoreCard.js) and the rest is plain chat text.
+  // A single message can still ask for a picture with `pictures: true`.
+  void ids;
+  const want = (ch, p) => !!(p && typeof p === 'object' && p.pictures === true);
   const src = (ch, user) => ({ user: user || null, guild: ch.guild, client: ch.client, locale: null });
   const send = BaseGuildTextChannel.prototype.send;
   BaseGuildTextChannel.prototype.send = async function (payload) {
