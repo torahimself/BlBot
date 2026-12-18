@@ -425,8 +425,8 @@ async function checkExpiredRoles(client, logChannelId) {
           // works regardless of DM interaction settings.
           owner.send({
             content: ar
-              ? `⚠️ رتبتك <@&${row.roleId}> ستنتهي خلال أقل من 24 ساعة.\n\nلتمديدها 30 يومًا أخرى (**${ROLE_PRICE}** عملة)، استخدم \`/extendrole\` في <#1464140979148689550>.`
-              : `⚠️ Your role <@&${row.roleId}> expires in less than 24 hours.\n\nTo extend it for another 30 days (**${ROLE_PRICE}** coins), run \`/extendrole\` in <#1464140979148689550>.`,
+              ? `⚠️ رتبتك <@&${row.roleId}> ستنتهي خلال أقل من 24 ساعة.\n\nلتمديدها 30 يومًا أخرى (**${ROLE_PRICE}** عملة)، استخدم \`/extendrole\` في <#${require('../cmdChannel.js').ID}>.`
+              : `⚠️ Your role <@&${row.roleId}> expires in less than 24 hours.\n\nTo extend it for another 30 days (**${ROLE_PRICE}** coins), run \`/extendrole\` in <#${require('../cmdChannel.js').ID}>.`,
           }).catch(() => {});
         }
       }

@@ -2,7 +2,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { addMemberToRole, getActiveRoleForOwner } = require('../../utils/economy/shopManager.js');
 const i18n = require('../../utils/i18n.js');
 const roleText = require('../../utils/economy/roleText.js');
-const allowedChannels = ['1415933682748751923', '1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 module.exports = {
     data: new SlashCommandBuilder()

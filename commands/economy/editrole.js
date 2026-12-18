@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const db = require('../../utils/economy/database.js');
 const i18n = require('../../utils/i18n.js');
-const allowedChannels = ['1415933682748751923', '1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 module.exports = {
     data: new SlashCommandBuilder()

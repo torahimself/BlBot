@@ -1,6 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const gifting = require('../../utils/economy/gifting.js');
-const allowedChannels = ['1415933682748751923', '1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 const num = (n) => Number(n).toLocaleString('en-US');
 const HOW = {
@@ -79,7 +79,7 @@ module.exports = {
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
         if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(T(`❌ This command can only be used in <#1415933682748751923> or <#1464140979148689550>.`, `❌ هذا الأمر يُستخدم فقط في <#1415933682748751923> أو <#1464140979148689550>.`));
+            return interaction.editReply(i18n.onlyIn(i18n.of(interaction), allowedChannels));
         }
         const sub = interaction.options.getSubcommand();
         const to = interaction.options.getUser('user');

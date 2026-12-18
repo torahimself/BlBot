@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require('discord.js');
 const buyMenu = require('../../utils/economy/buyMenu.js');
 const i18n = require('../../utils/i18n.js');
-const allowedChannels = ['1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 // /buy replaces /buyrole: one menu for the custom role and the time-limited seasonal shop.
 module.exports = {

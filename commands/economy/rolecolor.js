@@ -2,7 +2,7 @@ const { SlashCommandBuilder } = require('discord.js');
 const { getActiveRoleForOwner, setRoleColorStyle, roleColorStyle, guildHasEnhancedColors, intToHex } = require('../../utils/economy/shopManager.js');
 const i18n = require('../../utils/i18n.js');
 const roleText = require('../../utils/economy/roleText.js');
-const allowedChannels = ['1415933682748751923', '1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 // /rolecolor — switch your custom role between Solid, Gradient and Holographic. Free.
 module.exports = {

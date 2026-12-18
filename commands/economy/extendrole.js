@@ -5,7 +5,7 @@ const db = require('../../utils/economy/database.js');
 
 const i18n = require('../../utils/i18n.js');
 const roleText = require('../../utils/economy/roleText.js');
-const allowedChannels = ['1464140979148689550'];
+const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 const EXPIRATION_WARNING_MS = 24 * 60 * 60 * 1000; // matches shopManager's warning window
 
 module.exports = {

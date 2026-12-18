@@ -19,8 +19,8 @@ const guild = { id: 'g1', name: 'BL', members: { cache: members, fetch: members.
 function fake(cmd, opts = {}) {
   const sent = [];
   const it = {
-    commandName: cmd, user: me, member: mem(me), guild, guildId: 'g1', channelId: '1415933682748751923',
-    channel: { id: '1415933682748751923', send: async (p) => { sent.push(p); return { edit: async () => {}, createMessageComponentCollector: () => ({ on() {} }) }; }, permissionsFor: () => ({ has: () => true }) },
+    commandName: cmd, user: me, member: mem(me), guild, guildId: 'g1', channelId: '1358338555549712526',
+    channel: { id: '1358338555549712526', send: async (p) => { sent.push(p); return { edit: async () => {}, createMessageComponentCollector: () => ({ on() {} }) }; }, permissionsFor: () => ({ has: () => true }) },
     client: { users: { cache: new Collection([[me.id, me], [other.id, other]]), fetch: async (id) => (id === other.id ? other : me) }, channels: { cache: new Collection() }, user: { id: '999' } },
     memberPermissions: new PermissionsBitField(PermissionsBitField.All), locale: lang === 'ar' ? 'ar' : 'en-US',
     deferred: true, replied: false,
