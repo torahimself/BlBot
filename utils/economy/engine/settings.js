@@ -9,14 +9,17 @@
 
 const config = require('../../../config.js');
 
-// Channels that never earn text coins / event points. Defaults to the channels
-// you already exclude from the attachment counter and statp scans (reports,
-// logs, command channels). Add more IDs here if needed.
-const excludedChannelIds = [...new Set([
-  ...((config.attachmentCounter && config.attachmentCounter.excludedChannels) || []),
-  ...((config.statp && config.statp.excludedChannels) || []),
-])];
-
+// Channels that never earn text coins / event points (reports, logs, command
+// channels). These used to come from the old statm/statp settings in
+// config.js; add more IDs here if needed.
+const excludedChannelIds = [
+  '1390114909634957312',
+  '1364197015378198528',
+  '1409520434466263100',
+  '1437817609587523674',
+  '1380147485053423626',
+  '1520073343137616083',
+];
 const settings = {
   // Weeks start on Sunday 00:00 in this timezone; "days" for the 30-day
   // rolling window are days in this timezone too. (Riyadh has no DST.)

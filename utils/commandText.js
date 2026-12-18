@@ -50,9 +50,8 @@ const AR = {
   '/warn reason': 'سبب التحذير',
   '/warn evidence': 'اختياري: دليل على التحذير',
   '/rotation-status': 'حالة تدوير القنوات ومعلومات البوت',
-  '/counter-status': 'حالة البوت ومواعيد التقارير القادمة',
-  "/statp": 'تقرير statp الشهري',
-  '/statsm': 'إنشاء تقرير الوسائط الشهري',
+  '/counter-status': 'غرف الوسائط: المسح القادم وأكثر الناشرين',
+  '/counter-status preview': 'أرسل الترتيب الحالي بالخاص (بدون تصفير)',
 
   // ── members ──
   '/addmember': 'أضف عضوًا إلى رتبتك الخاصة (1000 عملة)',
@@ -155,7 +154,6 @@ const EN_SHORT = {
   "/rolecolor": "Role colour: solid, gradient or holographic (free)",
   "/rolecolor color": "First colour, e.g. #FF8A1F (empty = keep)",
   "/rolecolor color2": "Second colour, e.g. #FFD36B (empty = lighter)",
-  "/statp": "Monthly statp report",
   "/settings": "Your settings: language and drop DMs",
 };
 

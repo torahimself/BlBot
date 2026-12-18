@@ -17,79 +17,27 @@ module.exports = {
     rotationInterval: 24 * 60 * 60 * 1000,
   },
 
-  // Attachment counter system config
-  attachmentCounter: {
-    // Categories to scan (all text channels in these categories will be scanned)
-    categoriesToScan: [
-      "1357360836229730537",  // category 1
-      "1357342267081359380",  // category 2
+  // Media rooms (utils/mediaRooms.js): these forums are wiped every few days,
+  // like the daily chat above. Before a room (or the daily chat) is wiped, each
+  // member's media posts in it (attachment, video, GIF or link) are added to the
+  // month's totals. At 1 AM Riyadh on the 1st, the month's top posters across
+  // all rooms are sent by DM to reportUserId, then the totals start again at zero.
+  mediaRooms: {
+    enabled: true,
+    serverId: "1357219315820269578",
+    rooms: [
+      { id: "1583521087197810828", everyDays: 2 },
+      { id: "1583521285374345288", everyDays: 2 },
+      { id: "1583521063550197870", everyDays: 3 },
+      { id: "1583521266101395638", everyDays: 3 },
     ],
-    // Individual channels/forums scanned directly, in addition to the
-    // categories above (e.g. forums that live outside the scanned categories)
-    additionalChannels: [
-      "1501688044892196965",
-    ],
-    // Channels to exclude from scanning (even if they're in the above categories)
-    excludedChannels: [
-      "1390114909634957312",
-      "1364197015378198528",
-      "1409520434466263100",
-      "1437817609587523674",
-      "1380147485053423626"
-    ],
-    // Roles to track (only count attachments from these roles)
-    trackedRoles: [
-      "1357406949989155079",
-      "1429900051223806122",
-      "1429899952699474112",
-      "1429900133268721796",
-      "1357421725481959565",
-      "1407774752319344763",
-      "1357281801940369418"
-    ],
-    // Report channel
-    reportChannel: "1435870655508774972",
-    // Monthly auto-report: 1:00 AM Riyadh time on the 1st of every month
-    monthlySchedule: "0 1 1 * *",
-    timezone: "Asia/Riyadh",
-  },
-
-  // Statp system config — targeted monthly per-member report
-  statp: {
-    // Individual channels/forums scanned directly (in addition to any
-    // category-based channels below).
-    channels: [
-      "1364390818970079272",
-      "1364717468781908159",
-      "1364663053039435786",
-      "1428049269360955463",
-      "1428050046590390313",
-      "1357350344681717940",
-      "1428052930837090334",
-      "1357494760012779670",
-      "1357525159279333557",
-    ],
-    // Categories to scan (all text + forum channels inside each will be scanned)
-    categories: [
-      "1358456147191005336",  // Boosters category (working)
-      "1364189917412069457",  // Premium category (forums: ᴘ・ᴀʀᴀʙ, ᴍᴀɴɢᴀ, ʜᴇɴᴛᴀɪ, etc.)
-    ],
-    // Channels to exclude even if they're inside a scanned category or in
-    // the explicit channels list above.
-    excludedChannels: [
-      "1390114909634957312",
-      "1409520434466263100",
-      "1364197015378198528",
-      "1437817609587523674",
-      "1520073343137616083",
-    ],
-    // Only scan members who have this role
-    trackedRole: "1407774752319344763",
-    // Where to send the monthly statp report
-    reportChannel: "1437817609587523674",
-    // Monthly auto-report: 1:00 AM Riyadh time on the 1st of every month
-    monthlySchedule: "0 1 1 * *",
-    timezone: "Asia/Riyadh",
+    // Also count media in the daily Shat al-Fasad chat before each daily rotation.
+    countDailyRotation: true,
+    // Rotation time, Riyadh hour (same as the daily rotation).
+    hourRiyadh: 6,
+    // Who gets the monthly DM (temporary, change it here).
+    reportUserId: "1498610562819690616",
+    topCount: 5,
   },
 
   // Jail system config

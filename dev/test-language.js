@@ -74,7 +74,7 @@ function mkInteraction(userId, extra = {}) {
     const it = mkInteraction('HE'); await help.execute(it);
     const en = json(it.calls[0][1]);
     assert(!hasArabic(en.replace(/العربية/g, '')), 'English help has Arabic text');
-    for (const staff of ['/jail', '/warn', '/givecoins', '/removecoins', '/econdebug', '/statp']) assert(!en.includes(staff), staff);
+    for (const staff of ['/jail', '/warn', '/givecoins', '/removecoins', '/econdebug', '/counter-status']) assert(!en.includes(staff), staff);
     const b = mkInteraction('HE', { customId: 'help:ar:HE:home' }); await help.handle(b);
     assert(hasArabic(json(b.calls[0][1])));
   });

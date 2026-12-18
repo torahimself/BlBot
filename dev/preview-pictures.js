@@ -45,7 +45,7 @@ const RUNS = [
   ['myrole', {}], ['dice', { amount: 100, number: 2 }], ['roulette', { amount: 100, color: 'red' }],
   ['gift', { user: other }], ['trade', { user: other, amount: 100 }], ['coinflip', { user: other }],
   ['givecoins', { user: other, amount: 500 }], ['removecoins', { user: other, amount: 100 }], ['warn', { user: other, reason: 'spam' }],
-  ['userhistory', { user: other }], ['jailhistory', { user: other }], ['econdebug', { user: other }], ['statp', {}], ['statsm', {}],
+  ['userhistory', { user: other }], ['jailhistory', { user: other }], ['econdebug', { user: other }],
   ['counter-status', {}], ['rotation-status', {}], ['debugroleexpiry', {}],
 ];
 

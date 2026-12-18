@@ -2,11 +2,6 @@ const { REST, Routes } = require('discord.js');
 const config = require('../config.js');
 const commandHandler = require('../handlers/commandHandler');
 const rotationSystem = require('../utils/rotationSystem');
-const AttachmentCounter = require('../utils/attachmentCounter');
-const ReportGenerator = require('../utils/reportGenerator');
-const StatpScanner = require('../utils/statpScanner');
-const StatpReportGenerator = require('../utils/statpReportGenerator');
-const Scheduler = require('../utils/scheduler');
 const { checkExpiredRoles } = require('../utils/economy/shopManager.js');
 const economyEngine = require('../utils/economy/engine');
 const { startTracker } = require('../utils/twitterTracker.js');
@@ -42,27 +37,11 @@ module.exports = {
       console.error('❌ Error starting rotation system:', error);
     }
 
-    // Start attachment counter + statp systems
+    // Media rooms: forums wiped every 2-3 days, monthly top posters by DM (config.mediaRooms)
     try {
-      const attachmentCounter   = new AttachmentCounter(client);
-      const reportGenerator     = new ReportGenerator(client);
-      const statpScanner        = new StatpScanner(client);
-      const statpReportGenerator = new StatpReportGenerator(client);
-
-      const scheduler = new Scheduler(
-        client,
-        attachmentCounter,
-        reportGenerator,
-        statpScanner,
-        statpReportGenerator,
-        config
-      );
-
-      client.scheduler = scheduler;
-      scheduler.scheduleReports(); // schedules the combined statm → statp monthly run
-      console.log('📊 Attachment counter & statp systems activated (statm → statp, sequential, 1st of each month, 1 AM Riyadh)');
+      require('../utils/mediaRooms').start(client);
     } catch (error) {
-      console.error('❌ Error starting attachment counter system:', error);
+      console.error('❌ Error starting media rooms:', error);
     }
 
     // Start economy system – role expiration checker

@@ -121,7 +121,15 @@ async function rotateChannel(client) {
     console.log(`✅ Channel position updated to: ${newChannel.position}`);
 
     if (oldChannel) {
+      // Save its media posts for the monthly top posters (utils/mediaRooms.js) before it's gone.
+      let saveCounts = () => {};
+      try {
+        saveCounts = await require('./mediaRooms.js').countBeforeDailyDelete(oldChannel);
+      } catch (e) {
+        console.error('⚠️ Could not count media before the daily rotation:', e.message);
+      }
       await oldChannel.delete();
+      saveCounts();
       console.log(`🗑️ Old channel deleted: ${oldChannel.id}`);
     }
 
