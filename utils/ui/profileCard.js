@@ -81,9 +81,14 @@ async function levelRing(g, cx, cy, r, lw, lv, accent, P, T = (en) => en) {
     g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(frac, 0.015)); g.stroke();
   }
   g.restore();
-  R.text(g, String(lv.level), cx, cy - 4, { size: 62, bold: true, color: P.text, align: 'center', baseline: 'middle', maxW: r * 1.5 });
-  R.text(g, T('LEVEL', 'المستوى'), cx, cy + 38, { size: 17, bold: true, color: accent, align: 'center', baseline: 'middle' });
-  R.text(g, lv.need ? `${fmt.num(lv.into)} / ${fmt.num(lv.need)} XP` : T('MAX', 'الأقصى'), cx, cy + 60, { size: 15, color: P.sub, align: 'center', baseline: 'middle', maxW: r * 1.3, minSize: 11 });
+  // Number, LEVEL and XP are stacked by their real ink height and the stack is centred on the ring's middle.
+  const lines = [
+    { str: String(lv.level), o: { size: 62, bold: true, color: P.text, maxW: r * 1.5 }, gap: 12 },
+    { str: T('LEVEL', 'المستوى'), o: { size: 17, bold: true, color: accent }, gap: 8 },
+    { str: lv.need ? `${fmt.num(lv.into)} / ${fmt.num(lv.need)} XP` : T('MAX', 'الأقصى'), o: { size: 15, color: P.sub, maxW: r * 1.3, minSize: 11 }, gap: 0 },
+  ].map((l) => ({ ...l, ...R.inkBox(g, l.str, l.o.size, l.o.bold) }));
+  let y = cy - lines.reduce((h, l) => h + l.asc + l.desc + l.gap, 0) / 2;
+  for (const l of lines) { y += l.asc; R.text(g, l.str, cx, y, { ...l.o, align: 'center', baseline: 'alphabetic' }); y += l.desc + l.gap; }
 }
 
 /** One stat tile. spec: { icon, label, value, sub?, bar?: {frac, hint} } */

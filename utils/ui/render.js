@@ -137,6 +137,8 @@ function text(g, str, x, y, o = {}) {
   g.direction = 'ltr';
   return w;
 }
+/** How far a line's ink reaches above and below its alphabetic baseline, at the size text() would draw it. */
+function inkBox(g, str, size, bold) { str = plain(str); g.textBaseline = 'alphabetic'; g.direction = isArabic(str) ? 'rtl' : 'ltr'; g.font = font(sz(size), bold); const m = g.measureText(String(str)); g.direction = 'ltr'; return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent }; }
 function measure(g, str, size, bold) { size = sz(size); str = plain(str); g.direction = isArabic(str) ? 'rtl' : 'ltr'; g.font = font(size, bold); const w = g.measureText(String(str)).width; g.direction = 'ltr'; return w; }
 
 /** Word-wraps to at most maxLines lines (the last one gets «…»). */
@@ -291,5 +293,5 @@ function toPng(c) { return c.toBuffer('image/png'); }
 
 module.exports = {
   available, canvas, FAMILY, plain, emoji, cpsOf, loadAvatar, isArabic, font, hexToRgb, rgba, mix, onColor,
-  rr, fillRR, text, measure, wrap, drawEmoji, bar, chip, avatar, background, newCanvas, toPng,
+  rr, fillRR, text, measure, inkBox, wrap, drawEmoji, bar, chip, avatar, background, newCanvas, toPng,
 };
