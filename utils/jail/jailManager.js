@@ -75,6 +75,138 @@ async function getAllJailRecords() {
   return dbAll('SELECT * FROM jailed_users');
 }
 
+// ── Messages from jailed members who rejoined ────────────────────────────────
+// Some jailed members leave, rejoin and post before the jail role is back on
+// (an auto-role or another bot hands them roles, or the bot was restarting).
+// Every message from someone with an active jail record is remembered for a
+// while, and when they are re-jailed everything they sent since rejoining is
+// deleted. A message they send while still missing the jail role re-jails them
+// on the spot instead of waiting for the 2-minute check.
+const jailedIds = new Set();                 // userIds with an active jail record (kept in step with the DB)
+const tracked = new Map();                   // userId → [{ channelId, messageId, at }]
+const TRACK_PER_USER = 100;
+const TRACK_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const rechecking = new Set();                // userIds being re-jailed right now (one message triggers it, not ten)
+const lastRejail = new Map();                // userId → when their last on-message re-jail finished
+
+async function loadJailedIds() {
+  const rows = await dbAll('SELECT userId FROM jailed_users');
+  jailedIds.clear();
+  for (const r of rows) jailedIds.add(String(r.userId));
+}
+
+function rememberMessage(message) {
+  const uid = message.author.id;
+  const now = Date.now();
+  const list = (tracked.get(uid) || []).filter(m => now - m.at < TRACK_MAX_AGE_MS);
+  list.push({ channelId: message.channelId, messageId: message.id, at: message.createdTimestamp || now });
+  while (list.length > TRACK_PER_USER) list.shift();
+  tracked.set(uid, list);
+}
+
+// True when the member is wearing exactly the jail state (jail role, nothing
+// else but managed roles). Anything else means they slipped out of it.
+function isJailStateIntact(member, roleId) {
+  if (!member.roles.cache.has(roleId)) return false;
+  return !member.roles.cache.some(r => r.id !== member.guild.id && r.id !== roleId && !r.managed);
+}
+
+// Deletes what the member sent since they (re)joined. Messages the bot saw are
+// deleted straight from memory. If the member joined while the bot was offline
+// it never saw them, so the recent history of each text channel is searched.
+async function deleteMessagesSinceRejoin(client, member, record) {
+  const since = member.joinedTimestamp || 0;
+  // Only someone who came back while jailed. A member who never left (staff
+  // gave a role back by hand, say) keeps their old messages.
+  if (!since || !record || !record.jailedAt || since <= record.jailedAt) { tracked.delete(member.id); return 0; }
+  const list = (tracked.get(member.id) || []).filter(m => m.at >= since);
+  tracked.delete(member.id);
+  let deleted = 0;
+
+  for (const m of list) {
+    const ch = client.channels.cache.get(m.channelId);
+    if (!ch || !ch.messages) continue;
+    const ok = await ch.messages.delete(m.messageId).then(() => true).catch(() => false);
+    if (ok) deleted++;
+  }
+
+  const botWasOffline = client.readyTimestamp && since && since < client.readyTimestamp;
+  if (botWasOffline) {
+    const me = member.guild.members.me;
+    const channels = member.guild.channels.cache.filter(c =>
+      c.isTextBased && c.isTextBased() && c.messages &&
+      (!me || (c.permissionsFor(me) && c.permissionsFor(me).has(['ViewChannel', 'ReadMessageHistory', 'ManageMessages']))));
+    for (const ch of channels.values()) {
+      const recent = await ch.messages.fetch({ limit: 100 }).catch(() => null);
+      if (!recent) continue;
+      for (const msg of recent.values()) {
+        if (msg.author && msg.author.id === member.id && msg.createdTimestamp >= since) {
+          if (await msg.delete().then(() => true).catch(() => false)) deleted++;
+        }
+      }
+    }
+  }
+
+  if (deleted) console.log(`[Jail] Deleted ${deleted} message(s) ${member.id} sent after rejoining`);
+  return deleted;
+}
+
+// Puts the jail role back and deletes what they posted since rejoining.
+async function reJail(client, member, record, why) {
+  const roleId = record.jailRoleId || config.jail.jailRoleId;
+  const managedRoleIds = getManagedRoleIds(member);
+  await member.roles.set([roleId, ...managedRoleIds], why);
+  const deleted = await deleteMessagesSinceRejoin(client, member, record).catch(err => {
+    console.error(`[Jail] Could not delete messages from ${member.id}:`, err.message);
+    return 0;
+  });
+  return deleted;
+}
+
+// Called from messageCreate for every guild message.
+async function onMessage(message) {
+  if (!message.guild || !message.author || message.author.bot) return false;
+  if (!jailedIds.has(message.author.id)) return false;
+
+  const record = await getJailRecord(message.author.id);
+  if (!record) { jailedIds.delete(message.author.id); tracked.delete(message.author.id); return false; }
+  if (record.guildId && record.guildId !== message.guild.id) return false;
+
+  // A re-jail for them is running, or this message was posted before the last one finished
+  // (it reached us a moment late): it was sent while out of jail, so delete it too.
+  const rejailedAt = lastRejail.get(message.author.id);
+  if (rechecking.has(message.author.id) || (rejailedAt && (message.createdTimestamp || 0) <= rejailedAt)) {
+    await message.delete().catch(() => {});
+    return true;
+  }
+
+  const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
+  if (!member) return false;
+  const roleId = record.jailRoleId || config.jail.jailRoleId;
+  if (isJailStateIntact(member, roleId)) return false;   // a normal message from inside jail: leave it
+  rememberMessage(message);
+
+  rechecking.add(member.id);
+  try {
+    const deleted = await reJail(message.client, member, record, 'Re-jailed: posted while out of jail (jail record still active)');
+    await sendLog(message.client, {
+      title: '🔁 Jailed User Posted After Rejoining — Re-Jailed',
+      color: 0xE67E22,
+      fields: [
+        { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
+        { name: 'Original Reason', value: record.reason || '—', inline: false },
+        { name: 'Messages Deleted', value: String(deleted), inline: false },
+      ],
+    });
+  } catch (err) {
+    console.error(`[Jail] Failed to re-jail ${member.id} on message:`, err.message);
+  } finally {
+    lastRejail.set(member.id, Date.now());
+    rechecking.delete(member.id);
+  }
+  return true;
+}
+
 // ── Log embed helper ──────────────────────────────────────────────────────────
 async function sendLog(client, { title, color, fields, evidenceAttachment }) {
   const channel = client.channels.cache.get(config.jail.logChannelId);
@@ -145,6 +277,7 @@ async function jailUser(client, guild, member, jailedBy, reason, durationMs, evi
     await dbRun('DELETE FROM jailed_users WHERE userId = ?', [member.id]);
     return { success: false, message: `Failed to apply jail role: ${err.message}` };
   }
+  jailedIds.add(String(member.id));
 
   const durationLabel = durationMs ? formatDuration(durationMs) : 'Permanent (no auto-unjail)';
   const isJailp = roleId === config.jail.jailpRoleId;
@@ -184,6 +317,9 @@ async function unjailUser(client, guild, userId, unjailedBy, reason, evidenceAtt
   );
 
   await dbRun('DELETE FROM jailed_users WHERE userId = ?', [userId]);
+  jailedIds.delete(String(userId));
+  tracked.delete(String(userId));
+  lastRejail.delete(String(userId));
 
   let previousRoles = [];
   try {
@@ -236,17 +372,10 @@ async function unjailUser(client, guild, userId, unjailedBy, reason, evidenceAtt
 async function handleRejoin(client, member) {
   const record = await getJailRecord(member.id);
   if (!record) return;
-
-  // Records created before the jailRoleId column existed will have it as
-  // NULL — fall back to the normal jail role for those.
-  const roleId = record.jailRoleId || config.jail.jailRoleId;
+  jailedIds.add(String(member.id));
 
   try {
-    const managedRoleIds = getManagedRoleIds(member);
-    await member.roles.set(
-      [roleId, ...managedRoleIds],
-      'Re-jailed on rejoin (jail record still active)'
-    );
+    const deleted = await reJail(client, member, record, 'Re-jailed on rejoin (jail record still active)');
     await sendLog(client, {
       title: '🔁 Jailed User Rejoined — Re-Jailed',
       color: 0xE67E22,
@@ -254,6 +383,7 @@ async function handleRejoin(client, member) {
         { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
         { name: 'Original Reason', value: record.reason, inline: false },
         { name: 'Note', value: 'This user left and rejoined while still jailed. Jail role has been automatically re-applied.', inline: false },
+        ...(deleted ? [{ name: 'Messages Deleted', value: String(deleted), inline: false }] : []),
       ],
     });
   } catch (err) {
@@ -271,6 +401,8 @@ async function handleRejoin(client, member) {
 // handleRejoin() takes care of them the moment they come back.
 async function runPeriodicCheck(client) {
   const records = await getAllJailRecords();
+  jailedIds.clear();
+  for (const r of records) jailedIds.add(String(r.userId));
   if (records.length === 0) return;
 
   const now = Date.now();
@@ -308,12 +440,19 @@ async function runPeriodicCheck(client) {
 
     if (!hasJailRole || hasExtraRoles) {
       try {
-        const managedRoleIds = getManagedRoleIds(member);
-        await member.roles.set(
-          [roleId, ...managedRoleIds],
-          'Jail state re-enforced (drift detected)'
-        );
+        const deleted = await reJail(client, member, record, 'Jail state re-enforced (drift detected)');
         reenforced++;
+        if (deleted) {
+          await sendLog(client, {
+            title: '🔁 Jailed User Re-Jailed — Messages Deleted',
+            color: 0xE67E22,
+            fields: [
+              { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
+              { name: 'Original Reason', value: record.reason || '—', inline: false },
+              { name: 'Messages Deleted', value: `${deleted} (sent after rejoining)`, inline: false },
+            ],
+          });
+        }
       } catch (err) {
         console.error(`[Jail] Failed to re-enforce jail state for ${record.userId}:`, err.message);
       }
@@ -327,6 +466,7 @@ async function runPeriodicCheck(client) {
 }
 
 function startPeriodicCheck(client) {
+  loadJailedIds().catch(err => console.error('[Jail] Could not load jailed list:', err.message));
   setInterval(() => {
     runPeriodicCheck(client).catch(err => console.error('[Jail] Periodic check error:', err.message));
   }, config.jail.checkIntervalMs);
@@ -343,6 +483,8 @@ module.exports = {
   jailUser,
   unjailUser,
   handleRejoin,
+  onMessage,
+  loadJailedIds,
   runPeriodicCheck,
   startPeriodicCheck,
   getJailRecord,

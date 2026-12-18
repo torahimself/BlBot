@@ -9,6 +9,8 @@ module.exports = {
     // Anti-nuke: counts @everyone/@here pings by the watched user (does nothing for anyone else).
     try { await require('../utils/antinuke').onMessage(message); } catch (err) { console.error('[AntiNuke] message check failed:', err); }
     if (!message.author || message.author.bot) return;
+    // Jail: a jailed member who rejoined and posted before the jail role was back gets re-jailed and their messages deleted.
+    try { if (await require('../utils/jail/jailManager.js').onMessage(message)) return; } catch (err) { console.error('[Jail] message check failed:', err); }
     if (typeof message.content !== 'string' || message.content.startsWith('/')) return;
 
     // Blocked members get nothing from the bot (see /blocked-users.js). Only a game command earns the one "no access" DM.

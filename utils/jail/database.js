@@ -6,7 +6,7 @@ const dataDir = path.join(__dirname, '../../data');
 if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
 }
-const dbPath = path.join(dataDir, 'jail.db');
+const dbPath = process.env.BL_JAIL_DB || path.join(dataDir, 'jail.db');   // tests use ':memory:'
 const db = new sqlite3.Database(dbPath);
 
 db.serialize(() => {
