@@ -61,6 +61,30 @@ module.exports = {
     checkIntervalMs: 2 * 60 * 1000, // 2 minutes
   },
 
+  // Auto-delete + auto-warn for "بلا حدود" (utils/phraseFilter.js).
+  // A message with the phrase in one of these channels is deleted and its author
+  // gets an automatic warning (same /warn system: DM, log, punishment ladder),
+  // unless the message also has the word "ممنوع" in it.
+  // The daily chat and the media-room forums get new IDs when they rotate: the
+  // filter follows their current IDs by itself (from the rotation's saved state).
+  phraseFilter: {
+    enabled: true,
+    // Fixed channels (not rotated).
+    channelIds: [
+      "1562287693533290586",
+    ],
+    // Also watch the daily rotated chat (config.rotation) wherever it is now.
+    dailyRotationChat: true,
+    // Also watch every forum in config.mediaRooms.rooms (and all posts inside them).
+    mediaRooms: true,
+    // Text written with the phrase is allowed when it also has one of these words.
+    allowIfContains: ["ممنوع"],
+    warnReason: "ممنوع طلب بلا حدود يخالف السيرفر",
+    // The message is always deleted, but a member is warned at most once in this
+    // window, so posting it 5 times in a row is not 5 warnings (and an instant jail).
+    warnCooldownMs: 60 * 1000,
+  },
+
   // Warning system config
   warn: {
     // /warn, /userhistory, /jailhistory only work in this channel
