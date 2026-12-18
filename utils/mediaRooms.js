@@ -273,7 +273,7 @@ function countLiveRooms(client, now = new Date()) {
     if (!guild) throw new Error('Server not found');
     const targets = cfg().rooms.map(r => ({ id: currentId(r.id), roomId: String(r.id) }));
     if (cfg().countDailyRotation) {
-      const daily = guild.channels.cache.find(ch => ch.name === config.rotation.targetChannelName);
+      const daily = require('./rotationSystem.js').getCurrentChannel(guild);
       if (daily) targets.push({ id: daily.id, roomId: DAILY });
     }
     let total = 0;
@@ -299,7 +299,11 @@ function topPosters(key, limit = cfg().topCount || 5) {
 }
 
 function roomName(client, roomId) {
-  if (roomId === DAILY) return config.rotation.targetChannelName;
+  if (roomId === DAILY) {
+    const guild = getGuild(client);
+    const ch = guild && require('./rotationSystem.js').getCurrentChannel(guild);
+    return ch ? `#${ch.name}` : 'daily chat';
+  }
   const ch = client.channels.cache.get(currentId(roomId));
   return ch ? `#${ch.name}` : `room ${roomId}`;
 }

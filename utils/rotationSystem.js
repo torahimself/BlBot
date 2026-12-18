@@ -1,4 +1,24 @@
+const fs = require('fs');
+const path = require('path');
 const config = require('../config.js');
+
+// The daily chat's current ID, so a renamed chat is still found (data/daily_rotation.json).
+const STATE_FILE = process.env.BL_DAILY_ROTATION_FILE || path.join(__dirname, '../data/daily_rotation.json');
+function savedChannelId() {
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).channelId || null; } catch (_) { return null; }
+}
+function saveChannelId(id) {
+  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+  fs.writeFileSync(STATE_FILE, JSON.stringify({ channelId: id, updatedAt: new Date().toISOString() }, null, 2));
+}
+/** The daily chat as it is now: by saved ID, then the ID in config, then by name. */
+function getCurrentChannel(guild) {
+  for (const id of [savedChannelId(), config.rotation.currentChannelId]) {
+    const ch = id && guild.channels.cache.get(id);
+    if (ch) return ch;
+  }
+  return guild.channels.cache.find((ch) => ch.name === config.rotation.targetChannelName) || null;
+}
 
 let rotationInterval;
 let rotationCount = 0;
@@ -68,9 +88,9 @@ async function rotateChannel(client) {
       return;
     }
 
-    const oldChannel = guild.channels.cache.find(
-      (ch) => ch.name === config.rotation.targetChannelName
-    );
+    const oldChannel = getCurrentChannel(guild);
+    // Keep the chat's current name (it may have been renamed in Discord).
+    const channelName = oldChannel ? oldChannel.name : config.rotation.targetChannelName;
 
     // Get the actual channel objects and find the highest position
     let highestPosition = 0;
@@ -100,20 +120,21 @@ async function rotateChannel(client) {
     targetPosition = highestPosition + 1;
 
     console.log(`🎯 Target position: ${targetPosition} (after position ${highestPosition})`);
-    console.log(`📋 Creating new channel: ${config.rotation.targetChannelName}`);
+    console.log(`📋 Creating new channel: ${channelName}`);
 
     // Create channel with the custom topic
     const newChannel = await guild.channels.create({
-      name: config.rotation.targetChannelName,
+      name: channelName,
       type: templateChannel.type,
       parent: config.rotation.categoryId,
-      topic: "شات مخصص للرول بلاي - يرجى مراجعة القوانين",
+      topic: (oldChannel && oldChannel.topic) || "شات مخصص للرول بلاي - يرجى مراجعة القوانين",
       nsfw: templateChannel.nsfw,
       permissionOverwrites: templateChannel.permissionOverwrites.cache,
       rateLimitPerUser: templateChannel.rateLimitPerUser,
     });
 
     console.log(`✅ New channel created: ${newChannel.id} at initial position ${newChannel.position}`);
+    saveChannelId(newChannel.id);
 
     // Set the position explicitly after creation
     console.log(`📐 Setting channel position to: ${targetPosition}`);
@@ -168,6 +189,7 @@ function setLastRotationTime(time) {
 }
 
 module.exports = {
+  getCurrentChannel,
   scheduleNextRotation,
   startRotationCycle,
   rotateChannel,

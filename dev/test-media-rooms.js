@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 process.env.BL_MEDIA_ROOMS_FILE = path.join(os.tmpdir(), `media_rooms_test_${process.pid}.json`);
+process.env.BL_DAILY_ROTATION_FILE = path.join(os.tmpdir(), `daily_rotation_test_${process.pid}.json`);
 const { Collection, ChannelType } = require('discord.js');
 const config = require('../config.js');
 const mr = require('../utils/mediaRooms.js');
@@ -198,6 +199,29 @@ const D = (s) => new Date(s);
     assert.strictEqual(typeof rotation.rotateChannel, 'function');
   });
 
+  await t('daily rotation: finds the renamed chat by ID, keeps its name, then follows the new copy', async () => {
+    const g = makeGuild();
+    const R = config.rotation;
+    g.add({ id: R.templateChannelId, name: 'template', type: ChannelType.GuildText, parentId: R.categoryId, messages: { fetch: msgs([]) } });
+    g.add({ id: R.categoryId, name: 'cat', type: ChannelType.GuildCategory, parentId: null });
+    const chat = g.add({ id: R.currentChannelId, name: 'roleplay', type: ChannelType.GuildText, parentId: R.categoryId, messages: { fetch: msgs([msg('C', { files: 1, at: new Date() })]) } });
+    g.add({ id: nid(), name: 'other', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    const origCreate = g.channels.create;
+    g.channels.create = async (o) => { const ch = await origCreate(o); ch.setPosition = async () => {}; ch.send = async () => {}; ch.position = 0; return ch; };
+    chat.position = 3;
+    const c = client(g);
+    await rotation.rotateChannel(c);
+    assert.deepStrictEqual(g.deletes, [R.currentChannelId]);
+    assert.strictEqual(g.creates[0].name, 'roleplay');
+    const fresh = [...g.channels.cache.values()].find(ch => ch.name === 'roleplay');
+    assert.strictEqual(rotation.getCurrentChannel(g).id, fresh.id);
+    fresh.name = 'roleplay-2'; // renamed again in Discord
+    await rotation.rotateChannel(c);
+    assert.strictEqual(g.creates[1].name, 'roleplay-2');
+    assert.deepStrictEqual(g.deletes, [R.currentChannelId, fresh.id]);
+    assert.deepStrictEqual(mr.topPosters(mr.monthKey(new Date())).map(u => u.userId), ['C']);
+  });
+
   await t('statp and statsm are gone', async () => {
     const files = [];
     const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); fs.statSync(p).isDirectory() ? walk(p) : files.push(n); } };
@@ -206,7 +230,7 @@ const D = (s) => new Date(s);
     assert.ok(!config.statp && !config.attachmentCounter);
   });
 
-  try { fs.unlinkSync(process.env.BL_MEDIA_ROOMS_FILE); } catch (_) {}
+  for (const f of [process.env.BL_MEDIA_ROOMS_FILE, process.env.BL_DAILY_ROTATION_FILE]) try { fs.unlinkSync(f); } catch (_) {}
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

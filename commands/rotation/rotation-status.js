@@ -17,9 +17,7 @@ module.exports = {
                 return await interaction.editReply('❌ Server not found!');
             }
 
-            const currentChannel = guild.channels.cache.find(
-                (ch) => ch.name === config.rotation.targetChannelName
-            );
+            const currentChannel = rotationSystem.getCurrentChannel(guild);
 
             const rotationCount = rotationSystem.getRotationCount();
             const nextRotationTime = rotationSystem.getNextRotationTime();
@@ -32,7 +30,7 @@ module.exports = {
                     { name: "Bot Status", value: "Operational ✅", inline: true },
                     { name: "Uptime", value: formatUptime(uptime), inline: true },
                     { name: "Rotation Count", value: rotationCount.toString(), inline: true },
-                    { name: "Channel Name", value: config.rotation.targetChannelName, inline: true },
+                    { name: "Channel Name", value: currentChannel ? currentChannel.name : config.rotation.targetChannelName, inline: true },
                     { name: "Channel Type", value: "text", inline: true },
                     { name: "Channel Status", value: currentChannel ? "Active ✅" : "Missing ❌", inline: true },
                     {

@@ -9,7 +9,11 @@ module.exports = {
     serverId: "1357219315820269578",
     templateChannelId: "1357388121704239134",
     categoryId: "1357382666378280970",
-    targetChannelName: "👠．شات・الفساد",
+    // The chat's ID today. The bot follows each new copy by its ID (saved in
+    // data/daily_rotation.json) and keeps whatever name the chat has, so you can
+    // rename it in Discord. The name below is only used if the chat can't be found by ID.
+    currentChannelId: "1583317887307874346",
+    targetChannelName: "roleplay",
     positionChannels: [
       "1418663574493991144",
       "1357384022388379891"

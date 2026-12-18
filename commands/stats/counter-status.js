@@ -27,7 +27,11 @@ module.exports = {
     const nextReport = new Date(riyadhMonthStartUTC(year, month + 1).getTime() + 60 * 60 * 1000);
 
     const rooms = cfg.rooms.map(r => `<#${mediaRooms.currentId(r.id)}> · every ${r.everyDays} days · next ${ts(mediaRooms.nextRunTime(r, now))}`);
-    if (cfg.countDailyRotation) rooms.push(`${config.rotation.targetChannelName} · daily rotation (counted too)`);
+    if (cfg.countDailyRotation) {
+      const guild = interaction.client.guilds.cache.get(config.rotation.serverId);
+      const daily = guild && require('../../utils/rotationSystem.js').getCurrentChannel(guild);
+      rooms.push(`${daily ? `<#${daily.id}>` : 'Daily chat'} · daily rotation (counted too)`);
+    }
     const top = mediaRooms.topPosters(key);
 
     const embed = new EmbedBuilder()
