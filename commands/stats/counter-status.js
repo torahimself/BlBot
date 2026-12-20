@@ -26,7 +26,7 @@ module.exports = {
     const { year, month } = getRiyadhYearMonth(now);
     const nextReport = new Date(riyadhMonthStartUTC(year, month + 1).getTime() + 60 * 60 * 1000);
 
-    const rooms = cfg.rooms.map(r => `<#${mediaRooms.currentId(r.id)}> · every ${r.everyDays} days · next ${ts(mediaRooms.nextRunTime(r, now))}`);
+    const rooms = mediaRooms.activeRooms().map(r => `<#${mediaRooms.currentId(r.id)}> · every ${r.everyDays} days · next ${ts(mediaRooms.nextRunTime(r, now))}`);
     if (cfg.countDailyRotation) {
       const guild = interaction.client.guilds.cache.get(config.rotation.serverId);
       const daily = guild && require('../../utils/rotationSystem.js').getCurrentChannel(guild);

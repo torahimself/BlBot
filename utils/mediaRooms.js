@@ -29,6 +29,8 @@ const LINK_RE = /https?:\/\/\S+/i;
 const cfg = () => config.mediaRooms || {};
 const hour = () => (Number.isInteger(cfg().hourRiyadh) ? cfg().hourRiyadh : 6);
 const DAILY = 'daily'; // key for the daily Shat al-Fasad chat
+/** Rooms that are wiped (and counted). everyDays: 0 turns a room off. */
+const activeRooms = () => (cfg().rooms || []).filter(r => r.everyDays > 0);
 
 // ─── State ──────────────────────────────────────────────────────────────────
 // {
@@ -271,7 +273,7 @@ function countLiveRooms(client, now = new Date()) {
   return exclusive(async () => {
     const guild = getGuild(client);
     if (!guild) throw new Error('Server not found');
-    const targets = cfg().rooms.map(r => ({ id: currentId(r.id), roomId: String(r.id) }));
+    const targets = activeRooms().map(r => ({ id: currentId(r.id), roomId: String(r.id) }));
     if (cfg().countDailyRotation) {
       const daily = require('./rotationSystem.js').getCurrentChannel(guild);
       if (daily) targets.push({ id: daily.id, roomId: DAILY });
@@ -378,12 +380,12 @@ function start(client) {
     st.lastReportMonth = monthKey(riyadhMonthStartUTC(year, month - 1));
   }
   // Fix each room's schedule now, so a restart never moves it.
-  for (const room of cfg().rooms) if (!st.lastRun[room.id]) st.lastRun[room.id] = lastSlot(new Date()).toISOString();
+  for (const room of activeRooms()) if (!st.lastRun[room.id]) st.lastRun[room.id] = lastSlot(new Date()).toISOString();
   save();
-  for (const room of cfg().rooms) console.log(`📸 Media room ${room.id}: every ${room.everyDays} days, next ${nextRunTime(room).toISOString()}`);
+  for (const room of activeRooms()) console.log(`📸 Media room ${room.id}: every ${room.everyDays} days, next ${nextRunTime(room).toISOString()}`);
 
   const tick = async () => {
-    for (const room of cfg().rooms) {
+    for (const room of activeRooms()) {
       if (running.has(room.id) || Date.now() < nextRunTime(room).getTime()) continue;
       running.add(room.id);
       rotateRoom(client, room)
@@ -399,10 +401,11 @@ function start(client) {
   };
   if (timer) clearInterval(timer);
   timer = setInterval(tick, 60 * 1000);
-  console.log(`📸 Media rooms active: ${cfg().rooms.length} rooms, monthly top ${cfg().topCount || 5} DM to ${cfg().reportUserId}`);
+  console.log(`📸 Media rooms active: ${activeRooms().length} rooms, monthly top ${cfg().topCount || 5} DM to ${cfg().reportUserId}`);
 }
 
 module.exports = {
+  activeRooms,
   start, rotateRoom, countLiveRooms, countBeforeDailyDelete, monthlyReportIfDue, sendReport, buildReport,
   topPosters, nextRunTime, currentId, monthKey, countMessageMedia,
   getState: () => load(),

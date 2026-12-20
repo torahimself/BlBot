@@ -74,9 +74,10 @@ const D = (s) => new Date(s);
 (async () => {
   console.log('Media rooms');
 
-  await t('config: 2-day and 3-day rooms, DM to the given member, top 5', async () => {
+  await t('config: the 4 forums are off (only the daily chat rotates), DM to the given member, top 5', async () => {
     assert.deepStrictEqual(config.mediaRooms.rooms.map(r => [r.id, r.everyDays]), [
-      ['1583521087197810828', 2], ['1583521285374345288', 2], ['1583521063550197870', 3], ['1583521266101395638', 3]]);
+      ['1583521087197810828', 0], ['1583521285374345288', 0], ['1583521063550197870', 0], ['1583521266101395638', 0]]);
+    assert.deepStrictEqual(mr.activeRooms(), []);
     assert.strictEqual(config.mediaRooms.reportUserId, '1498610562819690616');
     assert.strictEqual(config.mediaRooms.topCount, 5);
   });
@@ -156,6 +157,9 @@ const D = (s) => new Date(s);
   });
 
   await t('monthly: on the 1st at 1 AM it counts the rooms still up, DMs the top 5 once, then resets', async () => {
+    const saved = config.mediaRooms.rooms.map(r => r.everyDays);
+    config.mediaRooms.rooms.forEach(r => { r.everyDays = 2; });
+    try {
     const g = makeGuild();
     forum(g, R2a, [{ messages: [msg('X', { files: 2, at: D('2026-12-30T10:00:00Z') }), msg('Y', { files: 1, at: D('2026-12-31T22:00:00Z') })] }], 0); // Y = Jan 1 Riyadh
     for (const id of [R2b, R3a, R3b]) forum(g, id, [], 1);
@@ -178,6 +182,16 @@ const D = (s) => new Date(s);
     // the same messages are not counted again when the room is wiped later
     await mr.rotateRoom(c, { id: R2a, everyDays: 2 });
     assert.deepStrictEqual(mr.topPosters('2027-01').map(u => [u.userId, u.total]), [['Y', 1]]);
+    } finally { config.mediaRooms.rooms.forEach((r, i) => { r.everyDays = saved[i]; }); }
+  });
+
+  await t('rooms turned off are not counted at month end', async () => {
+    const g = makeGuild();
+    forum(g, R2a, [{ messages: [msg('X', { files: 2, at: D('2026-12-30T10:00:00Z') })] }], 0);
+    const st = mr.getState();
+    st.lastReportMonth = '2026-11';
+    await mr.countLiveRooms(client(g), D('2026-12-31T22:05:00Z'));
+    assert.deepStrictEqual(mr.topPosters('2026-12'), []);
   });
 
   await t('monthly: a failed DM keeps the totals and tries again later', async () => {

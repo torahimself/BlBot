@@ -29,11 +29,14 @@ module.exports = {
   mediaRooms: {
     enabled: true,
     serverId: "1357219315820269578",
+    // everyDays: 0 = not wiped and not counted (the bot still follows the
+    // forum's ID, so the بلا حدود filter keeps watching it). Put 2 or 3 back to
+    // wipe it again. For now only the daily roleplay chat is rotated and counted.
     rooms: [
-      { id: "1583521087197810828", everyDays: 2 },
-      { id: "1583521285374345288", everyDays: 2 },
-      { id: "1583521063550197870", everyDays: 3 },
-      { id: "1583521266101395638", everyDays: 3 },
+      { id: "1583521087197810828", everyDays: 0 },
+      { id: "1583521285374345288", everyDays: 0 },
+      { id: "1583521063550197870", everyDays: 0 },
+      { id: "1583521266101395638", everyDays: 0 },
     ],
     // Also count media in the daily Shat al-Fasad chat before each daily rotation.
     countDailyRotation: true,
