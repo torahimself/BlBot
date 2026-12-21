@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { ChannelType } = require('discord.js');
 const config = require('../config.js');
 
 // The daily chat's current ID, so a renamed chat is still found (data/daily_rotation.json).
@@ -76,70 +77,38 @@ async function rotateChannel(client) {
       return;
     }
 
-    const templateChannel = guild.channels.cache.get(config.rotation.templateChannelId);
-    if (!templateChannel) {
-      console.log("❌ Template channel not found");
-      return;
-    }
-
-    const category = guild.channels.cache.get(config.rotation.categoryId);
-    if (!category) {
-      console.log("❌ Category not found");
-      return;
-    }
-
+    // The chat is duplicated as it is now (name, category, place, topic,
+    // permissions, slowmode, NSFW), then the old one is deleted. If it can't be
+    // found at all, a new one is made from the template channel instead.
     const oldChannel = getCurrentChannel(guild);
-    // Keep the chat's current name (it may have been renamed in Discord).
-    const channelName = oldChannel ? oldChannel.name : config.rotation.targetChannelName;
-
-    // Get the actual channel objects and find the highest position
-    let highestPosition = 0;
-    let targetPosition = 0;
-
-    console.log("📊 Calculating channel positions...");
-
-    // Get all channels in the category
-    const categoryChannels = guild.channels.cache.filter(
-      (ch) => ch.parentId === config.rotation.categoryId
-    );
-
-    // Find the highest position among the specified channels
-    for (const channelId of config.rotation.positionChannels) {
-      const channel = categoryChannels.get(channelId);
-      if (channel) {
-        console.log(`📍 Channel ${channel.name}: Position ${channel.position}`);
-        if (channel.position > highestPosition) {
-          highestPosition = channel.position;
-        }
-      } else {
-        console.log(`❌ Position channel not found: ${channelId}`);
-      }
+    const source = oldChannel || guild.channels.cache.get(config.rotation.templateChannelId);
+    if (!source) {
+      console.log("❌ Daily chat not found, and no template channel either");
+      return;
     }
+    if (!oldChannel) console.log("⚠️ Daily chat not found: making a new one from the template channel");
 
-    // Set position to be right after the highest of the specified channels
-    targetPosition = highestPosition + 1;
+    const parentId = oldChannel ? oldChannel.parentId : config.rotation.categoryId;
+    // Order of the category before, so the copy goes back to the same place.
+    const siblings = [...guild.channels.cache
+      .filter((ch) => ch.parentId === parentId && ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice && ch.type !== ChannelType.GuildCategory)
+      .values()]
+      .sort((a, b) => a.rawPosition - b.rawPosition || (a.id < b.id ? -1 : 1));
 
-    console.log(`🎯 Target position: ${targetPosition} (after position ${highestPosition})`);
-    console.log(`📋 Creating new channel: ${channelName}`);
-
-    // Create channel with the custom topic
+    const channelName = oldChannel ? oldChannel.name : config.rotation.targetChannelName;
+    console.log(`📋 Duplicating #${channelName}${oldChannel ? ` (${oldChannel.id})` : ''}`);
     const newChannel = await guild.channels.create({
       name: channelName,
-      type: templateChannel.type,
-      parent: config.rotation.categoryId,
-      topic: (oldChannel && oldChannel.topic) || "شات مخصص للرول بلاي - يرجى مراجعة القوانين",
-      nsfw: templateChannel.nsfw,
-      permissionOverwrites: templateChannel.permissionOverwrites.cache,
-      rateLimitPerUser: templateChannel.rateLimitPerUser,
+      type: source.type,
+      parent: parentId,
+      topic: source.topic ?? undefined,
+      nsfw: source.nsfw,
+      permissionOverwrites: source.permissionOverwrites.cache.map((ow) => ({ id: ow.id, type: ow.type, allow: ow.allow.bitfield, deny: ow.deny.bitfield })),
+      rateLimitPerUser: source.rateLimitPerUser ?? undefined,
+      position: oldChannel ? oldChannel.rawPosition : undefined,
+      reason: 'Daily rotation',
     });
-
-    console.log(`✅ New channel created: ${newChannel.id} at initial position ${newChannel.position}`);
-    saveChannelId(newChannel.id);
-
-    // Set the position explicitly after creation
-    console.log(`📐 Setting channel position to: ${targetPosition}`);
-    await newChannel.setPosition(targetPosition);
-    console.log(`✅ Channel position updated to: ${newChannel.position}`);
+    console.log(`✅ New channel created: ${newChannel.id}`);
 
     if (oldChannel) {
       // Save its media posts for the monthly top posters (utils/mediaRooms.js) before it's gone.
@@ -149,20 +118,40 @@ async function rotateChannel(client) {
       } catch (e) {
         console.error('⚠️ Could not count media before the daily rotation:', e.message);
       }
-      await oldChannel.delete();
+      try {
+        await oldChannel.delete('Daily rotation');
+      } catch (e) {
+        // Don't leave two chats: remove the copy and keep the old one.
+        await newChannel.delete('Daily rotation: old channel could not be deleted').catch(() => {});
+        throw e;
+      }
       saveCounts();
       console.log(`🗑️ Old channel deleted: ${oldChannel.id}`);
     }
+    saveChannelId(newChannel.id);
+
+    // Put it back exactly where the old one was.
+    if (oldChannel) {
+      try {
+        const base = siblings.length ? siblings[0].rawPosition : 0;
+        const positions = siblings
+          .map((ch, i) => ({ channel: ch.id === oldChannel.id ? newChannel.id : ch.id, position: base + i }))
+          .filter((p) => guild.channels.cache.has(p.channel));
+        if (positions.length) await guild.channels.setPositions(positions);
+      } catch (e) {
+        console.error('⚠️ Could not restore the channel order:', e.message);
+      }
+    }
 
     await newChannel.send(
-      `🔄 **Channel Auto-Rotated**\n• Rotation #${rotationCount}\n• Created: <t:${Math.floor(Date.now() / 1000)}:F>\n• Next rotation: <t:${Math.floor((Date.now() + config.rotation.rotationInterval) / 1000)}:F>\n• Position: Below specified channels`
-    );
+      `🔄 **Channel Auto-Rotated**\n• Rotation #${rotationCount}\n• Created: <t:${Math.floor(Date.now() / 1000)}:F>\n• Next rotation: <t:${Math.floor((Date.now() + config.rotation.rotationInterval) / 1000)}:F>`
+    ).catch((e) => console.error('⚠️ Could not post the rotation message:', e.message));
 
     // Update rotation times
     lastRotationTime = new Date();
     scheduleNextRotation();
-    
-    console.log(`🎯 Daily rotation #${rotationCount} completed successfully! Final channel position: ${newChannel.position}`);
+
+    console.log(`🎯 Daily rotation #${rotationCount} completed successfully! #${channelName} ${oldChannel ? oldChannel.id : '(new)'} → ${newChannel.id}`);
   } catch (error) {
     console.error("❌ Error during rotation:", error);
   }

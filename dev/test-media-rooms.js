@@ -209,31 +209,50 @@ const D = (s) => new Date(s);
 
   await t('daily rotation counts the old chat before deleting it', async () => {
     const src = fs.readFileSync(path.join(__dirname, '../utils/rotationSystem.js'), 'utf8');
-    assert.ok(src.indexOf('countBeforeDailyDelete') < src.indexOf('await oldChannel.delete()'));
+    assert.ok(src.indexOf('countBeforeDailyDelete') < src.indexOf('await oldChannel.delete('));
     assert.strictEqual(typeof rotation.rotateChannel, 'function');
   });
 
-  await t('daily rotation: finds the renamed chat by ID, keeps its name, then follows the new copy', async () => {
+  await t('daily rotation: duplicates the chat itself (category, place, permissions, topic) and deletes the old one', async () => {
     const g = makeGuild();
     const R = config.rotation;
-    g.add({ id: R.templateChannelId, name: 'template', type: ChannelType.GuildText, parentId: R.categoryId, messages: { fetch: msgs([]) } });
-    g.add({ id: R.categoryId, name: 'cat', type: ChannelType.GuildCategory, parentId: null });
-    const chat = g.add({ id: R.currentChannelId, name: 'roleplay', type: ChannelType.GuildText, parentId: R.categoryId, messages: { fetch: msgs([msg('C', { files: 1, at: new Date() })]) } });
-    g.add({ id: nid(), name: 'other', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    const RP_CAT = '900000000000000777';
+    g.add({ id: R.templateChannelId, name: 'template', type: ChannelType.GuildText, parentId: R.categoryId, topic: 'old template', messages: { fetch: msgs([]) } });
+    g.add({ id: 'A1', name: 'above', type: ChannelType.GuildText, parentId: RP_CAT, rawPosition: 0, messages: { fetch: msgs([]) } });
+    const chat = g.add({ id: R.currentChannelId, name: 'roleplay', type: ChannelType.GuildText, parentId: RP_CAT, rawPosition: 1, topic: 'rp rules', messages: { fetch: msgs([msg('C', { files: 1, at: new Date() })]) } });
+    chat.rateLimitPerUser = 5;
+    g.add({ id: 'B1', name: 'below', type: ChannelType.GuildText, parentId: RP_CAT, rawPosition: 2, messages: { fetch: msgs([]) } });
     const origCreate = g.channels.create;
-    g.channels.create = async (o) => { const ch = await origCreate(o); ch.setPosition = async () => {}; ch.send = async () => {}; ch.position = 0; return ch; };
-    chat.position = 3;
+    g.channels.create = async (o) => { const ch = await origCreate(o); ch.send = async () => {}; return ch; };
     const c = client(g);
     await rotation.rotateChannel(c);
     assert.deepStrictEqual(g.deletes, [R.currentChannelId]);
-    assert.strictEqual(g.creates[0].name, 'roleplay');
-    const fresh = [...g.channels.cache.values()].find(ch => ch.name === 'roleplay');
-    assert.strictEqual(rotation.getCurrentChannel(g).id, fresh.id);
+    const o = g.creates[0];
+    assert.strictEqual(o.name, 'roleplay');
+    assert.strictEqual(o.parent, RP_CAT);
+    assert.strictEqual(o.topic, 'rp rules');
+    assert.strictEqual(o.rateLimitPerUser, 5);
+    assert.strictEqual(o.permissionOverwrites.length, 1);
+    const fresh = rotation.getCurrentChannel(g);
+    assert.strictEqual(fresh.name, 'roleplay');
+    assert.notStrictEqual(fresh.id, R.currentChannelId);
+    assert.deepStrictEqual(g.positions.map(p => p.channel), ['A1', fresh.id, 'B1']);
+    assert.deepStrictEqual(mr.topPosters(mr.monthKey(new Date())).map(u => u.userId), ['C']);
     fresh.name = 'roleplay-2'; // renamed again in Discord
     await rotation.rotateChannel(c);
     assert.strictEqual(g.creates[1].name, 'roleplay-2');
     assert.deepStrictEqual(g.deletes, [R.currentChannelId, fresh.id]);
-    assert.deepStrictEqual(mr.topPosters(mr.monthKey(new Date())).map(u => u.userId), ['C']);
+  });
+
+  await t('daily rotation: if the old chat cannot be deleted, the copy is removed', async () => {
+    const g = makeGuild();
+    const R = config.rotation;
+    fs.writeFileSync(process.env.BL_DAILY_ROTATION_FILE, JSON.stringify({ channelId: R.currentChannelId }));
+    g.add({ id: R.currentChannelId, name: 'roleplay', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    g.failDelete.add(R.currentChannelId);
+    await rotation.rotateChannel(client(g));
+    assert.deepStrictEqual([...g.channels.cache.keys()], [R.currentChannelId]);
+    assert.strictEqual(rotation.getCurrentChannel(g).id, R.currentChannelId);
   });
 
   await t('statp and statsm are gone', async () => {

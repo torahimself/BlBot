@@ -47,7 +47,7 @@ module.exports = {
                             : "Never",
                         inline: true,
                     },
-                    { name: "Category", value: `<#${config.rotation.categoryId}>`, inline: true },
+                    { name: "Category", value: currentChannel && currentChannel.parentId ? `<#${currentChannel.parentId}>` : "N/A", inline: true },
                     {
                         name: "Template",
                         value: `<#${config.rotation.templateChannelId}>`,

@@ -4,9 +4,13 @@ module.exports = {
   // Language members see before they pick one with /settings: 'ar' (العربية) or 'en' (English).
   defaultLanguage: 'ar',
 
-  // Rotation system config (unchanged)
+  // Daily rotation (utils/rotationSystem.js): every day at 6 AM Riyadh the chat
+  // is duplicated as it is (name, category, place, topic, permissions, slowmode)
+  // and the old one is deleted.
   rotation: {
     serverId: "1357219315820269578",
+    // Only used if the chat can't be found at all: a new one is made from this
+    // template channel, in this category.
     templateChannelId: "1357388121704239134",
     categoryId: "1357382666378280970",
     // The chat's ID today. The bot follows each new copy by its ID (saved in
@@ -14,10 +18,6 @@ module.exports = {
     // rename it in Discord. The name below is only used if the chat can't be found by ID.
     currentChannelId: "1583317887307874346",
     targetChannelName: "roleplay",
-    positionChannels: [
-      "1418663574493991144",
-      "1357384022388379891"
-    ],
     rotationInterval: 24 * 60 * 60 * 1000,
   },
 
