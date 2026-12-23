@@ -24,7 +24,7 @@ const ADMIN = new PermissionsBitField(PermissionFlagsBits.Administrator), NOBODY
 const G = '100000000000000001', CH = '200000000000000001', CH2 = '200000000000000002', U = '300000000000000001';
 let seq = 0, server, base;
 const emojiCalls = [], sent = [];
-const client = { application: { emojis: { fetch: async () => new Collection(), create: async (o) => { emojiCalls.push(o); return { id: `50000000000000000${emojiCalls.length}`, name: o.name }; } } } };
+const client = { application: { emojis: { fetch: async () => new Collection(), create: async (o) => { emojiCalls.push(o); return { id: `50000000000000000${emojiCalls.length}`, name: o.name, animated: /^data:image\/(gif|webp)/.test(o.attachment) }; } } } };
 
 function message(channel, payload) {
   const m = { id: `40000000000000000${++seq}`, channelId: channel.id, payload, edits: [], deleted: false, url: `https://discord.com/channels/${G}/${channel.id}/40000000000000000${seq}`,
@@ -296,6 +296,21 @@ function valid(p) {
     await set({}, [pic('four.png')]); assert(/^<:em_/.test(icon())); await set({ text: 'y' }); assert(/^<:em_/.test(icon()), 'an upload stays');
     await set({ icon: ':pepe:' }); await set({ icon: '' }); assert(!icon()); assert(!JSON.stringify(store.load()).includes('unknown'));
     const f = (await compile([{ type: 'column', title: '', text: 'x', icon: '🔥' }], 1)).body.embeds[0].fields[0]; assert.equal(f.name, '🔥');
+  });
+  await t('a GIF on top of a column keeps moving, whether it is small or needs compressing', async () => {
+    const bin = await media.getFfmpeg(); if (!bin) return console.log('      (no ffmpeg here, skipped)');
+    const make = async (name, src) => { const f = media.tmpPath('gif'); await media.run(bin, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', src, f]); files[`/${name}`] = fs.readFileSync(f); media.rm(f); };
+    await make('tiny.gif', 'testsrc=size=64x64:rate=10:duration=1'); await make('heavy.gif', 'testsrc2=size=300x200:rate=20:duration=2,noise=alls=40:allf=t');
+    assert(files['/tiny.gif'].length < 262144 && files['/heavy.gif'].length > 262144);
+    for (const name of ['tiny.gif', 'heavy.gif']) {
+      await fresh(); await add('column', { fields: { text: 'x' }, files: [pic(name)] }); assert(!/❌/.test(header(current.payload)), header(current.payload));
+      const icon = draft().blocks[0].icon; assert(/^<a:ema_[0-9a-f]{16}:\d+>$/.test(icon), icon);
+      const out = Buffer.from(emojiCalls.at(-1).attachment.split(',')[1], 'base64'); assert(out.length <= 262144); assert.equal(out.toString('latin1', 0, 4), 'GIF8');
+      const f = media.tmpPath('gif'); fs.writeFileSync(f, out); const p = await media.probe(f); media.rm(f); assert(p.duration > 0.8, 'still moves');
+      await edit(draft().blocks[0], { fields: { text: 'y' } }); assert.equal(draft().blocks[0].icon, icon, 'kept when only the text changes');
+      const n = emojiCalls.length; await edit(draft().blocks[0], { files: [pic(name)] }); assert.equal(emojiCalls.length, n, 'uploaded once');
+      assert.equal((await compile(draft().blocks, 1)).body.embeds[0].fields[0].name, icon);
+    }
   });
   await t('no # or -# ever ends up in a column or field, where Discord would print it', async () => {
     const T = 'الربط', text = '# كبير\n## x\n-# small\nنص';

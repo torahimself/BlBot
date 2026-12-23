@@ -161,18 +161,52 @@ async function layout(files, size = 'full', align = 'center') {
 async function toIcon(client, att) {
   const buf = await download(att);
   const img = await decode(buf, att.name);
-  const S = 128, k = Math.min(S / img.width, S / img.height);
-  const cv = canvasOrFail().createCanvas(S, S);
-  cv.getContext('2d').drawImage(img, 0, (S - img.height * k) / 2, img.width * k, img.height * k);   // left-aligned, like the text under it
-  const png = await cv.encode('png');
-  const name = `em_${sha(png)}`;
+  const moving = isGif(buf) || isMovingWebp(buf);
+  const name = `${moving ? 'ema' : 'em'}_${sha(buf)}`;
   const icons = store.load().icons;
-  if (icons[name]) return `<:${name}:${icons[name]}>`;
+  const tag = (e) => `<${e.animated ? 'a' : ''}:${name}:${e.id}>`;
+  if (icons[name]) return tag(icons[name]);
   const all = await client.application.emojis.fetch();
-  const emoji = all.find(e => e.name === name) || await client.application.emojis.create({ attachment: png, name });
-  icons[name] = emoji.id;
+  let emoji = all.find(e => e.name === name);
+  if (!emoji) {
+    const attachment = moving ? await movingIcon(buf, att.name) : await stillIcon(img);
+    emoji = await client.application.emojis.create({ attachment, name });
+  }
+  icons[name] = { id: emoji.id, animated: !!emoji.animated };
   store.save();
-  return `<:${name}:${emoji.id}>`;
+  return tag(emoji);
+}
+
+const ICON = 128, MAX_ICON = 256 * 1024;  // Discord's limits for an emoji
+const isMovingWebp = (buf) => buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP' && buf.subarray(0, 64).includes('ANIM');
+const dataUri = (type, buf) => `data:image/${type};base64,${buf.toString('base64')}`;
+
+async function stillIcon(img) {
+  const k = Math.min(ICON / img.width, ICON / img.height);
+  const cv = canvasOrFail().createCanvas(ICON, ICON);
+  cv.getContext('2d').drawImage(img, 0, (ICON - img.height * k) / 2, img.width * k, img.height * k);   // left-aligned, like the text under it
+  return cv.encode('png');
+}
+
+/** A GIF (or moving WEBP) as an emoji that still moves: sent as it is when small enough, otherwise compressed. */
+async function movingIcon(buf, name) {
+  if (buf.length <= MAX_ICON) return dataUri(isGif(buf) ? 'gif' : 'webp', buf);
+  if (!isGif(buf)) throw new UserError(`**${name}** is a moving WEBP over 256 KB, which I can't compress. Please upload it as a GIF.`);
+  const bin = await media.getFfmpeg();
+  if (!bin) throw new UserError(`**${name}** is over 256 KB, and I can't compress GIFs because ffmpeg is not installed on the bot's server.`);
+  const from = media.tmpPath('gif'), to = media.tmpPath('gif');
+  try {
+    fs.writeFileSync(from, buf);
+    for (const [size, fps, colors] of [[ICON, 20, 128], [ICON, 12, 64], [96, 12, 64], [64, 10, 64], [48, 8, 32], [48, 5, 16]]) {
+      const filter = `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`;
+      await media.run(bin, ['-y', '-loglevel', 'error', '-i', from, '-filter_complex', filter, '-loop', '0', to]);
+      if (fs.statSync(to).size <= MAX_ICON) return dataUri('gif', fs.readFileSync(to));
+    }
+  } catch (err) {
+    console.error('[EmbedMaker] GIF emote failed:', err.stderr || err.message);
+    throw new UserError(`I could not turn **${name}** into a moving emote. Please try another GIF.`);
+  } finally { media.rm(from, to); }
+  throw new UserError(`**${name}** is too long for a moving emote. Please use a shorter GIF.`);
 }
 
 /** An invisible, very flat picture. Discord makes a box with a full-width picture a fixed width, so this lines boxes up. */

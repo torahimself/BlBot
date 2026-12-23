@@ -127,7 +127,7 @@ function typedIcon(raw, guild) {
   }
   return null;
 }
-const isUploaded = (icon) => /^<:em_[0-9a-f]{16}:\d+>$/.test(icon || '');
+const isUploaded = (icon) => /^<a?:ema?_[0-9a-f]{16}:\d+>$/.test(icon || '');
 
 function emoteNote(b) {
   if (b.unknown) { const n = b.unknown; delete b.unknown; return `⚠️ I found no emote called **${n}** in this server, so please pick one from the list.`; }
@@ -415,7 +415,7 @@ function form(key, d, type, b, guild) {
     if (type === 'side') m.addLabelComponents(upload('Small image, shown on the right', { required: !editing, hint: keep }));
   } else if (type === 'column') {
     m.addLabelComponents(
-      upload('Small image on top (optional)', { hint: isUploaded(v.icon) ? keep : 'For example a number. It is shown at emoji size.' }),
+      upload('Small image on top (optional)', { hint: isUploaded(v.icon) ? keep : 'A picture or GIF, for example a number. It is shown at emoji size.' }),
       input('icon', 'Or an emote on top (optional)', { max: 100, value: isUploaded(v.icon) ? '' : shortNames(v.icon || '', guild), hint: 'Type its name, like :pepe:, or type :: to pick it from a list.', placeholder: isUploaded(v.icon) ? 'Now: your uploaded image' : undefined }),
       input('title', 'Title (optional)', { max: 100, value: v.title }),
       input('text', 'Text', { long: true, max: 900, value: v.text, hint: NAMES_HINT }));
