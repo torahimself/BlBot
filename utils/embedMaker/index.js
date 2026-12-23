@@ -3,7 +3,9 @@
 // with a ✏️ button beside every part: clicking it opens a form to change, move or remove that part.
 // Posts are remembered so they can be edited later; nothing is ever posted at start-up.
 //
-// customId "emb:<action>:<draftKey>[:<extra>]". A draft key is "n<userId>" (a new post) or "e<messageId>" (editing one).
+// customId "emb:<action>:<draftKey>[:<extra>]". A draft key is "n<userId>-<random>" (a new post, one per channel) or
+// "e<messageId>-<random>" (editing one). The random part changes every time a panel is opened, so an older panel of the
+// same embed stops working instead of showing or changing something else.
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ChannelSelectMenuBuilder,
   ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle, FileUploadBuilder, ChannelType, MessageFlags, PermissionFlagsBits,
@@ -15,6 +17,7 @@ const { compile, problem, toMessage, countComponents, small, RULE, LIMITS } = re
 
 const PREFIX = 'emb:';
 const MAX_BLOCKS = 24;                    // the "Place" menu in a form lists them all, and a Discord menu holds 25 lines
+const CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread];
 const DEFAULT_COLOR = 0xff8a1f;
 const V2 = MessageFlags.IsComponentsV2;
 const { UserError } = images;
@@ -39,8 +42,22 @@ const isAdmin = (interaction) => !!(interaction.guild && interaction.memberPermi
 
 // ── drafts ───────────────────────────────────────────────────────────────────
 const drafts = () => store.load().drafts;
-function emptyDraft(interaction) {
-  return { guildId: interaction.guild.id, channelId: interaction.channelId, messageId: null, blocks: [], color: DEFAULT_COLOR, nextId: 1 };
+const token = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/** Finds the saved draft a panel is opened for and gives it a new key: [key, draft or null]. */
+function claim(prefix, fits) {
+  const all = drafts(), next = `${prefix}-${token()}`;
+  // Before drafts had one per channel, the key had no random part. Such a draft goes to the first panel opened.
+  const mine = Object.keys(all).filter(k => k === prefix || (k.startsWith(`${prefix}-`) && fits(all[k])));
+  const found = mine.find(k => k !== prefix) || mine[0];
+  if (!found) return [next, null];
+  const d = all[found];
+  delete all[found];
+  all[next] = d;
+  return [next, d];
+}
+
+function emptyDraft(interaction, channelId) {
+  return { guildId: interaction.guild.id, channelId, messageId: null, blocks: [], color: DEFAULT_COLOR, nextId: 1 };
 }
 
 /** Puts a block where the form's "Place" menu says: "end", "keep", "top", or "after-<block id>". */
@@ -52,12 +69,19 @@ function place(d, block, where) {
   d.blocks.splice(at, 0, block);
 }
 
+const SPACED = /(?<!<a?):([a-z0-9_](?:[\w ~-]{0,38})[a-z0-9_]):(?!\d)/gi;
+/** Emote names in a part that match no emote of the server. */
+const unknownEmotes = (b) => (b.type === 'footer' ? [] : [...`${b.title || ''}\n${b.text || ''}`.matchAll(SPACED)].map(m => m[1]).filter(n => /[a-z]/i.test(n)));
+
 /** Names typed as text become real ones: ":emoji:", "@Role name" and "#channel". (Discord has no picker inside a form.) */
 function resolveNames(text, guild) {
-  let out = text.replace(/(?<!<a?):(\w{2,32}):(?!\d)/g, (all, name) => {
-    const e = guild.emojis.cache.find(x => x.name === name);
+  const loose = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const swapEmote = (all, name) => {
+    const e = guild.emojis.cache.find(x => x.name === name) || guild.emojis.cache.find(x => loose(name) && loose(x.name) === loose(name));
     return e ? `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` : all;
-  });
+  };
+  // Second round: names typed with spaces, like ":glorp cheer:" for glorp_cheer.
+  let out = text.replace(/(?<!<a?):(\w{2,32}):(?!\d)/g, swapEmote).replace(SPACED, swapEmote);
   const swap = (list, sign, tag) => {
     if (!out.includes(sign)) return;
     for (const x of list.sort((a, b) => b.name.length - a.name.length)) out = out.split(sign + x.name).join(`<${tag}${x.id}>`);
@@ -89,6 +113,11 @@ function nextSpot(d) {
     for (const field of ['title', 'text']) if (block[field] && SPOT.test(block[field])) return { block, field };
   }
   return null;
+}
+
+function emoteNote(b) {
+  const names = unknownEmotes(b);
+  return names.length ? `⚠️ I found no emote called ${names.map(n => `**${n}**`).join(', ')} in this server. Type \`::\` in its place to pick one from the list.`.slice(0, 500) : '';
 }
 
 /** Fills a spot with an emote ('' = none). */
@@ -210,7 +239,7 @@ async function panel(key, d, note, guild) {
   d.page = Math.max(0, Math.min(d.page || 0, pages.length - 1));
   const page = pages[d.page];
 
-  const lines = [d.messageId ? `**Embed maker**: editing your post in <#${d.channelId}>` : '**Embed maker**: only you can see this until you post it'];
+  const lines = [d.messageId ? `**Embed maker**: editing your post in <#${d.channelId}>` : `**Embed maker** for <#${d.channelId}>: only you can see this until you post it`];
   if (!d.blocks.length) lines.push('Open **+ Add a part** below and pick what you want. Each part then shows up here with an ✏️ **Edit** button beside it. Use that button to change it, move it or remove it.');
   else if (made.mode === 'embed') lines.push('-# Columns are listed one under another here. Press **Preview** to see them side by side.');
   if (repost) lines.push('ℹ️ Discord can\'t add columns to a post that was made without them, so saving will post it again and delete the old one.');
@@ -293,22 +322,22 @@ async function help(interaction) {
 }
 
 // ── /embed ───────────────────────────────────────────────────────────────────
-async function openNew(interaction) {
+async function openNew(interaction, channelId) {
   store.load();
   store.prune();
-  const key = `n${interaction.user.id}`;
-  const kept = drafts()[key];
-  const d = kept && kept.guildId === interaction.guild.id ? kept : (drafts()[key] = emptyDraft(interaction));
+  let [key, d] = claim(`n${interaction.user.id}`, x => x.guildId === interaction.guild.id && x.channelId === channelId);
+  const kept = !!(d && d.blocks.length);
+  if (d) Object.assign(d, { guildId: interaction.guild.id, channelId });
+  else d = drafts()[key] = emptyDraft(interaction, channelId);
   store.save();
-  await refresh(interaction, key, d, d === kept && d.blocks.length ? 'This is your unfinished embed. Press **Start over** for an empty one.' : '');
+  await refresh(interaction, key, d, kept ? `This is your unfinished embed for <#${channelId}>. Press **Start over** for an empty one.` : '');
 }
 
 async function openEdit(interaction, ref) {
   const id = (String(ref).match(/\d{15,}/g) || []).pop();
   const post = id && store.load().posts[id];
   if (!post || post.guildId !== interaction.guild.id) return interaction.editReply('❌ I can only edit posts made with **/embed create**. Pick one from the list, or paste its message link.');
-  const key = `e${id}`;
-  const kept = drafts()[key];
+  const [key, kept] = claim(`e${id}`, () => true);
   const d = kept || (drafts()[key] = { ...structuredClone(post), messageId: id, postedMode: post.mode });
   store.save();
   await refresh(interaction, key, d, kept ? 'These are your unsaved changes. Press **Discard changes** to drop them.' : '');
@@ -327,6 +356,9 @@ function listPosts(guild, typed) {
     .filter(o => !q || o.name.toLowerCase().includes(q) || q.includes(o.value))
     .slice(0, 25);
 }
+
+// Every form gets a new id (token()): Discord remembers what was typed in a cancelled form and puts it back into the
+// next form with the same id, on top of the text the bot sends.
 
 // ── forms ────────────────────────────────────────────────────────────────────
 const label = (text, hint) => { const l = new LabelBuilder().setLabel(text); return hint ? l.setDescription(hint) : l; };
@@ -361,7 +393,7 @@ function form(key, d, type, b, guild) {
   const v = { ...b };
   // Real emotes and mentions are long codes that scramble Arabic lines in the form, so show their short names.
   if (type !== 'footer') for (const f of ['title', 'text']) if (v[f]) v[f] = shortNames(v[f], guild);
-  const m = new ModalBuilder().setCustomId(`${PREFIX}${editing ? `set-${b.id}` : `new-${type}`}:${key}`).setTitle(`${editing ? 'Edit' : 'Add'}: ${TYPES[type].name}`);
+  const m = new ModalBuilder().setCustomId(`${PREFIX}${editing ? `set-${b.id}` : `new-${type}`}:${key}:${token()}`).setTitle(`${editing ? 'Edit' : 'Add'}: ${TYPES[type].name}`);
   const keep = editing ? 'Leave empty to keep the current one.' : undefined;
   if (type === 'text' || type === 'side') {
     m.addLabelComponents(input('title', 'Title (optional)', { max: 256, value: v.title }), input('text', 'Text', { long: true, max: type === 'side' ? 3000 : 3700, value: v.text, hint: NAMES_HINT }));
@@ -470,8 +502,8 @@ async function handle(interaction) {
   if (!isAdmin(interaction)) return interaction.reply({ content: '❌ Only administrators can use the embed maker.', flags: 64 });
   const [, action, key] = interaction.customId.split(':');
   const d = drafts()[key];
-  if (!d || d.guildId !== interaction.guild.id || (key[0] === 'n' && key.slice(1) !== interaction.user.id)) {
-    return interaction.reply({ content: '⌛ This panel is finished. Use **/embed create** or **/embed edit** to open a new one.', flags: 64 });
+  if (!d || d.guildId !== interaction.guild.id || (key[0] === 'n' && key.slice(1).split('-')[0] !== interaction.user.id)) {
+    return interaction.reply({ content: '⌛ This panel is closed, because the embed was posted or you opened it again in a newer panel. Use the newest one, or run **/embed create** or **/embed edit**.', flags: 64 });
   }
   if (busy.has(key)) return interaction.deferUpdate();
 
@@ -487,17 +519,17 @@ async function handle(interaction) {
     const b = action.startsWith('edit-') && d.blocks.find(x => x.id === Number(action.slice(5)));
     if (b) return interaction.showModal(form(key, d, b.type, b, interaction.guild));
     if (action === 'color') {
-      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}setcolor:${key}`).setTitle('Side color')
+      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}setcolor:${key}:${token()}`).setTitle('Side color')
         .addLabelComponents(input('color', 'Color code', { max: 7, value: d.color == null ? '' : `#${d.color.toString(16).padStart(6, '0')}`, placeholder: '#FF8A1F', hint: 'Leave empty for no color.' })));
     }
     if (action === 'emotesearch') {
-      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}emotefind:${key}`).setTitle('Search emotes')
+      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}emotefind:${key}:${token()}`).setTitle('Search emotes')
         .addLabelComponents(input('name', 'Part of the emote\'s name', { max: 32, value: d.search, hint: 'Leave empty to see all of them.' })));
     }
     if (action === 'post') {
-      const menu = new ChannelSelectMenuBuilder().setCustomId('channel').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread);
+      const menu = new ChannelSelectMenuBuilder().setCustomId('channel').setChannelTypes(...CHANNELS);
       if (d.channelId) menu.setDefaultChannels(d.channelId);
-      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}send:${key}`).setTitle('Post the embed')
+      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}send:${key}:${token()}`).setTitle('Post the embed')
         .addLabelComponents(label('Channel', 'It is posted once, as soon as you submit.').setChannelSelectMenuComponent(menu)));
     }
   }
@@ -530,6 +562,7 @@ async function handle(interaction) {
       if (d.blocks.length >= MAX_BLOCKS) throw new UserError(`A post can have up to ${MAX_BLOCKS} parts.`);
       block.id = d.focus = d.nextId++;
       place(d, block, interaction.fields.getStringSelectValues('place')[0]);
+      note = emoteNote(block);
     } else if (action.startsWith('set-')) {
       const find = () => d.blocks.find(b => b.id === Number(action.slice(4)));
       const where = interaction.fields.getStringSelectValues('place')[0];
@@ -538,7 +571,7 @@ async function handle(interaction) {
       else {
         const next = await readForm(interaction, find());
         const now = find();                // it may have been removed while the picture was downloading
-        if (now) { d.blocks[d.blocks.indexOf(now)] = next; place(d, next, where); d.focus = next.id; }
+        if (now) { d.blocks[d.blocks.indexOf(now)] = next; place(d, next, where); d.focus = next.id; note = emoteNote(next); }
       }
     } else if (action === 'setcolor') {
       const raw = interaction.fields.getTextInputValue('color').trim().replace(/^#/, '');
@@ -546,7 +579,7 @@ async function handle(interaction) {
       d.color = raw ? parseInt(raw, 16) : null;
     } else if (action === 'reset') {
       if (d.messageId) { delete drafts()[key]; store.save(); return await close(interaction, 'Changes discarded. The post stays as it was.'); }
-      Object.assign(d, emptyDraft(interaction), { channelId: d.channelId, page: 0 });
+      Object.assign(d, emptyDraft(interaction, d.channelId), { nextId: d.nextId, page: 0 });
     } else if (action === 'preview') {
       const made = await ready(d);
       return await interaction.followUp({ ...toMessage(made), flags: MessageFlags.Ephemeral | (made.mode === 'card' ? V2 : 0) });
@@ -565,4 +598,4 @@ async function handle(interaction) {
   await refresh(interaction, key, d, note);
 }
 
-module.exports = { PREFIX, isAdmin, openNew, openEdit, listPosts, handle, resolveNames, shortNames };
+module.exports = { PREFIX, isAdmin, openNew, openEdit, listPosts, handle, resolveNames, shortNames, CHANNELS };

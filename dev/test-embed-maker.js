@@ -64,10 +64,11 @@ function ix(kind, customId, { perms = ADMIN, user = U, values, channelId = CH, f
     isAutocomplete: () => false, isChatInputCommand: () => kind === 'slash', isStringSelectMenu: () => kind === 'select',
     showModal: async (m) => { log.push(['modal', m.toJSON()]); }, deferUpdate: async () => { log.push(['defer']); }, reply: async (p) => { log.push(['reply', p]); },
     followUp: async (p) => { log.push(['followUp', p]); valid(p); }, editReply: async (p) => { log.push(['edit', p]); if (typeof p === 'object') land(p); return p; },
-    options: { getSubcommand: () => 'create', getString: () => null } };
+    options: { getSubcommand: () => 'create', getString: () => null, getChannel: () => ({ id: channelId }) } };
 }
 const land = (p) => { valid(p); current = { flags: new MessageFlagsBitField((Number(p.flags) || 0) & V2), payload: p }; };
-const K = `n${U}`;
+let K = '';                    // the key of the draft in the newest panel
+const keyOf = (prefix) => Object.keys(store.load().drafts).filter(k => k.startsWith(`${prefix}-`)).pop();
 const all = (list) => list.flatMap(c => [c, ...all(c.components || []), ...(c.accessory ? [c.accessory] : [])]);
 const ids = () => all(current.payload.components).map(c => c.custom_id).filter(Boolean);
 async function press(action, o = {}) { const i = ix('button', `emb:${action}:${o.key || K}`, o); await maker.handle(i); return i; }
@@ -82,7 +83,7 @@ async function add(type, o = {}) {
 /** Clicks a part's ✏️ button and sends its form. */
 async function edit(block, o = {}) { const i = await press(`edit-${block.id}`, o); return send(i.log[0][1], o); }
 async function post(o) { const i = await press('post', o); return send(i.log[0][1], o); }
-async function open() { current = null; const i = ix('slash'); await cmd.execute(i); return i; }
+async function open(channelId = CH) { current = null; const i = ix('slash', null, { channelId }); await cmd.execute(i); K = keyOf(`n${U}`); return i; }
 async function fresh() { store.load().drafts = {}; await open(); }
 const pic = (name) => ({ name, size: 100, url: `${base}/${name}` });
 const draft = (k = K) => store.load().drafts[k];
@@ -125,7 +126,7 @@ function valid(p) {
     for (const r of [await press('post', { perms: NOBODY }), await send(form, { perms: NOBODY, choice: CH })]) assert.equal(r.log[0][0], 'reply');
     assert.equal(sent.length, 0);
   });
-  await t("another admin can't use someone's panel", async () => { assert(/finished/.test((await press('preview', { user: '300000000000000009' })).log[0][1].content)); });
+  await t("another admin can't use someone's panel", async () => { assert(/closed/.test((await press('preview', { user: '300000000000000009' })).log[0][1].content)); });
   await t('clicks reach the maker through interactionCreate, unchanged by the picture replies', async () => {
     await fresh(); const i = ix('button', `emb:color:${K}`); await interactionCreate.execute(i);
     assert.equal(i.log[0][0], 'modal'); assert(!i.__blPictures);
@@ -234,6 +235,29 @@ function valid(p) {
     assert(m.components[1].component.value.endsWith(':pepe:')); await send(m); assert.equal(draft().blocks[0].text, before.trim());
     assert.equal(maker.shortNames('<:gone:999999999999999999> <@&600000000000000002>', guild), '<:gone:999999999999999999> <@&600000000000000002>');
   });
+  await t('Edit always opens the current text: no form id is ever used twice', async () => {
+    await fresh(); await add('text', { fields: { text: 'old' } });
+    const form = async () => (await press(`edit-${draft().blocks[0].id}`)).log[0][1];
+    const a = await form(), b = await form(); assert.notEqual(a.custom_id, b.custom_id); assert(a.custom_id.length <= 100);
+    const id = draft().blocks[0].id; await press('reset'); await add('text', { fields: { text: 'new' } });
+    assert.notEqual(draft().blocks[0].id, id); assert.equal((await form()).components[1].component.value, 'new');
+  });
+  await t('each channel has its own embed, and opening it again closes the older panel', async () => {
+    await fresh(); await add('text', { fields: { text: 'for rules' } }); const first = K;
+    await open(CH2); const second = K; assert.notEqual(first, second); assert.equal(draft().blocks.length, 0); await add('text', { fields: { text: 'for locked' } });
+    assert.equal(draft(first).blocks[0].text, 'for rules'); assert(header(current.payload).includes(`<#${CH2}>`));
+    await open(CH); assert.equal(draft().blocks[0].text, 'for rules'); assert.notEqual(K, first);
+    assert(/closed/.test((await press('reset', { key: first })).log[0][1].content)); assert.equal(draft().blocks.length, 1);
+    assert.equal(draft(second).blocks[0].text, 'for locked');
+  });
+  await t('an unfinished embed from the previous version is kept', async () => {
+    store.load().drafts = { [`n${U}`]: { guildId: G, channelId: '1', messageId: null, blocks: [{ id: 1, type: 'text', title: '', text: 'mine' }], color: 1, nextId: 2 } };
+    await open(CH); assert.equal(draft().blocks[0].text, 'mine'); assert.equal(draft().channelId, CH); assert.equal(Object.keys(store.load().drafts).length, 1);
+  });
+  await t('emote names typed with spaces or capitals are found; unknown ones are pointed out', async () => {
+    assert.equal(maker.resolveNames('a :Emote 11: b :PEPE:', guild), 'a <:emote_11:710000000000000011> b <:pepe:700000000000000001>');
+    await fresh(); await add('text', { fields: { text: 'hi :no such one: 10:30' } }); assert(/\*\*no such one\*\*/.test(header(current.payload)));
+  });
   await t('Help explains every part and shows an example', async () => {
     const [, p] = (await press('help')).log[1]; for (const n of ['Text', 'Image', 'Column', 'Space', 'Line', 'Footer', 'Place']) assert(p.content.includes(`**${n}**`), n);
     assert.equal(p.embeds[0].fields.length, 3);
@@ -301,14 +325,14 @@ function valid(p) {
     assert(/Send Messages, Embed Links, Attach Files/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
   });
   await t('edit after a restart changes the same message', async () => {
-    store._reset(); const m = sent[sent.length - 1], n = sent.length, key = `e${m.id}`;
+    store._reset(); const m = sent[sent.length - 1], n = sent.length;
     const list = maker.listPosts(guild, ''); assert.equal(list[0].value, m.id); assert(/#rules · rules/.test(list[0].name));
-    current = null; await maker.openEdit(ix('slash'), m.url); await add('image', { key, files: [pic('a.png')] }); await press('save', { key });
+    current = null; await maker.openEdit(ix('slash'), m.url); const key = keyOf(`e${m.id}`); await add('image', { key, files: [pic('a.png')] }); await press('save', { key });
     assert.equal(sent.length, n); assert.equal(m.edits.length, 1); valid(m.edits[0]); assert.equal(store.load().posts[m.id].blocks.length, 2);
   });
   await t('adding columns to a posted card reposts it and removes the old one', async () => {
-    const m = sent[sent.length - 1], key = `e${m.id}`; current = null;
-    await maker.openEdit(ix('slash'), m.id); await add('column', { key, fields: { text: 'c' } }); assert(/post it again/.test(header(current.payload)));
+    const m = sent[sent.length - 1]; current = null;
+    await maker.openEdit(ix('slash'), m.id); const key = keyOf(`e${m.id}`); await add('column', { key, fields: { text: 'c' } }); assert(/post it again/.test(header(current.payload)));
     await press('save', { key }); assert(m.deleted); assert(!store.load().posts[m.id] && store.load().posts[sent[sent.length - 1].id]);
   });
   await t('posts the maker did not make are refused; an unfinished embed is still there after a restart', async () => {
