@@ -23,6 +23,15 @@ module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
     if (await blocklist.gateInteraction(interaction)) return;
+    // ---------- /embed maker (customId "emb:…") — before the picture replies, so its panel shows the real embed ----------
+    if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && String(interaction.customId).startsWith('emb:')) {
+      await require('../utils/embedMaker/index.js').handle(interaction).catch(async (err) => {
+        console.error('[EmbedMaker] failed:', err);
+        const text = { content: '❌ Something went wrong. Please try again.', flags: 64 };
+        await (interaction.deferred || interaction.replied ? interaction.followUp(text) : interaction.reply(text)).catch(() => {});
+      });
+      return;
+    }
     // Replies with embeds are sent as pictures in the /profile style (utils/ui/pictureReplies.js).
     if (!interaction.isAutocomplete()) require('../utils/ui/pictureReplies.js').wrap(interaction, interaction.isChatInputCommand() ? commandHandler.commands.get(interaction.commandName) : null);
     if (interaction.isButton() && String(interaction.customId).startsWith('bpic:')) return void await require('../utils/ui/pictureReplies.js').handleButton(interaction);   // ◀ ▶ on a paged picture
