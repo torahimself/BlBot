@@ -127,6 +127,26 @@ async function lobby(def, host, bet, ch) {
     assert.strictEqual(p('.مافيا 5').error !== undefined, true, 'bet below min');
     assert.strictEqual(p('.مافيا 99999999').error, undefined, 'no max bet'); assert.strictEqual(p('.مافيا 99999999').bet, 99999999, 'huge bet accepted');
     assert.strictEqual(p('.علم abc').bet, 0);
+    // The game's full name before the bet (the bug: ".سلسلة كلمات 500" played for free).
+    assert.strictEqual(p('.سلسلة كلمات 500').type, 'chain');
+    assert.strictEqual(p('.سلسلة كلمات 500').bet, 500);
+    assert.strictEqual(p('.سلسلة كلمات ٥٠٠').bet, 500, 'Arabic digits');
+    assert.strictEqual(p('.سلسلة كلمات').bet, 0, 'no number → free');
+    assert(p('.سلسلة كلمات 5').error, 'below the minimum after the full name');
+    assert.strictEqual(p('.روليت الطرد 300').bet, 300);
+    assert.strictEqual(p('.علم يلا 200').bet, 200);
+    // Every game, by every word that starts it and by the names the help menu shows, takes a bet.
+    for (const [type, words] of Object.entries(cfg.trigger.words)) {
+      for (const w of words) for (const amt of ['500', '٥٠٠']) {
+        const r = p('.' + w.replace(/_/g, ' ') + ' ' + amt);
+        assert(r && r.type === type && r.bet === 500, `.${w} ${amt} → ${JSON.stringify(r)}`);
+      }
+    }
+    for (const [cmd, type] of [['.سلسلة كلمات', 'chain'], ['.سباق كتابة', 'typing'], ['.أسرع كتابة', 'typing'], ['.حساب سريع', 'math'],
+      ['.روليت الطرد', 'roulette'], ['.انسان حيوان نبات جماد بلاد', 'categories'], ['.word chain', 'chain'], ['.typing race', 'typing'], ['.quick maths', 'math']]) {
+      const r = p(cmd + ' 300');
+      assert(r && r.type === type && r.bet === 300, `${cmd} 300 → ${JSON.stringify(r)}`);
+    }
     assert.strictEqual(p('علم'), null); assert.strictEqual(p('hello'), null); assert.strictEqual(p('.شيء'), null); assert.strictEqual(p('.'), null);
   });
 
@@ -250,6 +270,29 @@ async function lobby(def, host, bet, ch) {
     assert.strictEqual(await bal('A'), 9750);
     const m2 = mkMessage(ch, 'B', '.مافيا'); await games.handleMessage(m2);
     assert(m2.replies.length === 1, 'refused with a reply');
+    await s.abort('x'); assert.strictEqual(await bal('A'), 10000);
+  });
+  await t('the lobby picture is uploaded once and stays inside the embed (no second picture after a join)', async () => {
+    const s = new session.Session({ type: 'chain', def: { title: 'x', emoji: '🔗', min: 2, max: 8, blurb: 'b' }, channel: { id: 'pic' }, host: 'A', bet: 100, lang: 'ar' });
+    s.rulesPic = Buffer.from('img');
+    const first = s.lobbyPayload();
+    assert.strictEqual(first.files.length, 1);
+    assert.strictEqual(first.embeds[0].toJSON().image.url, 'attachment://rules.webp');
+    // after posting, Discord returns the upload and rewrites the embed image to a cdn link
+    s.message = { attachments: new Map([['1', { name: 'rules.webp' }]]), embeds: [{ image: { url: 'https://cdn.discordapp.com/x/rules.webp' } }] };
+    s.message.attachments.some = function (f) { return [...this.values()].some(f); };
+    const edit = s.lobbyPayload();
+    assert.strictEqual(edit.files, undefined, 'not uploaded again');
+    assert.strictEqual(edit.embeds[0].toJSON().image.url, 'attachment://rules.webp', 'still points at the upload, so Discord hides it');
+    assert(/100/.test(edit.embeds[0].toJSON().description), 'the bet shows in the lobby');
+  });
+  await t('".سلسلة كلمات 250" opens a bet lobby and takes the bet', async () => {
+    await resetPlayers('A');
+    const ch = mkChannel(); const m = mkMessage(ch, 'A', '.سلسلة كلمات 250');
+    await games.handleMessage(m);
+    const s = session.sessionInChannel(ch.id);
+    assert(s && s.bet === 250 && s.type === 'chain');
+    assert.strictEqual(await bal('A'), 9750);
     await s.abort('x'); assert.strictEqual(await bal('A'), 10000);
   });
   await t('".علم 5" (below the minimum) is refused without opening a lobby', async () => {

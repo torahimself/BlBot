@@ -20,9 +20,9 @@ module.exports = {
       categories: ['ريبليكا', 'انسان', 'انسان_حيوان', 'حروف', 'letters', 'categories', 'replica'],
       roulette:   ['روليت', 'روليت_الطرد', 'عجلة', 'roulette', 'wheel'],
       geo:        ['جيو', 'شارع', 'صورة', 'geo', 'geoguess'],
-      typing:     ['كتابة', 'اسرع', 'سرعة', 'typing', 'type'],
-      chain:      ['سلسلة', 'كلمات', 'chain', 'words'],
-      math:       ['حساب', 'رياضيات', 'مسائل', 'math', 'maths'],
+      typing:     ['كتابة', 'اسرع', 'سرعة', 'سباق', 'سباق_كتابة', 'typing', 'type', 'typing_race'],
+      chain:      ['سلسلة', 'كلمات', 'chain', 'words', 'word_chain'],
+      math:       ['حساب', 'رياضيات', 'مسائل', 'math', 'maths', 'quick_math', 'quick_maths'],
     },
     minBet: 10,
     // «.توقف» — the member who started the game (or a moderator) stops it; every stake is refunded.

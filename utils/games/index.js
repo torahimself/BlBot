@@ -50,9 +50,11 @@ function parseTrigger(content, lang) {
   // ".انسان حيوان نبات جماد بلاد 200" — the category words are decoration.
   if (type === 'categories') while (rest.length && ['حيوان', 'نبات', 'جماد', 'بلاد'].includes(fold(rest[0]))) rest.shift();
   let bet = 0;
-  if (rest.length) {
-    const n = parseAmount(rest[0]);
-    if (n === null) return withLang({ type, bet: 0 });                // a plain word after the trigger: just a free game
+  // The bet is the first number after the game word, so extra words in front of it are fine:
+  // ".سلسلة كلمات 500" (the game's full name), ".علم يلا 500". No number at all → a free game.
+  const amountWord = rest.find(w => parseAmount(w) !== null);
+  if (amountWord !== undefined) {
+    const n = parseAmount(amountWord);
     if (!(n >= cfg.trigger.minBet)) {
       return withLang({ type, error: i18n.tr(L, `❌ The smallest bet is **${cfg.trigger.minBet}** coins (or leave it out for a free game).`, `❌ أقل رهان هو **${cfg.trigger.minBet}** عملة (أو اتركه فارغًا للعب المجاني).`) });
     }

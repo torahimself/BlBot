@@ -98,10 +98,12 @@ class Session {
       new ButtonBuilder().setCustomId(`pg:${this.id}:cancel`).setLabel(T('Cancel', 'إلغاء')).setStyle(ButtonStyle.Danger),
     );
     // The small picture that explains the game sits inside the embed. The first post uploads it; later edits
-    // point at the picture already on the message, so a join / leave only changes the text.
+    // keep that upload and point at it again by name. (Pointing at its cdn link instead makes Discord show the
+    // upload a second time above the embed, which is the "two pictures" bug.)
     const out = { embeds: [embed], components: [row], allowedMentions: { parse: [] }, textEmbeds: true };
-    const posted = this.message && this.message.embeds && this.message.embeds[0] && this.message.embeds[0].image && this.message.embeds[0].image.url;
-    if (posted) embed.setImage(posted);
+    const uploaded = this.message && this.message.attachments && typeof this.message.attachments.some === 'function'
+      && this.message.attachments.some(a => a.name === 'rules.webp');
+    if (uploaded) embed.setImage('attachment://rules.webp');            // edit: the file is kept, nothing re-uploaded
     else if (this.rulesPic) { embed.setImage('attachment://rules.webp'); out.files = [{ attachment: this.rulesPic, name: 'rules.webp' }]; }
     return out;
   }
