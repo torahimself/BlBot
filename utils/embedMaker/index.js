@@ -1,6 +1,7 @@
 'use strict';
-// The embed maker (/embed): an admin builds a post out of blocks in a private panel that shows the real result,
-// then posts it once. Posts are remembered so they can be edited later; nothing is ever posted at start-up.
+// The embed maker (/embed): an admin builds a post in a private panel and then posts it once. The panel shows the post
+// with a ✏️ button beside every part: clicking it opens a form to change, move or remove that part.
+// Posts are remembered so they can be edited later; nothing is ever posted at start-up.
 //
 // customId "emb:<action>:<draftKey>[:<extra>]". A draft key is "n<userId>" (a new post) or "e<messageId>" (editing one).
 const {
@@ -9,22 +10,23 @@ const {
 } = require('discord.js');
 const store = require('./store.js');
 const images = require('./images.js');
-const { compile, problem, toMessage, countComponents, LIMITS } = require('./compile.js');
+const { compile, problem, toMessage, countComponents, small, RULE, LIMITS } = require('./compile.js');
 
 const PREFIX = 'emb:';
-const MAX_BLOCKS = 25;                    // what one Discord menu can list
+const MAX_BLOCKS = 24;                    // the "Place" menu in a form lists them all, and a Discord menu holds 25 lines
 const DEFAULT_COLOR = 0xff8a1f;
 const V2 = MessageFlags.IsComponentsV2;
 const { UserError } = images;
 
+// `about` is shown under each choice in the + Add menu (100 characters at most).
 const TYPES = {
-  text: { emoji: '📝', name: 'Text' },
-  image: { emoji: '🖼️', name: 'Image' },
-  column: { emoji: '📊', name: 'Column' },
-  side: { emoji: '📎', name: 'Text + small image' },
-  space: { emoji: '↕️', name: 'Space' },
-  line: { emoji: '➖', name: 'Line' },
-  footer: { emoji: '🔻', name: 'Footer' },
+  text: { emoji: '📝', name: 'Text', about: 'A title and text across the full width.' },
+  image: { emoji: '🖼️', name: 'Image', about: 'Its own row, above or below anything. You choose the size and side.' },
+  column: { emoji: '📊', name: 'Column', about: 'A narrow text box. Add 2 or 3 in a row and they sit side by side.' },
+  side: { emoji: '📎', name: 'Text + small image', about: 'Text on the left, a small picture on its right.' },
+  space: { emoji: '↕️', name: 'Space', about: 'An empty gap between two parts.' },
+  line: { emoji: '➖', name: 'Line', about: 'A thin line between two parts.' },
+  footer: { emoji: '🔻', name: 'Footer', about: 'Small text at the bottom of the same embed. It is not a separate message.' },
 };
 const SIZES = [
   ['full', 'center', 'Full width'],
@@ -36,17 +38,17 @@ const isAdmin = (interaction) => !!(interaction.guild && interaction.memberPermi
 
 // ── drafts ───────────────────────────────────────────────────────────────────
 const drafts = () => store.load().drafts;
-const selectedIndex = (d) => d.blocks.findIndex(b => b.id === d.sel);
-
 function emptyDraft(interaction) {
-  return { guildId: interaction.guild.id, channelId: interaction.channelId, messageId: null, blocks: [], color: DEFAULT_COLOR, sel: null, nextId: 1 };
+  return { guildId: interaction.guild.id, channelId: interaction.channelId, messageId: null, blocks: [], color: DEFAULT_COLOR, nextId: 1 };
 }
 
-function insert(d, block) {
-  block.id = d.nextId++;
-  const at = selectedIndex(d);
-  d.blocks.splice(at < 0 ? d.blocks.length : at + 1, 0, block);
-  d.sel = block.id;
+/** Puts a block where the form's "Place" menu says: "end", "keep", "top", or "after-<block id>". */
+function place(d, block, where) {
+  const from = d.blocks.findIndex(b => b.id === block.id);
+  if (from >= 0) d.blocks.splice(from, 1);
+  const after = where.startsWith('after-') ? d.blocks.findIndex(b => b.id === Number(where.slice(6))) : -1;
+  const at = after >= 0 ? after + 1 : where === 'top' ? 0 : where === 'keep' && from >= 0 ? from : d.blocks.length;
+  d.blocks.splice(at, 0, block);
 }
 
 /** Names typed as text become real ones: ":emoji:", "@Role name" and "#channel". (Discord has no picker inside a form.) */
@@ -66,80 +68,117 @@ function resolveNames(text, guild) {
 
 // ── the panel ────────────────────────────────────────────────────────────────
 const plain = (s) => String(s || '').replace(/<a?:\w+:\d+>/g, '').replace(/[*_`#~]/g, '').replace(/\s+/g, ' ').trim();
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const sizeName = (b) => SIZES.find(x => x[0] === b.size && (x[0] === 'full' || x[1] === b.align))[2].toLowerCase();
 function describeBlock(b, i) {
-  const t = TYPES[b.type];
-  let extra = plain(b.title || b.text);
-  if (b.type === 'image') extra = `${b.files.length > 1 ? `${b.files.length} side by side, ` : ''}${SIZES.find(s => s[0] === b.size && (s[0] === 'full' || s[1] === b.align))[2].toLowerCase()}`;
-  if (b.type === 'space') extra = b.big ? 'big' : 'small';
-  const s = `${i + 1}. ${t.name}${extra ? `: ${extra}` : ''}`;
-  return s.length > 90 ? `${s.slice(0, 89)}…` : s;
+  const extra = b.type === 'image' ? sizeName(b) : b.type === 'space' ? (b.big ? 'big' : 'small') : plain(b.title || b.text);
+  return cut(`${i + 1}. ${TYPES[b.type].name}${extra ? `: ${extra}` : ''}`, 80);
 }
 
-function controls(key, d, { switching, preview }) {
-  const btn = (action, label, style = ButtonStyle.Secondary, off = false) => new ButtonBuilder().setCustomId(`${PREFIX}${action}:${key}`).setLabel(label).setStyle(style).setDisabled(off);
-  const row = (...c) => new ActionRowBuilder().addComponents(...c);
-  const n = d.blocks.length, i = selectedIndex(d), full = n >= MAX_BLOCKS;
-  const rows = [];
-  if (n) {
-    rows.push(row(new StringSelectMenuBuilder().setCustomId(`${PREFIX}pick:${key}`).setPlaceholder('Pick a block to edit or move…')
-      .addOptions(d.blocks.map((b, k) => new StringSelectMenuOptionBuilder().setLabel(describeBlock(b, k)).setValue(String(b.id)).setEmoji(TYPES[b.type].emoji).setDefault(b.id === d.sel)))));
-  }
-  const add = (type) => btn(`add-${type}`, `+ ${TYPES[type].name}`, ButtonStyle.Primary, full);
-  rows.push(row(add('text'), add('image'), add('column'), add('side'), add('footer')));
-  rows.push(row(add('space'), add('line'), btn('color', '🎨 Color'), btn('reset', d.messageId ? 'Discard changes' : 'Start over', ButtonStyle.Danger, !n && !d.messageId)));
-  const last = [
-    btn('edit', '✏️ Edit', ButtonStyle.Secondary, i < 0 || d.blocks[i].type === 'line'),
-    btn('up', '⬆️', ButtonStyle.Secondary, i <= 0), btn('down', '⬇️', ButtonStyle.Secondary, i < 0 || i === n - 1),
-    btn('remove', '🗑️ Remove', ButtonStyle.Secondary, i < 0),
-    d.messageId ? btn('save', switching ? '📤 Repost with changes' : '💾 Save changes', ButtonStyle.Success, !n) : btn('post', '📤 Post…', ButtonStyle.Success, !n),
-  ];
-  rows.push(row(...last));
-  if (preview) rows.push(row(btn('preview', '👁️ Show preview')));
-  return rows.map(r => r.toJSON());
+const text = (content) => ({ type: 10, content });
+const button = (key, action, label, style = ButtonStyle.Secondary, disabled = false) => new ButtonBuilder().setCustomId(`${PREFIX}${action}:${key}`).setLabel(label).setStyle(style).setDisabled(disabled).toJSON();
+const row = (...components) => ({ type: 1, components });
+
+/** Where a column stands: [its number in the row, how many are in that row]. */
+function columnSpot(blocks, i) {
+  let start = i, end = i;
+  while (start > 0 && blocks[start - 1].type === 'column') start--;
+  while (end < blocks.length - 1 && blocks[end + 1].type === 'column') end++;
+  const at = i - start, rowStart = at - (at % 3);
+  return [at - rowStart + 1, Math.min(3, end - start + 1 - rowStart)];
 }
 
-/** The private panel: a header, the post exactly as it will look, and the controls. */
-async function panel(key, d, note) {
-  const made = await compile(d.blocks, d.color);
-  const bad = problem(made);
-  const lines = [`**Embed maker** · ${d.messageId ? `editing your post in <#${d.channelId}>` : 'only you can see this until you press Post'}`];
-  if (!d.blocks.length) lines.push('Add your first block below. New blocks go under the selected one, and ⬆️ ⬇️ move them anywhere.\n**Column** blocks in a row sit side by side, up to 3 across.');
-  const switching = needsRepost(d, made.mode);
-  if (switching) lines.push('ℹ️ Discord can\'t add columns to a post that was made without them, so saving will post it again and remove the old one.');
-  if (bad) lines.push(`⚠️ ${bad}`);
-  if (note) lines.push(note);
-  let header = lines.join('\n');
-  const opts = { switching, preview: false };
+const SHOWN = 700;                        // a long text is cut in the panel only, so several parts fit on a page
+/** One part of the post as shown in the panel, with its ✏️ button. */
+async function editable(key, blocks, i, use) {
+  const b = blocks[i];
+  const withButton = (content) => ({ type: 9, components: [text(content)], accessory: button(key, `edit-${b.id}`, '✏️ Edit') });
+  const body = cut([b.title && `## ${b.title}`, b.text].filter(Boolean).join('\n'), SHOWN);
+  if (b.type === 'text') return [withButton(body)];
+  if (b.type === 'footer') return [withButton(small(cut(b.text, SHOWN)))];
+  if (b.type === 'line') return [withButton(RULE)];
+  if (b.type === 'space') return [withButton(`-# ↕️ ${b.big ? 'Big' : 'Small'} space`)];
+  if (b.type === 'column') {
+    const [at, of] = columnSpot(blocks, i);
+    const spot = of > 1 ? `Column ${at} of ${of}, side by side in the post` : 'Column (add another one under it to put them side by side)';
+    return [withButton([`-# 📊 ${spot}`, b.icon, b.title && `**${b.title}**`, b.text && cut(b.text, SHOWN)].filter(Boolean).join('\n'))];
+  }
+  if (b.type === 'side') {
+    return [{ type: 9, components: [text(body)], accessory: { type: 11, media: { url: use(b.files[0]) } } }, withButton('-# 📎 Text + small image')];
+  }
+  return [{ type: 12, items: [{ media: { url: use(await images.layout(b.files, b.size, b.align)) } }] }, withButton(`-# 🖼️ Image, ${sizeName(b)}`)];
+}
 
-  if (made.mode === 'embed') {
-    if (bad) return { mode: 'embed', payload: { content: header, embeds: [], components: controls(key, d, opts), files: [], attachments: [], allowedMentions: { parse: [] } } };
-    return { mode: 'embed', payload: { ...toMessage(made), content: header, components: controls(key, d, opts), attachments: [] } };
+const charsIn = (list) => list.reduce((n, c) => n + (c.content ? c.content.length : 0) + charsIn(c.components || []), 0);
+
+/** Splits the parts into pages, because Discord allows 40 components and 4,000 characters in one message. */
+async function pagesOf(key, d) {
+  const pages = [];
+  let page = null;
+  for (let i = 0; i < d.blocks.length; i++) {
+    const files = new Set();
+    const parts = await editable(key, d.blocks, i, (name) => { files.add(name); return `attachment://${name}`; });
+    const n = countComponents(parts), chars = charsIn(parts);
+    if (!page || page.n + n > 24 || page.chars + chars > 2800 || new Set([...page.files, ...files]).size > LIMITS.files) pages.push(page = { parts: [], files: new Set(), n: 0, chars: 0, ids: [] });
+    page.parts.push(...parts); page.n += n; page.chars += chars; page.ids.push(d.blocks[i].id);
+    files.forEach(f => page.files.add(f));
   }
-  let rows = controls(key, d, opts);
-  let show = made.body.components, files = made.files;
-  // The panel's own text and buttons share Discord's limits with the post, so a very long post is previewed separately.
-  if (bad || made.chars + header.length > LIMITS.card.chars || countComponents([...show, ...rows]) + 1 > LIMITS.card.components) {
-    if (!bad) { header += '\n-# This post is too long to show here. Press **Show preview** to see it.'; rows = controls(key, d, { ...opts, preview: true }); }
-    show = []; files = [];
-  }
-  return { mode: 'card', payload: { flags: V2, components: [{ type: 10, content: header }, ...show, ...rows], files, attachments: [], allowedMentions: { parse: [] } } };
+  return pages;
 }
 
 const needsRepost = (d, mode) => !!d.messageId && d.postedMode === 'card' && mode === 'embed';
+let menus = 0;                            // a new menu id on every redraw, so the same choice can be picked twice in a row
 
-/** Redraws the panel after a click or a form (the interaction must already be deferred). */
-async function refresh(interaction, key, d, note) {
-  const { mode, payload } = await panel(key, d, note);
-  const was = interaction.message && interaction.message.flags && interaction.message.flags.has(V2) ? 'card' : 'embed';
-  if (interaction.message && was === 'card' && mode === 'embed') {
-    // A message can't go back from the new layout to classic embeds: open a new panel and close this one.
-    const { attachments, ...rest } = payload;
-    await interaction.followUp({ ...rest, flags: MessageFlags.Ephemeral });
-    await interaction.deleteReply().catch(() => {});
-    return;
+/** The private panel: a header, the post with an ✏️ button beside every part, and the controls under it. */
+async function panel(key, d, note) {
+  const made = await compile(d.blocks, d.color);
+  const bad = problem(made), repost = needsRepost(d, made.mode);
+  const pages = await pagesOf(key, d);
+  // After adding or changing a part, show the page it is on.
+  const focus = pages.findIndex(p => p.ids.includes(d.focus));
+  if (focus >= 0) d.page = focus;
+  delete d.focus;
+  d.page = Math.max(0, Math.min(d.page || 0, pages.length - 1));
+  const page = pages[d.page];
+
+  const lines = [d.messageId ? `**Embed maker**: editing your post in <#${d.channelId}>` : '**Embed maker**: only you can see this until you post it'];
+  if (!d.blocks.length) lines.push('Open **+ Add a part** below and pick what you want. Each part then shows up here with an ✏️ **Edit** button beside it. Use that button to change it, move it or remove it.');
+  else if (made.mode === 'embed') lines.push('-# Columns are listed one under another here. Press **Preview** to see them side by side.');
+  if (repost) lines.push('ℹ️ Discord can\'t add columns to a post that was made without them, so saving will post it again and delete the old one.');
+  if (bad) lines.push(`⚠️ ${bad}`);
+  if (note) lines.push(note);
+
+  const components = [text(lines.join('\n'))];
+  if (page) components.push({ type: 17, components: page.parts, ...(d.color != null ? { accent_color: d.color } : {}) });
+  if (pages.length > 1) {
+    components.push(row(button(key, 'prev', '◀ Previous parts', ButtonStyle.Secondary, d.page === 0), button(key, 'next', `Next parts ▶ (page ${d.page + 1} of ${pages.length})`, ButtonStyle.Secondary, d.page === pages.length - 1)));
   }
-  if (mode === 'card' && interaction.message && was === 'embed') Object.assign(payload, { content: null, embeds: [] });
+  const full = d.blocks.length >= MAX_BLOCKS;
+  components.push(row(new StringSelectMenuBuilder().setCustomId(`${PREFIX}add:${key}:${++menus}`).setDisabled(full)
+    .setPlaceholder(full ? `This post is full (${MAX_BLOCKS} parts)` : '+ Add a part…')
+    .addOptions(Object.entries(TYPES).map(([value, x]) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(x.name).setDescription(x.about).setEmoji(x.emoji))).toJSON()));
+  const empty = !d.blocks.length;
+  components.push(row(
+    button(key, 'preview', '👁️ Preview', ButtonStyle.Primary, empty),
+    d.messageId ? button(key, 'save', repost ? '📤 Repost with changes' : '💾 Save changes', ButtonStyle.Success, empty) : button(key, 'post', '📤 Post…', ButtonStyle.Success, empty),
+    button(key, 'color', '🎨 Side color'),
+    button(key, 'help', '❔ Help'),
+    button(key, 'reset', d.messageId ? 'Discard changes' : 'Start over', ButtonStyle.Danger, empty && !d.messageId)));
+  return {
+    flags: V2, components, attachments: [], allowedMentions: { parse: [] },
+    files: page ? [...page.files].map(name => ({ attachment: store.filePath(name), name })) : [],
+  };
+}
+
+const live = new Map();                   // draft key → the interaction that last drew its panel
+
+/** Redraws the panel (the interaction must already be deferred). */
+async function refresh(interaction, key, d, note) {
+  const payload = await panel(key, d, note);
+  // A panel opened before the bot was updated is a classic message: its old text and embeds have to be cleared.
+  if (interaction.message && !interaction.message.flags.has(V2)) Object.assign(payload, { content: null, embeds: [] });
   await interaction.editReply(payload);
+  live.set(key, interaction);
 }
 
 /** Replaces the panel with one line of text. */
@@ -148,6 +187,31 @@ async function close(interaction, text) {
   await interaction.editReply(v2
     ? { flags: V2, components: [{ type: 10, content: text }], files: [], attachments: [] }
     : { content: text, embeds: [], components: [], files: [], attachments: [] });
+}
+
+// ── help ─────────────────────────────────────────────────────────────────────
+const GUIDE = [
+  '**What each part does** (the embed below is an example of all of them together)',
+  ...Object.values(TYPES).map(t => `${t.emoji} **${t.name}**: ${t.about}`),
+  '',
+  '**Edit** beside a part opens it. The **Place** menu in there moves the part, for example to the top or under another part, or removes it.',
+  '**Two images with text between them:** add Image, then Text, then Image.',
+  '**Rules like 4, 5, 6 side by side:** add 3 Columns in a row, each with its number as the small image, then an Image for the divider under them.',
+  'Posts with columns start a new box after each Image. Posts without columns stay in one box.',
+].join('\n');
+
+async function help(interaction) {
+  const picture = images.sample('Image');
+  await interaction.followUp({
+    content: GUIDE, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
+    embeds: [{
+      color: DEFAULT_COLOR, description: '## Text title\nThis is a **Text** part. The line below is a **Line** part.\n' + RULE,
+      fields: [1, 2, 3].map(n => ({ name: `Column ${n}`, value: 'Columns in a row sit side by side.', inline: true })),
+      footer: { text: 'This is the Footer.' },
+      ...(picture ? { image: { url: 'attachment://example.png' } } : {}),
+    }],
+    files: picture ? [{ attachment: picture, name: 'example.png' }] : [],
+  });
 }
 
 // ── /embed ───────────────────────────────────────────────────────────────────
@@ -167,7 +231,7 @@ async function openEdit(interaction, ref) {
   if (!post || post.guildId !== interaction.guild.id) return interaction.editReply('❌ I can only edit posts made with **/embed create**. Pick one from the list, or paste its message link.');
   const key = `e${id}`;
   const kept = drafts()[key];
-  const d = kept || (drafts()[key] = { ...structuredClone(post), messageId: id, postedMode: post.mode, sel: null });
+  const d = kept || (drafts()[key] = { ...structuredClone(post), messageId: id, postedMode: post.mode });
   store.save();
   await refresh(interaction, key, d, kept ? 'These are your unsaved changes. Press **Discard changes** to drop them.' : '');
 }
@@ -197,52 +261,70 @@ function input(id, text, { long, max, required = false, value, hint, placeholder
 const upload = (text, { max = 1, required, hint }) => label(text, hint)
   .setFileUploadComponent(new FileUploadBuilder().setCustomId('files').setMinValues(required ? 1 : 0).setMaxValues(max).setRequired(!!required));
 
+const pickOne = (id, name, options, hint) => label(name, hint).setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId(id)
+  .addOptions(options.map(([value, text, on]) => new StringSelectMenuOptionBuilder().setValue(value).setLabel(text).setDefault(!!on))));
+
+/** The "Place" menu: where the part goes, or (when editing) remove it. */
+function placeMenu(d, b) {
+  const i = b ? d.blocks.indexOf(b) : -1;
+  const options = b ? [['keep', 'Keep it where it is', true]] : [['end', 'At the bottom', true]];
+  if (i !== 0 && d.blocks.length) options.push(['top', 'At the top']);
+  d.blocks.forEach((x, k) => {
+    if (x === b || (b ? k === i - 1 : k === d.blocks.length - 1)) return;     // that is where it already is, or the bottom
+    options.push([`after-${x.id}`, `Under ${describeBlock(x, k)}`]);
+  });
+  if (b) options.push(['remove', '🗑️ Remove this part']);
+  return pickOne('place', b ? 'Place (move or remove)' : 'Place', options);
+}
+
 const NAMES_HINT = 'You can type :emoji:, @Role name and #channel.';
-function form(key, type, b) {
+function form(key, d, type, b) {
   const editing = !!b;
-  b = b || {};
+  const v = b || {};
   const m = new ModalBuilder().setCustomId(`${PREFIX}${editing ? `set-${b.id}` : `new-${type}`}:${key}`).setTitle(`${editing ? 'Edit' : 'Add'}: ${TYPES[type].name}`);
   const keep = editing ? 'Leave empty to keep the current one.' : undefined;
   if (type === 'text' || type === 'side') {
-    m.addLabelComponents(input('title', 'Title (optional)', { max: 256, value: b.title }), input('text', 'Text', { long: true, max: type === 'side' ? 3000 : 3700, value: b.text, hint: NAMES_HINT }));
+    m.addLabelComponents(input('title', 'Title (optional)', { max: 256, value: v.title }), input('text', 'Text', { long: true, max: type === 'side' ? 3000 : 3700, value: v.text, hint: NAMES_HINT }));
     if (type === 'side') m.addLabelComponents(upload('Small image, shown on the right', { required: !editing, hint: keep }));
   } else if (type === 'column') {
     m.addLabelComponents(
-      upload('Small image on top (optional)', { hint: editing && b.icon ? keep : 'For example a number. It is shown at emoji size.' }),
-      input('title', 'Title (optional)', { max: 100, value: b.title }),
-      input('text', 'Text', { long: true, max: 900, value: b.text, hint: NAMES_HINT }));
+      upload('Small image on top (optional)', { hint: editing && v.icon ? keep : 'For example a number. It is shown at emoji size.' }),
+      input('title', 'Title (optional)', { max: 100, value: v.title }),
+      input('text', 'Text', { long: true, max: 900, value: v.text, hint: NAMES_HINT }));
   } else if (type === 'image') {
-    const menu = new StringSelectMenuBuilder().setCustomId('size').addOptions(SIZES.map(([size, align, name]) => new StringSelectMenuOptionBuilder().setLabel(name).setValue(`${size}-${align}`)
-      .setDefault(size === (b.size || 'full') && (size === 'full' || align === b.align))));
     m.addLabelComponents(
       upload('Image', { max: 5, required: !editing, hint: keep || 'Pick up to 5 to show them side by side.' }),
-      label('Size and place', 'A GIF only stays animated on its own at full width.').setStringSelectMenuComponent(menu));
+      pickOne('size', 'Size and side', SIZES.map(([size, align, name]) => [`${size}-${align}`, name, size === (v.size || 'full') && (size === 'full' || align === v.align)]), 'A GIF only stays animated on its own at full width.'));
   } else if (type === 'footer') {
-    m.addLabelComponents(input('text', 'Small text at the bottom', { long: true, max: 1000, required: true, value: b.text }));
+    m.addLabelComponents(input('text', 'Small text at the bottom of the embed', { long: true, max: 1000, required: true, value: v.text }));
+  } else if (type === 'space') {
+    m.addLabelComponents(pickOne('gap', 'Height', [['small', 'Small', !v.big], ['big', 'Big', v.big]]));
   }
-  return m;
+  return m.addLabelComponents(placeMenu(d, b));
 }
 
-/** Reads a submitted form into the block. */
+/** Reads a submitted form into a copy of the block. Each type only has the fields its own form shows. */
 async function readForm(interaction, b) {
   const f = interaction.fields;
-  const ups = b.type === 'footer' ? [] : [...(f.getUploadedFiles('files') || new Map()).values()];
   const next = { ...b };
-  if (b.type !== 'image') {
-    const clean = (s) => (b.type === 'footer' ? s : resolveNames(s, interaction.guild)).trim();
-    if (b.type !== 'footer') next.title = clean(f.getTextInputValue('title'));
-    next.text = clean(f.getTextInputValue('text'));
-  }
+  const clean = (id) => resolveNames(f.getTextInputValue(id) || '', interaction.guild).trim();
+  const uploads = () => [...(f.getUploadedFiles('files') || new Map()).values()];
+  if (b.type === 'line') return next;
+  if (b.type === 'space') { next.big = f.getStringSelectValues('gap')[0] === 'big'; return next; }
+  if (b.type === 'footer') next.text = (f.getTextInputValue('text') || '').trim();
+  if (b.type === 'text' || b.type === 'side' || b.type === 'column') { next.title = clean('title'); next.text = clean('text'); }
   if (b.type === 'column') {
+    const ups = uploads();
     if (ups.length) next.icon = await images.toIcon(interaction.client, ups[0]);
     // Real mentions are longer than the names typed in the form, and a column holds 1024 characters.
     if (next.title.length + next.text.length + 5 > 1024) throw new UserError('That column is too long. A column holds about 1,000 characters.');
-  } else if (ups.length) {
-    next.files = [];
-    for (const u of ups) next.files.push(await images.saveUpload(u));
+  }
+  if (b.type === 'image' || b.type === 'side') {
+    const ups = uploads();
+    if (ups.length) { next.files = []; for (const u of ups) next.files.push(await images.saveUpload(u)); }
   }
   if (b.type === 'image') [next.size, next.align] = f.getStringSelectValues('size')[0].split('-');
-  if (b.type !== 'image' && !next.title && !next.text && !next.icon) throw new UserError('That block was empty, so nothing was changed.');
+  else if (!next.title && !next.text && !next.icon) throw new UserError('That part was empty, so nothing was changed.');
   return next;
 }
 
@@ -261,7 +343,7 @@ async function channelFor(guild, id) {
 async function ready(d) {
   const made = await compile(d.blocks, d.color);
   const bad = problem(made);
-  if (bad || !d.blocks.length) throw new UserError(bad || 'Add a block first.');
+  if (bad || !d.blocks.length) throw new UserError(bad || 'Add a part first.');
   return made;
 }
 
@@ -311,17 +393,20 @@ async function handle(interaction) {
     return interaction.reply({ content: '⌛ This panel is finished. Use **/embed create** or **/embed edit** to open a new one.', flags: 64 });
   }
   if (busy.has(key)) return interaction.deferUpdate();
-  const i = selectedIndex(d), sel = d.blocks[i];
 
-  // Buttons that open a form
+  // Clicks that open a form
+  if (action === 'add' && interaction.values) {
+    await interaction.showModal(form(key, d, interaction.values[0]));
+    // Discord keeps the choice selected, and the same one can't be picked again: redraw the panel so the menu is empty.
+    const last = live.get(key);
+    if (last) await panel(key, d, '').then(p => last.editReply(p)).catch(() => {});
+    return;
+  }
   if (interaction.isButton()) {
-    if (action.startsWith('add-')) {
-      const type = action.slice(4);
-      if (type !== 'space' && type !== 'line') return interaction.showModal(form(key, type));
-    }
-    if (action === 'edit' && sel && sel.type !== 'space' && sel.type !== 'line') return interaction.showModal(form(key, sel.type, sel));
+    const b = action.startsWith('edit-') && d.blocks.find(x => x.id === Number(action.slice(5)));
+    if (b) return interaction.showModal(form(key, d, b.type, b));
     if (action === 'color') {
-      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}setcolor:${key}`).setTitle('Side bar color')
+      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}setcolor:${key}`).setTitle('Side color')
         .addLabelComponents(input('color', 'Color code', { max: 7, value: d.color == null ? '' : `#${d.color.toString(16).padStart(6, '0')}`, placeholder: '#FF8A1F', hint: 'Leave empty for no color.' })));
     }
     if (action === 'post') {
@@ -337,33 +422,34 @@ async function handle(interaction) {
   let note = '';
   try {
     await interaction.deferUpdate();
-    if (action === 'pick') d.sel = Number(interaction.values[0]);
-    else if (action === 'add-space' || action === 'add-line' || action.startsWith('new-')) {
-      if (d.blocks.length >= MAX_BLOCKS) throw new UserError(`A post can have up to ${MAX_BLOCKS} blocks.`);
-      const type = action.slice(4);
-      insert(d, action.startsWith('new-') ? await readForm(interaction, { type }) : type === 'space' ? { type, big: false } : { type });
+    if (action === 'prev') d.page--;
+    else if (action === 'next') d.page++;
+    else if (action === 'help') return await help(interaction);
+    else if (action.startsWith('new-')) {
+      const block = await readForm(interaction, { type: action.slice(4) });
+      if (d.blocks.length >= MAX_BLOCKS) throw new UserError(`A post can have up to ${MAX_BLOCKS} parts.`);
+      block.id = d.focus = d.nextId++;
+      place(d, block, interaction.fields.getStringSelectValues('place')[0]);
     } else if (action.startsWith('set-')) {
-      const k = d.blocks.findIndex(b => b.id === Number(action.slice(4)));
-      if (k < 0) throw new UserError('That block was removed.');
-      const next = await readForm(interaction, d.blocks[k]);
-      const now = d.blocks.findIndex(b => b.id === next.id);     // it may have moved while the picture was downloading
-      if (now >= 0) d.blocks[now] = next;
-    } else if (action === 'edit' && sel) { sel.big = !sel.big; note = `The space is now ${sel.big ? 'big' : 'small'}.`; }
-    else if (action === 'up' && i > 0) d.blocks.splice(i - 1, 2, d.blocks[i], d.blocks[i - 1]);
-    else if (action === 'down' && i >= 0 && i < d.blocks.length - 1) d.blocks.splice(i, 2, d.blocks[i + 1], d.blocks[i]);
-    else if (action === 'remove' && i >= 0) {
-      d.blocks.splice(i, 1);
-      const near = d.blocks[Math.min(i, d.blocks.length - 1)];
-      d.sel = near ? near.id : null;
+      const find = () => d.blocks.find(b => b.id === Number(action.slice(4)));
+      const where = interaction.fields.getStringSelectValues('place')[0];
+      if (!find()) throw new UserError('That part was already removed.');
+      if (where === 'remove') d.blocks.splice(d.blocks.indexOf(find()), 1);
+      else {
+        const next = await readForm(interaction, find());
+        const now = find();                // it may have been removed while the picture was downloading
+        if (now) { d.blocks[d.blocks.indexOf(now)] = next; place(d, next, where); d.focus = next.id; }
+      }
     } else if (action === 'setcolor') {
       const raw = interaction.fields.getTextInputValue('color').trim().replace(/^#/, '');
       if (raw && !/^[0-9a-f]{6}$/i.test(raw)) throw new UserError('Write the color as 6 letters and numbers, like #FF8A1F.');
       d.color = raw ? parseInt(raw, 16) : null;
     } else if (action === 'reset') {
       if (d.messageId) { delete drafts()[key]; store.save(); return await close(interaction, 'Changes discarded. The post stays as it was.'); }
-      Object.assign(d, emptyDraft(interaction), { channelId: d.channelId });
+      Object.assign(d, emptyDraft(interaction), { channelId: d.channelId, page: 0 });
     } else if (action === 'preview') {
-      return await interaction.followUp({ ...toMessage(await ready(d)), flags: V2 | MessageFlags.Ephemeral });
+      const made = await ready(d);
+      return await interaction.followUp({ ...toMessage(made), flags: MessageFlags.Ephemeral | (made.mode === 'card' ? V2 : 0) });
     } else if (action === 'save') return await saveEdit(interaction, key, d);
     else if (action === 'send') {
       d.channelId = interaction.fields.getSelectedChannels('channel', true).first().id;

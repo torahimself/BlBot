@@ -103,4 +103,14 @@ async function toIcon(client, att) {
   return `<:${name}:${emoji.id}>`;
 }
 
-module.exports = { saveUpload, layout, toIcon, UserError };
+/** A plain labelled picture for the Help example, or null without the canvas module. */
+function sample(label) {
+  if (!R.canvas()) return null;
+  const cv = R.canvas().createCanvas(1000, 160), g = cv.getContext('2d');
+  g.fillStyle = '#ff8a1f'; g.fillRect(0, 0, 1000, 160);
+  g.fillStyle = '#ffffff'; g.font = `bold 64px ${R.FAMILY || 'BLCairo'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, 500, 80);
+  return cv.toBuffer('image/png');
+}
+
+module.exports = { sample, saveUpload, layout, toIcon, UserError };

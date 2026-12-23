@@ -100,7 +100,7 @@ function problem({ mode, body, files, chars }) {
   if (files.length > LIMITS.files) return `This post has ${files.length} different pictures. Discord allows ${LIMITS.files} in one message.`;
   if (mode === 'card') {
     if (chars > LIMITS.card.chars) return `The text is ${chars} characters. Discord allows ${LIMITS.card.chars} in one post.`;
-    if (countComponents(body.components) > LIMITS.card.components) return 'There are too many blocks for one post. Please split it into two.';
+    if (countComponents(body.components) > LIMITS.card.components) return 'There are too many parts for one post. Please split it into two.';
   } else {
     if (chars > LIMITS.embed.chars) return `The text is ${chars} characters. Discord allows ${LIMITS.embed.chars} in one post with columns.`;
     if (body.embeds.length > LIMITS.embed.embeds) return `This needs ${body.embeds.length} embeds. Discord allows ${LIMITS.embed.embeds} in one post.`;
@@ -113,4 +113,4 @@ function toMessage({ mode, body, files }) {
   return { ...body, files, allowedMentions: { parse: [] }, ...(mode === 'card' ? { flags: MessageFlags.IsComponentsV2 } : {}) };
 }
 
-module.exports = { compile, problem, toMessage, modeOf, countComponents, LIMITS };
+module.exports = { compile, problem, toMessage, modeOf, countComponents, small, RULE, LIMITS };

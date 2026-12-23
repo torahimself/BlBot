@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 process.env.BL_EMBED_MAKER_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'embed-maker-'));
-const { Collection, PermissionsBitField, PermissionFlagsBits, MessageFlags, MessageFlagsBitField, MessagePayload, Client, GatewayIntentBits } = require('discord.js');
+const { Collection, PermissionsBitField, PermissionFlagsBits, MessageFlags, MessageFlagsBitField, MessagePayload, Client, GatewayIntentBits, ModalSubmitInteraction, ModalSubmitFields } = require('discord.js');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const maker = require('../utils/embedMaker/index.js');
 const store = require('../utils/embedMaker/store.js');
@@ -38,35 +38,68 @@ const guild = { id: G, members: { me: {} }, channels: { cache: chans, fetch: asy
   roles: { cache: new Collection([[G, { id: G, name: '@everyone' }], ['600000000000000001', { id: '600000000000000001', name: 'Seller' }], ['600000000000000002', { id: '600000000000000002', name: 'Seller Verified' }]]) },
   emojis: { cache: new Collection([['700000000000000001', { id: '700000000000000001', name: 'pepe', animated: false }]]) } };
 
+// Forms are read with discord.js's own classes, from the exact form the maker showed: a field that form
+// does not have throws here just like it does in the real bot.
+function submitted(modal, { fields = {}, files = [], choice } = {}) {
+  const resolved = { attachments: {}, channels: {} };
+  const raw = modal.components.map(l => {
+    const c = l.component, out = { type: c.type, custom_id: c.custom_id };
+    if (c.type === 4) { out.value = fields[c.custom_id] !== undefined ? fields[c.custom_id] : (c.value || ''); assert(out.value.length <= c.max_length); }
+    else if (c.type === 3) { const v = fields[c.custom_id] || c.options.find(o => o.default).value; assert(c.options.some(o => o.value === v), `no option ${v}`); out.values = [v]; }
+    else if (c.type === 19) { assert(!c.required || files.length, 'the picture is required'); out.values = files.map((f, i) => { resolved.attachments[`${i + 1}`] = { id: `${i + 1}`, filename: f.name, size: f.size, url: f.url, proxy_url: f.url }; return `${i + 1}`; }); }
+    else if (c.type === 8) { out.values = [choice]; resolved.channels[choice] = { id: choice, type: 0, name: 'x' }; }
+    return { type: 18, component: out };
+  });
+  const fakeClient = { channels: { _add: (c) => ({ ...c, _clone: () => ({ ...c, _patch() {} }) }) } };
+  return new ModalSubmitFields(raw.map(c => ModalSubmitInteraction.transformComponent(c, resolved, { client: fakeClient, guild: null })), resolved);
+}
+
 let current = null;           // the message the panel is in
-function ix(kind, customId, { perms = ADMIN, user = U, fields = {}, files = [], values, channelId = CH, choice } = {}) {
+function ix(kind, customId, { perms = ADMIN, user = U, values, channelId = CH, fields } = {}) {
   const log = [];
-  const i = { log, customId, guild, client, channelId, user: { id: user }, memberPermissions: perms, values, message: kind === 'slash' ? null : current,
+  return { log, customId, guild, client, channelId, fields, user: { id: user }, memberPermissions: perms, values, message: kind === 'slash' ? null : current,
     isButton: () => kind === 'button', isMessageComponent: () => kind === 'button' || kind === 'select', isModalSubmit: () => kind === 'modal',
     isAutocomplete: () => false, isChatInputCommand: () => kind === 'slash', isStringSelectMenu: () => kind === 'select',
-    showModal: async (m) => { log.push(['modal', m.toJSON()]); }, deferUpdate: async () => { log.push(['defer']); }, reply: async (p) => { log.push(['reply', p]); }, deleteReply: async () => { log.push(['deleteReply']); },
-    followUp: async (p) => { log.push(['followUp', p]); if (p.components) land(p); }, editReply: async (p) => { log.push(['edit', p]); if (typeof p === 'object') land(p); return p; },
-    fields: { getTextInputValue: (k) => fields[k] || '', getUploadedFiles: () => (files.length ? new Collection(files.map((f, k) => [String(k), f])) : null), getStringSelectValues: () => [fields.size || 'full-center'], getSelectedChannels: () => new Collection([[choice, { id: choice }]]) },
+    showModal: async (m) => { log.push(['modal', m.toJSON()]); }, deferUpdate: async () => { log.push(['defer']); }, reply: async (p) => { log.push(['reply', p]); },
+    followUp: async (p) => { log.push(['followUp', p]); valid(p); }, editReply: async (p) => { log.push(['edit', p]); if (typeof p === 'object') land(p); return p; },
     options: { getSubcommand: () => 'create', getString: () => null } };
-  return i;
 }
-const land = (p) => { current = { flags: new MessageFlagsBitField((Number(p.flags) || 0) & V2), payload: p }; };
+const land = (p) => { valid(p); current = { flags: new MessageFlagsBitField((Number(p.flags) || 0) & V2), payload: p }; };
 const K = `n${U}`;
-async function press(action, o) { const i = ix('button', `emb:${action}:${o && o.key || K}`, o); await maker.handle(i); return i; }
-async function submit(action, o) { const i = ix('modal', `emb:${action}:${o && o.key || K}`, o); await maker.handle(i); return i; }
+const all = (list) => list.flatMap(c => [c, ...all(c.components || []), ...(c.accessory ? [c.accessory] : [])]);
+const ids = () => all(current.payload.components).map(c => c.custom_id).filter(Boolean);
+async function press(action, o = {}) { const i = ix('button', `emb:${action}:${o.key || K}`, o); await maker.handle(i); return i; }
+async function send(modal, o) { const i = ix('modal', modal.custom_id, { ...o, fields: submitted(modal, o) }); await maker.handle(i); return i; }
+/** Picks a part in the real menu, fills in the form it opens and sends it. */
+async function add(type, o = {}) {
+  const id = ids().find(x => x.startsWith(`emb:add:${o.key || K}`));
+  const i = ix('select', id, { values: [type] }); await maker.handle(i);
+  assert.equal(i.log[0][0], 'modal'); assert.notEqual(ids().find(x => x.startsWith('emb:add:')), id, 'the menu is reset');
+  return send(i.log[0][1], o);
+}
+/** Clicks a part's ✏️ button and sends its form. */
+async function edit(block, o = {}) { const i = await press(`edit-${block.id}`, o); return send(i.log[0][1], o); }
+async function post(o) { const i = await press('post', o); return send(i.log[0][1], o); }
 async function open() { current = null; const i = ix('slash'); await cmd.execute(i); return i; }
 async function fresh() { store.load().drafts = {}; await open(); }
 const pic = (name) => ({ name, size: 100, url: `${base}/${name}` });
 const draft = (k = K) => store.load().drafts[k];
+const types = () => draft().blocks.map(b => b.type);
 const header = (p) => p.content || p.components[0].content;
 
-// Every payload must be one discord.js really accepts, and attachment:// links must point at files that are sent.
+// Every payload must be one Discord accepts, and attachment:// links must point at files that are sent.
 function valid(p) {
   const urls = JSON.stringify(p).match(/attachment:\/\/[\w.]+/g) || [];
   const names = (p.files || []).map(f => f.name);
   for (const u of urls) assert(names.includes(u.slice(13)), `missing file for ${u}`);
-  for (const f of p.files || []) assert(fs.existsSync(f.attachment));
-  if ((Number(p.flags) || 0) & V2) { assert(!p.content && !(p.embeds || []).length); assert(countComponents(p.components) <= 40); } else assert((p.components || []).length <= 5);
+  for (const f of p.files || []) assert(Buffer.isBuffer(f.attachment) || fs.existsSync(f.attachment));
+  assert(names.length <= 10 && (p.content || '').length <= 2000);
+  if ((Number(p.flags) || 0) & V2) {
+    const list = all(p.components), cids = list.map(c => c.custom_id).filter(Boolean);
+    assert(!p.content && !(p.embeds || []).length); assert(countComponents(p.components) <= 40, 'over 40 components');
+    assert(list.reduce((n, c) => n + (c.content || '').length, 0) <= 4000, 'over 4000 characters');
+    assert(list.every(c => c.type !== 10 || c.content)); assert.equal(new Set(cids).size, cids.length);
+  }
 }
 
 (async () => {
@@ -86,50 +119,56 @@ function valid(p) {
     const i = ix('slash', null, { perms: NOBODY }); await cmd.execute(i);
     assert(/Only administrators/.test(i.log[0][1])); assert.equal(Object.keys(store.load().drafts).length, 0);
     let list; await cmd.autocomplete({ ...i, respond: (x) => { list = x; } }); assert.deepEqual(list, []);
-    await fresh(); await submit('new-text', { fields: { text: 'x' } });
-    for (const f of [() => press('post', { perms: NOBODY }), () => submit('send', { perms: NOBODY, choice: CH })]) assert.equal((await f()).log[0][0], 'reply');
+    await fresh(); await add('text', { fields: { text: 'x' } }); const form = (await press('post')).log[0][1];
+    for (const r of [await press('post', { perms: NOBODY }), await send(form, { perms: NOBODY, choice: CH })]) assert.equal(r.log[0][0], 'reply');
     assert.equal(sent.length, 0);
   });
-  await t("another admin can't use someone's panel", async () => { assert(/finished/.test((await press('up', { user: '300000000000000009' })).log[0][1].content)); });
+  await t("another admin can't use someone's panel", async () => { assert(/finished/.test((await press('preview', { user: '300000000000000009' })).log[0][1].content)); });
   await t('clicks reach the maker through interactionCreate, unchanged by the picture replies', async () => {
-    await fresh(); const i = ix('button', `emb:add-text:${K}`); await interactionCreate.execute(i);
+    await fresh(); const i = ix('button', `emb:color:${K}`); await interactionCreate.execute(i);
     assert.equal(i.log[0][0], 'modal'); assert(!i.__blPictures);
   });
 
   console.log('building');
-  await t('text, picture, space, text, picture: one card in that order', async () => {
-    await fresh(); valid(current.payload);
-    await submit('new-text', { fields: { title: 'Hi', text: 'one' } });
-    await submit('new-image', { fields: { size: 'small-center' }, files: [pic('a.png')] });
-    await press('add-space'); await submit('new-text', { fields: { text: 'two' } });
-    await submit('new-image', { files: [pic('b.png')] });
-    valid(current.payload);
-    const box = current.payload.components[1];
-    assert.equal(box.type, 17); assert.deepEqual(box.components.map(c => c.type), [10, 12, 14, 10, 12]);
-    assert.equal(box.components[0].content, '## Hi\none');
+  await t('every part can be added and edited through its own form', async () => {
+    await fresh();
+    const o = { text: { fields: { text: 'a' } }, image: { files: [pic('a.png')] }, column: { fields: { text: 'c' } }, side: { fields: { text: 's' }, files: [pic('b.png')] }, space: {}, line: {}, footer: { fields: { text: 'f' } } };
+    for (const [type, x] of Object.entries(o)) { await add(type, x); assert(!/❌/.test(header(current.payload)), `${type}: ${header(current.payload)}`); }
+    assert.deepEqual(types(), Object.keys(o));
+    for (const b of [...draft().blocks]) { await edit(b); assert(!/❌/.test(header(current.payload)), `${b.type}: ${header(current.payload)}`); }
+    assert.deepEqual(types(), Object.keys(o)); assert.equal(draft().blocks[1].files.length, 1);
   });
-  await t('new blocks go under the selected one; move, resize a space, remove', async () => {
-    const d = draft(), first = d.blocks[0].id;
-    const p = ix('select', `emb:pick:${K}`, { values: [String(first)] }); await maker.handle(p);
-    await press('add-line'); assert.deepEqual(d.blocks.map(b => b.type), ['text', 'line', 'image', 'space', 'text', 'image']);
-    await press('down'); assert.equal(d.blocks[2].type, 'line'); await press('up'); await press('up'); assert.equal(d.blocks[0].type, 'line');
-    await press('remove'); assert.equal(d.blocks.length, 5); assert.equal(d.sel, first);
-    d.sel = d.blocks.find(b => b.type === 'space').id; await press('edit'); assert.equal(current.payload.components[1].components[2].spacing, 2);
+  await t('every part shows an edit button inside the embed', async () => {
+    await fresh(); await add('text', { fields: { title: 'Hi', text: 'one' } }); await add('image', { files: [pic('a.png')] }); await add('side', { fields: { text: 's' }, files: [pic('b.png')] });
+    const box = current.payload.components[1]; assert.equal(box.type, 17);
+    const inside = all(box.components).map(c => c.custom_id).filter(Boolean); assert.deepEqual(inside, draft().blocks.map(b => `emb:edit-${b.id}:${K}`));
+    assert.equal(box.components[0].components[0].content, '## Hi\none');
+  });
+  await t('the Place menu: top, under another part, stay, remove', async () => {
+    await fresh(); for (const x of ['1', '2', '3', '4']) await add('text', { fields: { text: x } });
+    const order = () => draft().blocks.map(b => b.text).join(''); const at = (x) => draft().blocks.find(b => b.text === x);
+    await edit(at('3'), { fields: { place: 'top' } }); assert.equal(order(), '3124');
+    await edit(at('3'), { fields: { place: `after-${at('4').id}` } }); assert.equal(order(), '1243');
+    await edit(at('1'), { fields: { place: `after-${at('2').id}` } }); assert.equal(order(), '2143');
+    await edit(at('1'), { fields: { text: '9' } }); assert.equal(order(), '2943');
+    await edit(at('9'), { fields: { place: 'remove' } }); assert.equal(order(), '243');
+    await add('text', { fields: { text: '0', place: 'top' } }); await add('text', { fields: { text: '5', place: `after-${at('2').id}` } }); assert.equal(order(), '02543');
   });
   await t('small centred picture: a wide strip with the picture in the middle', async () => {
-    const b = draft().blocks[1], c = await compile([b], null);
+    await fresh(); await add('image', { fields: { size: 'small-center' }, files: [pic('a.png')] });
+    const c = await compile(draft().blocks, null);
     const img = await loadImage(fs.readFileSync(c.files[0].attachment)); assert.equal(img.width, 1000);
     const x = createCanvas(1000, img.height), g = x.getContext('2d'); g.drawImage(img, 0, 0);
     assert.equal(g.getImageData(20, 20, 1, 1).data[3], 0); assert(g.getImageData(500, 20, 1, 1).data[0] > 200);
   });
   await t('side by side pictures become one strip; huge ones shrink; non-pictures are refused', async () => {
-    await fresh(); await submit('new-image', { files: [pic('a.png'), pic('b.png'), pic('big.png')] });
+    await fresh(); await add('image', { files: [pic('a.png'), pic('b.png'), pic('big.png')] });
     const f = (await compile(draft().blocks, 1)).files; assert.equal(f.length, 1); assert.equal((await loadImage(fs.readFileSync(f[0].attachment))).width, 1000);
     assert.equal((await loadImage(fs.readFileSync(store.filePath(draft().blocks[0].files[2])))).width, 1600);
-    await submit('new-image', { files: [pic('x.txt')] }); assert(/not a picture/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
+    await add('image', { files: [pic('x.txt')] }); assert(/not a picture/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
   });
-  await t('editing a picture block without a new upload keeps the picture', async () => {
-    const b = draft().blocks[0], old = [...b.files]; await submit(`set-${b.id}`, { fields: { size: 'medium-left' } });
+  await t('editing a picture without a new upload keeps the picture', async () => {
+    const old = [...draft().blocks[0].files]; await edit(draft().blocks[0], { fields: { size: 'medium-left' } });
     assert.deepEqual(draft().blocks[0].files, old); assert.equal(draft().blocks[0].size, 'medium');
   });
   await t(':emoji:, @Role and #channel become real; made ones are left alone', () => {
@@ -137,82 +176,88 @@ function valid(p) {
       '<:pepe:700000000000000001> <@&600000000000000002> in <#200000000000000001>, <:pepe:700000000000000001> :nope: 10:30');
   });
   await t('colour: hex, empty, and a wrong code', async () => {
-    await submit('setcolor', { fields: { color: '#112233' } }); assert.equal(draft().color, 0x112233);
-    await submit('setcolor', { fields: { color: 'red' } }); assert.equal(draft().color, 0x112233);
-    await submit('setcolor', {}); assert.equal(draft().color, null);
+    const color = async (c) => send((await press('color')).log[0][1], { fields: { color: c } });
+    await color('#112233'); assert.equal(draft().color, 0x112233); await color('red'); assert.equal(draft().color, 0x112233); await color(''); assert.equal(draft().color, null);
+  });
+  await t('Help explains every part and shows an example', async () => {
+    const [, p] = (await press('help')).log[1]; for (const n of ['Text', 'Image', 'Column', 'Space', 'Line', 'Footer', 'Place']) assert(p.content.includes(`**${n}**`), n);
+    assert.equal(p.embeds[0].fields.length, 3);
   });
 
   console.log('columns');
   await t('the layout in the screenshot: 3 columns with number pictures, divider, footer, twice', async () => {
     await fresh();
     for (let s = 0; s < 2; s++) {
-      for (let c = 0; c < 3; c++) await submit('new-column', { fields: { title: `قانون ${c}`, text: 'نص' }, files: [pic('four.png')] });
-      await submit('new-image', { files: [pic('a.png')] });
-      await submit('new-footer', { fields: { text: 'https://discord.gg/blr\nproperty of blacklist rp' } });
+      for (let c = 0; c < 3; c++) await add('column', { fields: { title: `قانون ${c}`, text: 'نص' }, files: [pic('four.png')] });
+      await add('image', { files: [pic('a.png')] });
+      await add('footer', { fields: { text: 'https://discord.gg/blr\nproperty of blacklist rp' } });
     }
-    const p = current.payload; valid(p);
-    assert.equal(p.embeds.length, 2);
+    const p = (await press('preview')).log[1][1];
+    assert(!(p.flags & V2)); assert.equal(p.embeds.length, 2);
     for (const e of p.embeds) { assert.equal(e.fields.length, 3); assert(e.fields.every(f => f.inline && /^<:em_\w+:\d+>$/.test(f.name))); assert(e.image && e.footer); }
     assert.equal(p.files.length, 1, 'the same divider is uploaded once'); assert.equal(emojiCalls.length, 1, 'the same number is uploaded once');
     assert(emojiCalls[0].attachment.length < 256 * 1024 && /^\w{2,32}$/.test(emojiCalls[0].name));
   });
-  await t('adding the first column reopens the panel as classic; removing it goes back', async () => {
-    await fresh(); await submit('new-text', { fields: { text: 'a' } });
-    let i = await submit('new-column', { fields: { text: 'c' } }); assert.deepEqual(i.log.map(l => l[0]), ['defer', 'followUp', 'deleteReply']); valid(current.payload);
-    i = await press('remove'); assert.equal(i.log[1][0], 'edit'); assert.equal(i.log[1][1].content, null); assert(i.log[1][1].flags & V2);
-  });
-  await t('every order of blocks gives a valid embed', async () => {
+  await t('every order of parts gives a valid embed', async () => {
     const mk = { text: { text: 'a' }, column: { text: 'b' }, space: {}, line: {}, footer: { text: 'f' }, image: { files: draftFile(), size: 'full', align: 'center' }, side: { text: 's', files: draftFile() } };
     const ts = Object.keys(mk); let n = 0;
     for (const a of ts) for (const b of ts) for (const c of ts) for (const e of ts) {
       const list = [a, b, c, e].map(type => ({ type, title: '', ...mk[type] })), r = await compile(list, 1); n++;
       if (r.mode === 'embed') for (const m of r.body.embeds) { assert(m.description || m.fields || m.image || m.footer, list.map(x => x.type).join()); assert((m.fields || []).length <= 25); }
-      const want = list.filter(x => 'files' in x).length;
-      assert.equal((JSON.stringify(r.body).match(/attachment:/g) || []).length, want);
+      assert.equal((JSON.stringify(r.body).match(/attachment:/g) || []).length, list.filter(x => 'files' in x).length);
     }
     assert.equal(n, 2401);
   });
 
   console.log('limits');
-  await t('a full draft of 25 blocks still gives a panel Discord accepts', async () => {
-    await fresh(); for (let k = 0; k < 27; k++) await submit('new-text', { fields: { text: `t${k}` } });
-    assert.equal(draft().blocks.length, 25); valid(current.payload); assert(/Show preview/.test(header(current.payload)));
-    const i = await press('preview'); assert.equal(i.log[1][0], 'followUp'); valid(i.log[1][1]);
+  await t('a full post of 24 parts: every page is accepted and every part can be reached', async () => {
+    for (const [type, o] of [['text', { fields: { title: 'T', text: 'x'.repeat(150) } }], ['side', { fields: { text: 's' }, files: [pic('a.png')] }], ['column', { fields: { title: 'T', text: 'y'.repeat(200) } }]]) {
+      await fresh(); for (let k = 0; k < 24; k++) await add(type, o);
+      assert.equal(draft().blocks.length, 24); assert(all(current.payload.components).find(c => c.type === 3).disabled);
+      const seen = new Set(); while (draft().page > 0) await press('prev');
+      for (let g = 0; g < 24; g++) { ids().filter(x => x.startsWith('emb:edit-')).forEach(x => seen.add(x)); await press('next'); }
+      assert.equal(seen.size, 24, type);
+      for (const b of [draft().blocks[0], draft().blocks[12], draft().blocks[23]]) { const m = (await press(`edit-${b.id}`)).log[0][1]; assert(m.components.at(-1).component.options.length <= 25); }
+    }
   });
   await t('too much text is explained and cannot be posted', async () => {
-    await fresh(); for (let k = 0; k < 2; k++) await submit('new-text', { fields: { text: 'x'.repeat(2500) } });
-    assert(/5000 characters/.test(header(current.payload))); const n = sent.length; await submit('send', { choice: CH }); assert.equal(sent.length, n);
+    await fresh(); for (let k = 0; k < 2; k++) await add('text', { fields: { text: 'x'.repeat(2500) } });
+    assert(/5000 characters/.test(header(current.payload))); const n = sent.length; await post({ choice: CH }); assert.equal(sent.length, n);
   });
   await t('every form is valid', async () => {
-    for (const x of ['text', 'image', 'column', 'side', 'footer']) { await fresh(); const m = (await press(`add-${x}`)).log[0][1]; assert(m.title.length <= 45 && m.components.length <= 5); for (const c of m.components) assert(c.label.length <= 45 && (c.description || '').length <= 100); }
+    for (const x of ['text', 'image', 'column', 'side', 'space', 'line', 'footer']) { await fresh(); const i = ix('select', `emb:add:${K}:1`, { values: [x] }); await maker.handle(i); const m = i.log[0][1]; assert(m.title.length <= 45 && m.components.length <= 5); for (const c of m.components) assert(c.label.length <= 45 && (c.description || '').length <= 100); }
   });
 
   console.log('posting and editing');
+  await t('a panel left open from the old version is redrawn, not broken', async () => {
+    await fresh(); current = { flags: new MessageFlagsBitField(0), payload: {} }; const i = await press('add-text'); assert.equal(i.log[1][1].content, null); assert(ids().length > 3);
+  });
   await t('posts exactly once, even on a double submit, and never pings', async () => {
-    await fresh(); await submit('new-text', { fields: { text: 'rules' } }); const n = sent.length;
-    const [a, b] = [ix('modal', `emb:send:${K}`, { choice: CH }), ix('modal', `emb:send:${K}`, { choice: CH })];
-    await Promise.all([maker.handle(a), maker.handle(b)]); await submit('send', { choice: CH });
+    await fresh(); await add('text', { fields: { text: 'rules' } }); const n = sent.length;
+    const form = (await press('post')).log[0][1];
+    await Promise.all([send(form, { choice: CH }), send(form, { choice: CH })]); await send(form, { choice: CH });
     assert.equal(sent.length, n + 1); assert.deepEqual(sent[n].payload.allowedMentions, { parse: [] }); valid(sent[n].payload);
+    assert(!JSON.stringify(sent[n].payload).includes('emb:'), 'the post has no maker buttons');
     assert(!draft()); assert(/Posted in/.test(header(current.payload)));
   });
   await t('missing channel permissions are named and the draft is kept', async () => {
-    await fresh(); await submit('new-text', { fields: { text: 'x' } }); await submit('send', { choice: CH2 });
+    await fresh(); await add('text', { fields: { text: 'x' } }); await post({ choice: CH2 });
     assert(/Send Messages, Embed Links, Attach Files/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
   });
   await t('edit after a restart changes the same message', async () => {
     store._reset(); const m = sent[sent.length - 1], n = sent.length, key = `e${m.id}`;
     const list = maker.listPosts(guild, ''); assert.equal(list[0].value, m.id); assert(/#rules · rules/.test(list[0].name));
-    current = null; await maker.openEdit(ix('slash'), m.url); await submit('new-image', { key, files: [pic('a.png')] }); await press('save', { key });
+    current = null; await maker.openEdit(ix('slash'), m.url); await add('image', { key, files: [pic('a.png')] }); await press('save', { key });
     assert.equal(sent.length, n); assert.equal(m.edits.length, 1); valid(m.edits[0]); assert.equal(store.load().posts[m.id].blocks.length, 2);
   });
   await t('adding columns to a posted card reposts it and removes the old one', async () => {
     const m = sent[sent.length - 1], key = `e${m.id}`; current = null;
-    await maker.openEdit(ix('slash'), m.id); await submit('new-column', { key, fields: { text: 'c' } }); assert(/post it again/.test(header(current.payload)));
-    await press('save', { key }); assert(m.deleted); assert.equal(sent.length > 1, true); assert(!store.load().posts[m.id] && store.load().posts[sent[sent.length - 1].id]);
+    await maker.openEdit(ix('slash'), m.id); await add('column', { key, fields: { text: 'c' } }); assert(/post it again/.test(header(current.payload)));
+    await press('save', { key }); assert(m.deleted); assert(!store.load().posts[m.id] && store.load().posts[sent[sent.length - 1].id]);
   });
   await t('posts the maker did not make are refused; an unfinished embed is still there after a restart', async () => {
     const i = ix('slash'); await maker.openEdit(i, '123456789012345678'); assert(/only edit posts/.test(i.log[0][1]));
-    await fresh(); await submit('new-text', { fields: { text: 'keep me' } }); store._reset(); await open(); assert(/unfinished/.test(header(current.payload)));
+    await fresh(); await add('text', { fields: { text: 'keep me' } }); store._reset(); await open(); assert(/unfinished/.test(header(current.payload)));
   });
   await t('discord.js builds the real request for a card and for embeds', async () => {
     const c = new Client({ intents: [GatewayIntentBits.Guilds] });
