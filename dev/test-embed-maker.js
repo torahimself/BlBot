@@ -10,6 +10,7 @@ const { Collection, PermissionsBitField, PermissionFlagsBits, MessageFlags, Mess
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const maker = require('../utils/embedMaker/index.js');
 const store = require('../utils/embedMaker/store.js');
+const media = require('../utils/social/media.js');
 const { compile, problem, countComponents } = require('../utils/embedMaker/compile.js');
 const cmd = require('../commands/admin/embed.js');
 const { withArabic } = require('../utils/commandText.js');
@@ -167,8 +168,21 @@ function valid(p) {
     assert.equal((await loadImage(fs.readFileSync(store.filePath(draft().blocks[0].files[2])))).width, 1600);
     await add('image', { files: [pic('x.txt')] }); assert(/not a picture/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
   });
+  await t('pictures and GIFs over 10 MB are compressed; the GIF stays animated', async () => {
+    const W = 2400, H = 1800, c = createCanvas(W, H), g = c.getContext('2d'), px = g.createImageData(W, H);
+    for (let i = 0; i < px.data.length; i++) px.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+    g.putImageData(px, 0, 0); files['/noise.png'] = c.toBuffer('image/png'); assert(files['/noise.png'].length > 10 * 1024 * 1024);
+    await fresh(); await add('image', { files: [{ ...pic('noise.png'), size: files['/noise.png'].length }] }); assert(!/❌/.test(header(current.payload)), header(current.payload));
+    const still = fs.statSync(store.filePath(draft().blocks[0].files[0])).size; console.log(`      picture: ${(files['/noise.png'].length / 1048576).toFixed(1)} MB → ${(still / 1048576).toFixed(2)} MB`); assert(still < 3 * 1024 * 1024);
+    const bin = await media.getFfmpeg(); if (!bin) return console.log('      (no ffmpeg here, GIF part skipped)');
+    const tmp = media.tmpPath('gif'); await media.run(bin, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=900x700:rate=25:duration=4,noise=alls=60:allf=t', tmp]);
+    files['/big.gif'] = fs.readFileSync(tmp); media.rm(tmp); assert(files['/big.gif'].length > 10 * 1024 * 1024);
+    await fresh(); await add('image', { files: [{ ...pic('big.gif'), size: files['/big.gif'].length }] }); assert(!/❌/.test(header(current.payload)), header(current.payload));
+    const f = draft().blocks[0].files[0], size = fs.statSync(store.filePath(f)).size; console.log(`      GIF: ${(files['/big.gif'].length / 1048576).toFixed(1)} MB → ${(size / 1048576).toFixed(2)} MB`);
+    assert(f.endsWith('.gif') && size <= 8 * 1024 * 1024); assert((await media.probe(store.filePath(f))).duration > 3.5);
+  });
   await t('editing a picture without a new upload keeps the picture', async () => {
-    const old = [...draft().blocks[0].files]; await edit(draft().blocks[0], { fields: { size: 'medium-left' } });
+    await fresh(); await add('image', { files: [pic('a.png'), pic('b.png')] }); const old = [...draft().blocks[0].files]; await edit(draft().blocks[0], { fields: { size: 'medium-left' } });
     assert.deepEqual(draft().blocks[0].files, old); assert.equal(draft().blocks[0].size, 'medium');
   });
   await t(':emoji:, @Role and #channel become real; made ones are left alone', () => {

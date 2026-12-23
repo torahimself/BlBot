@@ -6,9 +6,13 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const R = require('../ui/render.js');
+const media = require('../social/media.js');
 const store = require('./store.js');
 
-const MAX_BYTES = 10 * 1024 * 1024;       // what a bot may upload to a server without boosts
+const MB = 1024 * 1024;
+const MAX_INPUT = 100 * MB;               // bigger uploads are refused; everything under it is shrunk to fit
+const MAX_STILL = 1 * MB, MAX_GIF = 8 * MB;   // what is kept and sent (a bot may upload 10 MB per file)
+const MAX_PIXELS = 100e6;                 // a picture is unpacked in memory, 4 bytes per pixel
 const MAX_SIDE = 1600;
 const STRIP = 1000, GAP = 20;
 const FRACTION = { small: 0.18, medium: 0.45, full: 1 };
@@ -23,13 +27,16 @@ function canvasOrFail() {
 }
 
 async function download(att) {
-  if (att.size > MAX_BYTES) throw new UserError(`**${att.name}** is over 10 MB. Please use a smaller file.`);
-  const res = await fetch(att.url, { signal: AbortSignal.timeout(30000) });
+  if (att.size > MAX_INPUT) throw new UserError(`**${att.name}** is over ${MAX_INPUT / MB} MB, which is too big even to compress.`);
+  const res = await fetch(att.url, { signal: AbortSignal.timeout(90000) });
   if (!res.ok) throw new UserError(`I could not download **${att.name}** from Discord. Please try again.`);
   return Buffer.from(await res.arrayBuffer());
 }
 
 async function decode(buf, name) {
+  if (buf.length > 24 && buf.toString('latin1', 1, 4) === 'PNG' && buf.readUInt32BE(16) * buf.readUInt32BE(20) > MAX_PIXELS) {
+    throw new UserError(`**${name}** is ${buf.readUInt32BE(16)} × ${buf.readUInt32BE(20)} pixels, which is too large for me to open.`);
+  }
   try {
     const img = await canvasOrFail().loadImage(buf);
     if (!img.width || !img.height) throw new Error('empty picture');
@@ -42,21 +49,50 @@ async function decode(buf, name) {
 
 const isGif = (buf) => buf.subarray(0, 4).toString('latin1') === 'GIF8';
 
-/** Saves one uploaded picture and returns its file name. GIFs are kept as they are so they stay animated. */
+/** A still picture as WEBP: at most MAX_SIDE pixels, and lower quality only when it is still too heavy. */
+async function shrinkStill(img) {
+  let side = MAX_SIDE, out;
+  for (const quality of [92, 82, 70, 60]) {
+    const k = Math.min(1, side / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+    const cv = canvasOrFail().createCanvas(w, h), g = cv.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, w, h);
+    out = await cv.encode('webp', quality);
+    if (out.length <= MAX_STILL) break;
+    side = Math.round(side * 0.85);
+  }
+  return out;
+}
+
+/** A GIF that fits, still animated: made smaller step by step with ffmpeg. */
+async function shrinkGif(buf, name) {
+  if (buf.length <= MAX_GIF) return buf;
+  const bin = await media.getFfmpeg();
+  if (!bin) throw new UserError(`**${name}** is too big, and I can't compress GIFs because ffmpeg is not installed on the bot's server.`);
+  const from = media.tmpPath('gif'), to = media.tmpPath('gif');
+  try {
+    fs.writeFileSync(from, buf);
+    for (const [width, fps] of [[640, 20], [480, 15], [360, 12], [280, 10], [200, 8]]) {
+      const filter = `fps=${fps},scale='min(${width},iw)':-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`;
+      await media.run(bin, ['-y', '-loglevel', 'error', '-i', from, '-filter_complex', filter, '-loop', '0', to]);
+      if (fs.statSync(to).size <= MAX_GIF) return fs.readFileSync(to);
+    }
+  } catch (err) {
+    console.error('[EmbedMaker] GIF compression failed:', err.stderr || err.message);
+    throw new UserError(`I could not compress **${name}**. Please try a shorter GIF.`);
+  } finally { media.rm(from, to); }
+  throw new UserError(`**${name}** is still too big after compressing. Please try a shorter GIF.`);
+}
+
+/** Saves one uploaded picture, compressed when needed, and returns its file name. GIFs stay animated. */
 async function saveUpload(att) {
   const buf = await download(att);
   const img = await decode(buf, att.name);
   store.load();
-  let out = buf, ext = 'gif';
-  if (!isGif(buf)) {
-    const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-    const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
-    const cv = canvasOrFail().createCanvas(w, h);
-    cv.getContext('2d').drawImage(img, 0, 0, w, h);
-    out = await cv.encode('webp', 92);
-    ext = 'webp';
-  }
-  const name = `${sha(out)}.${ext}`;
+  const gif = isGif(buf);
+  const out = gif ? await shrinkGif(buf, att.name) : await shrinkStill(img);
+  const name = `${sha(out)}.${gif ? 'gif' : 'webp'}`;
   fs.writeFileSync(store.filePath(name), out);
   return name;
 }

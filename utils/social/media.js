@@ -179,4 +179,4 @@ function uploadLimit(guild) {
   return mb * 1024 * 1024;
 }
 
-module.exports = { uploadLimit, getFfmpeg, probe, shrinkToFit, slideshowVideo, toGif, tmpPath, rm };
+module.exports = { uploadLimit, getFfmpeg, probe, shrinkToFit, slideshowVideo, toGif, tmpPath, rm, run };
