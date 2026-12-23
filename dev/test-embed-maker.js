@@ -37,7 +37,8 @@ const ALL = PermissionFlagsBits.ViewChannel | PermissionFlagsBits.SendMessages |
 const chans = new Collection([[CH, channel(CH, 'rules', ALL)], [CH2, channel(CH2, 'locked', PermissionFlagsBits.ViewChannel)]]);
 const guild = { id: G, members: { me: {} }, channels: { cache: chans, fetch: async (i) => chans.get(i) || null },
   roles: { cache: new Collection([[G, { id: G, name: '@everyone' }], ['600000000000000001', { id: '600000000000000001', name: 'Seller' }], ['600000000000000002', { id: '600000000000000002', name: 'Seller Verified' }]]) },
-  emojis: { cache: new Collection([['700000000000000001', { id: '700000000000000001', name: 'pepe', animated: false }]]) } };
+  emojis: { cache: new Collection([['700000000000000001', { id: '700000000000000001', name: 'pepe', animated: false }],
+    ...Array.from({ length: 60 }, (_, i) => [`7100000000000000${10 + i}`, { id: `7100000000000000${10 + i}`, name: `emote_${10 + i}`, animated: i === 0 }])]), fetch: async () => {} } };
 
 // Forms are read with discord.js's own classes, from the exact form the maker showed: a field that form
 // does not have throws here just like it does in the real bot.
@@ -143,7 +144,7 @@ function valid(p) {
     await fresh(); await add('text', { fields: { title: 'Hi', text: 'one' } }); await add('image', { files: [pic('a.png')] }); await add('side', { fields: { text: 's' }, files: [pic('b.png')] });
     const box = current.payload.components[1]; assert.equal(box.type, 17);
     const inside = all(box.components).map(c => c.custom_id).filter(Boolean); assert.deepEqual(inside, draft().blocks.map(b => `emb:edit-${b.id}:${K}`));
-    assert.equal(box.components[0].components[0].content, '## Hi\none');
+    assert.equal(box.components[0].components[0].content, '# Hi\none');
   });
   await t('the Place menu: top, under another part, stay, remove', async () => {
     await fresh(); for (const x of ['1', '2', '3', '4']) await add('text', { fields: { text: x } });
@@ -162,6 +163,17 @@ function valid(p) {
     const x = createCanvas(1000, img.height), g = x.getContext('2d'); g.drawImage(img, 0, 0);
     assert.equal(g.getImageData(20, 20, 1, 1).data[3], 0); assert(g.getImageData(500, 20, 1, 1).data[0] > 200);
   });
+  await t('a square picture at full width gets blurred sides; wide, see-through and "original" ones stay as they are', async () => {
+    const out = async (blocks) => { const f = (await compile(blocks, null)).files[0]; return [f.name, await loadImage(fs.readFileSync(f.attachment))]; };
+    const look = async (file, size = 'full') => { await fresh(); await add('image', { files: [pic(file)], fields: { size: `${size}-center` } }); const b = draft().blocks; return [b[0].files[0], ...await out(b)]; };
+    const half = createCanvas(300, 300), g = half.getContext('2d'); g.fillStyle = '#f00'; g.fillRect(0, 0, 300, 150); g.fillStyle = '#00f'; g.fillRect(0, 150, 300, 150); files['/half.png'] = half.toBuffer('image/png');
+    const clear = createCanvas(300, 300); clear.getContext('2d').fillRect(100, 100, 50, 50); files['/clear.png'] = clear.toBuffer('image/png');
+    const [src, name, img] = await look('half.png'); assert.notEqual(name, src); assert(Math.abs(img.width / img.height - 16 / 9) < 0.01);
+    const x = createCanvas(img.width, img.height).getContext('2d'); x.drawImage(img, 0, 0);
+    const at = (px, py) => x.getImageData(Math.round(img.width * px), Math.round(img.height * py), 1, 1).data;
+    assert(at(0.5, 0.02)[0] > 230 && at(0.5, 0.98)[2] > 230, 'nothing is cropped'); assert(at(0.02, 0.05)[3] === 255 && at(0.02, 0.05)[0] < 220 && at(0.02, 0.05)[0] > 80, 'the side is a darker copy');
+    for (const [f, size] of [['a.png', 'full'], ['clear.png', 'full'], ['half.png', 'original']]) { const [s0, n] = await look(f, size); assert.equal(n, s0, f); }
+  });
   await t('side by side pictures become one strip; huge ones shrink; non-pictures are refused', async () => {
     await fresh(); await add('image', { files: [pic('a.png'), pic('b.png'), pic('big.png')] });
     const f = (await compile(draft().blocks, 1)).files; assert.equal(f.length, 1); assert.equal((await loadImage(fs.readFileSync(f[0].attachment))).width, 1000);
@@ -175,11 +187,11 @@ function valid(p) {
     await fresh(); await add('image', { files: [{ ...pic('noise.png'), size: files['/noise.png'].length }] }); assert(!/❌/.test(header(current.payload)), header(current.payload));
     const still = fs.statSync(store.filePath(draft().blocks[0].files[0])).size; console.log(`      picture: ${(files['/noise.png'].length / 1048576).toFixed(1)} MB → ${(still / 1048576).toFixed(2)} MB`); assert(still < 3 * 1024 * 1024);
     const bin = await media.getFfmpeg(); if (!bin) return console.log('      (no ffmpeg here, GIF part skipped)');
-    const tmp = media.tmpPath('gif'); await media.run(bin, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=900x700:rate=25:duration=4,noise=alls=60:allf=t', tmp]);
+    const tmp = media.tmpPath('gif'); await media.run(bin, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=700x500:rate=20:duration=2.5,noise=alls=60:allf=t', tmp]);
     files['/big.gif'] = fs.readFileSync(tmp); media.rm(tmp); assert(files['/big.gif'].length > 10 * 1024 * 1024);
     await fresh(); await add('image', { files: [{ ...pic('big.gif'), size: files['/big.gif'].length }] }); assert(!/❌/.test(header(current.payload)), header(current.payload));
     const f = draft().blocks[0].files[0], size = fs.statSync(store.filePath(f)).size; console.log(`      GIF: ${(files['/big.gif'].length / 1048576).toFixed(1)} MB → ${(size / 1048576).toFixed(2)} MB`);
-    assert(f.endsWith('.gif') && size <= 8 * 1024 * 1024); assert((await media.probe(store.filePath(f))).duration > 3.5);
+    assert(f.endsWith('.gif') && size <= 8 * 1024 * 1024); assert((await media.probe(store.filePath(f))).duration > 2);
   });
   await t('editing a picture without a new upload keeps the picture', async () => {
     await fresh(); await add('image', { files: [pic('a.png'), pic('b.png')] }); const old = [...draft().blocks[0].files]; await edit(draft().blocks[0], { fields: { size: 'medium-left' } });
@@ -192,6 +204,35 @@ function valid(p) {
   await t('colour: hex, empty, and a wrong code', async () => {
     const color = async (c) => send((await press('color')).log[0][1], { fields: { color: c } });
     await color('#112233'); assert.equal(draft().color, 0x112233); await color('red'); assert.equal(draft().color, 0x112233); await color(''); assert.equal(draft().color, null);
+  });
+  await t('a title is always bigger than anything typed in the text', () => {
+    const { heading, column } = require('../utils/embedMaker/text.js');
+    assert.equal(heading({ title: '# Hi #', text: '# big\n## medium\n### x\nnormal\n-# small\n#tag' }), '# Hi\n## big\n### medium\n### x\nnormal\n-# small\n#tag');
+    assert.equal(column({ title: 'T', text: '# big\nx' }), '### T\n**big**\nx');
+  });
+  await t('mostly Arabic lines are marked right to left after their "# "; English and code are not', () => {
+    const { direction } = require('../utils/embedMaker/text.js'), R = '\u2067', P = '\u2069';
+    assert.equal(direction('# اهلا BLR!\nhello يا\n```\nنص\n```\n-# نص <:LongEnglishName:123>'), `# ${R}اهلا BLR!${P}\nhello يا\n\`\`\`\nنص\n\`\`\`\n-# ${R}نص <:LongEnglishName:123>${P}`);
+  });
+  const emoteMenu = () => all(current.payload.components).find(c => (c.custom_id || '').startsWith('emb:emote:'));
+  const choose = async (id) => { const i = ix('select', emoteMenu().custom_id, { values: [id] }); await maker.handle(i); return i; };
+  await t('"::" opens the emote list: pick, page, search, skip', async () => {
+    await fresh(); await add('text', { fields: { title: 'اهلا ::', text: 'one :: two ::\nstd::cout ::' } });
+    assert(/Which emote/.test(header(current.payload))); assert.equal(emoteMenu().options.length, 25); assert(!ids().some(x => x.startsWith('emb:post')));
+    await choose('700000000000000001'); assert.equal(draft().blocks[0].title, 'اهلا <:pepe:700000000000000001>');
+    assert.equal(emoteMenu().options[0].value, '700000000000000001', 'the last used emote comes first');
+    await press('emotenext'); await press('emotenext'); assert.equal(emoteMenu().options.length, 11);
+    await send((await press('emotesearch')).log[0][1], { fields: { name: 'EMOTE_10' } }); assert.equal(emoteMenu().options.length, 1);
+    await choose('710000000000000010'); assert(draft().blocks[0].text.startsWith('one <a:emote_10:710000000000000010> two ::'));
+    await send((await press('emotesearch')).log[0][1], { fields: { name: 'zzz' } }); assert(/No emote has/.test(header(current.payload))); assert.equal(emoteMenu().options.length, 25);
+    await press('emoteskip'); await choose('700000000000000001');
+    assert.equal(draft().blocks[0].text, 'one <a:emote_10:710000000000000010> two \nstd::cout <:pepe:700000000000000001>');
+    assert(!emoteMenu() && ids().some(x => x.startsWith('emb:post')), 'back to the normal controls');
+  });
+  await t('the form shows :pepe: instead of the long code, and saving it keeps the emote', async () => {
+    const m = (await press(`edit-${draft().blocks[0].id}`)).log[0][1]; const before = draft().blocks[0].text;
+    assert(m.components[1].component.value.endsWith(':pepe:')); await send(m); assert.equal(draft().blocks[0].text, before.trim());
+    assert.equal(maker.shortNames('<:gone:999999999999999999> <@&600000000000000002>', guild), '<:gone:999999999999999999> <@&600000000000000002>');
   });
   await t('Help explains every part and shows an example', async () => {
     const [, p] = (await press('help')).log[1]; for (const n of ['Text', 'Image', 'Column', 'Space', 'Line', 'Footer', 'Place']) assert(p.content.includes(`**${n}**`), n);
@@ -231,6 +272,7 @@ function valid(p) {
       const seen = new Set(); while (draft().page > 0) await press('prev');
       for (let g = 0; g < 24; g++) { ids().filter(x => x.startsWith('emb:edit-')).forEach(x => seen.add(x)); await press('next'); }
       assert.equal(seen.size, 24, type);
+      if (type !== 'side') { const b = draft().blocks[23]; await edit(b, { fields: { text: 'z :: ' + 'w'.repeat(150) } }); assert(emoteMenu()); }
       for (const b of [draft().blocks[0], draft().blocks[12], draft().blocks[23]]) { const m = (await press(`edit-${b.id}`)).log[0][1]; assert(m.components.at(-1).component.options.length <= 25); }
     }
   });

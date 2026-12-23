@@ -15,7 +15,8 @@ const MAX_STILL = 1 * MB, MAX_GIF = 8 * MB;   // what is kept and sent (a bot ma
 const MAX_PIXELS = 100e6;                 // a picture is unpacked in memory, 4 bytes per pixel
 const MAX_SIDE = 1600;
 const STRIP = 1000, GAP = 20;
-const FRACTION = { small: 0.18, medium: 0.45, full: 1 };
+const FRACTION = { small: 0.18, medium: 0.45, full: 1, original: 1 };
+const WIDE = 16 / 9;                      // Discord limits a picture's height, so a squarer one leaves empty space beside it
 
 const sha = (x) => crypto.createHash('sha1').update(x).digest('hex').slice(0, 16);
 class UserError extends Error {}          // the message is shown to the admin as it is
@@ -97,9 +98,44 @@ async function saveUpload(att) {
   return name;
 }
 
+/**
+ * A square or tall picture made wide enough to fill the embed: the whole picture in the middle, a blurred copy of it
+ * on both sides. Wide pictures, GIFs and pictures with see-through parts are sent as they are.
+ */
+async function fill(file) {
+  if (file.endsWith('.gif')) return file;
+  const name = `${sha(`fill ${file}`)}.webp`;
+  if (fs.existsSync(store.filePath(name))) return name;
+  const c = canvasOrFail();
+  const img = await decode(fs.readFileSync(store.filePath(file)), 'A saved picture');
+  if (img.width / img.height >= WIDE * 0.95) return file;
+  const probe = c.createCanvas(32, 32).getContext('2d');
+  probe.drawImage(img, 0, 0, 32, 32);
+  const px = probe.getImageData(0, 0, 32, 32).data;
+  for (let i = 3; i < px.length; i += 4) if (px[i] < 250) return file;
+
+  const H = Math.min(900, Math.max(450, img.height)), W = Math.round(H * WIDE);
+  const w4 = Math.round(W / 4), h4 = Math.round(H / 4);                 // the blur is drawn small and stretched
+  const back = c.createCanvas(w4, h4), b = back.getContext('2d');
+  const cover = (w4 * 1.4) / img.width;                    // drawn past the edges, where a blur fades out
+  b.filter = 'blur(10px)';
+  b.drawImage(img, (w4 - img.width * cover) / 2, (h4 - img.height * cover) / 2, img.width * cover, img.height * cover);
+  b.filter = 'none';
+  b.fillStyle = 'rgba(0,0,0,0.35)';
+  b.fillRect(0, 0, w4, h4);
+  const cv = c.createCanvas(W, H), g = cv.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(back, 0, 0, W, H);
+  const w = img.width * (H / img.height);
+  g.drawImage(img, (W - w) / 2, 0, w, H);
+  fs.writeFileSync(store.filePath(name), await cv.encode('webp', 90));
+  return name;
+}
+
 /** The file to send for a picture block: the upload itself, or a strip with the pictures sized and placed on it. */
 async function layout(files, size = 'full', align = 'center') {
-  if (files.length === 1 && size === 'full') return files[0];
+  if (files.length === 1 && size === 'original') return files[0];
+  if (files.length === 1 && size === 'full') return fill(files[0]);
   const name = `${sha(JSON.stringify([files, size, align]))}.webp`;
   if (fs.existsSync(store.filePath(name))) return name;
   const c = canvasOrFail();

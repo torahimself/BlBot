@@ -10,6 +10,7 @@ const {
 } = require('discord.js');
 const store = require('./store.js');
 const images = require('./images.js');
+const { heading, column } = require('./text.js');
 const { compile, problem, toMessage, countComponents, small, RULE, LIMITS } = require('./compile.js');
 
 const PREFIX = 'emb:';
@@ -29,7 +30,7 @@ const TYPES = {
   footer: { emoji: '🔻', name: 'Footer', about: 'Small text at the bottom of the same embed. It is not a separate message.' },
 };
 const SIZES = [
-  ['full', 'center', 'Full width'],
+  ['full', 'center', 'Full width'], ['original', 'center', 'Original shape, no blurred sides'],
   ['medium', 'left', 'Medium, left'], ['medium', 'center', 'Medium, centre'], ['medium', 'right', 'Medium, right'],
   ['small', 'left', 'Small, left'], ['small', 'center', 'Small, centre'], ['small', 'right', 'Small, right'],
 ];
@@ -66,6 +67,71 @@ function resolveNames(text, guild) {
   return out;
 }
 
+/** The way back, for the form: "<:pepe:123>" is shown as ":pepe:". Only when typing that gives the same thing again. */
+function shortNames(text, guild) {
+  const name = (list, id, sign) => { const x = list.get(id); return x && `${sign}${x.name}`; };
+  const short = text.replace(/<a?:(\w+):\d+>/g, ':$1:')
+    .replace(/<@&(\d+)>/g, (all, id) => name(guild.roles.cache, id, '@') || all)
+    .replace(/<#(\d+)>/g, (all, id) => name(guild.channels.cache, id, '#') || all);
+  return resolveNames(short, guild) === text ? short : text;
+}
+
+// ── emotes ───────────────────────────────────────────────────────────────────
+// A form can't hold a live emoji picker, so "::" in a title or text marks a spot, and the panel then asks which
+// emote goes there.
+const SPOT = /(?<![\w:])::(?![\w:])/;
+const PER_MENU = 25;
+
+/** The first spot that still needs an emote: { block, field }, or null. */
+function nextSpot(d) {
+  for (const block of d.blocks) {
+    if (block.type === 'footer') continue;                    // Discord shows no server emotes in a footer
+    for (const field of ['title', 'text']) if (block[field] && SPOT.test(block[field])) return { block, field };
+  }
+  return null;
+}
+
+/** Fills a spot with an emote ('' = none). */
+function fillSpot({ block, field }, value) {
+  const next = { ...block, [field]: block[field].replace(SPOT, () => value).trim() };
+  if (block.type === 'column' && column(next).length > 1024) throw new UserError('That column is full, so the emote doesn\'t fit.');
+  if (!value && !next.title && !next.text && !next.icon) next.text = '…';       // a part can't be empty
+  Object.assign(block, next);
+}
+
+const fetched = new Map();                // new emotes don't reach the bot by themselves, so the list is refreshed here
+async function refreshEmotes(guild) {
+  if (Date.now() - (fetched.get(guild.id) || 0) < 60000) return;
+  fetched.set(guild.id, Date.now());
+  await guild.emojis.fetch().catch((err) => console.error('[EmbedMaker] could not load the emotes:', err.message));
+}
+
+/** The server's emotes that match the search, the last used ones first. */
+function emotes(guild, search) {
+  const recent = store.load().recent, q = (search || '').toLowerCase();
+  const rank = (e) => { const i = recent.indexOf(e.id); return i < 0 ? recent.length : i; };
+  return [...guild.emojis.cache.values()].filter(e => e.available !== false && e.name.toLowerCase().includes(q))
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+/** The picker rows, shown instead of the normal controls until every spot is filled. */
+function picker(key, d, guild) {
+  const list = emotes(guild, d.search), pages = Math.max(1, Math.ceil(list.length / PER_MENU));
+  d.emotePage = Math.max(0, Math.min(d.emotePage || 0, pages - 1));
+  const shown = list.slice(d.emotePage * PER_MENU, (d.emotePage + 1) * PER_MENU);
+  const rows = [];
+  if (shown.length) {
+    rows.push(row(new StringSelectMenuBuilder().setCustomId(`${PREFIX}emote:${key}:${++menus}`).setPlaceholder(`Choose an emote… (${list.length} in the list)`)
+      .addOptions(shown.map(e => new StringSelectMenuOptionBuilder().setValue(e.id).setLabel(e.name).setEmoji({ id: e.id, name: e.name, animated: !!e.animated }))).toJSON()));
+  }
+  rows.push(row(
+    button(key, 'emoteprev', '◀', ButtonStyle.Secondary, d.emotePage === 0),
+    button(key, 'emotenext', `▶ Page ${d.emotePage + 1} of ${pages}`, ButtonStyle.Secondary, d.emotePage >= pages - 1),
+    button(key, 'emotesearch', d.search ? `🔍 "${cut(d.search, 20)}"` : '🔍 Search', ButtonStyle.Primary),
+    button(key, 'emoteskip', 'No emote here')));
+  return rows;
+}
+
 // ── the panel ────────────────────────────────────────────────────────────────
 const plain = (s) => String(s || '').replace(/<a?:\w+:\d+>/g, '').replace(/[*_`#~]/g, '').replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -93,7 +159,8 @@ const SHOWN = 700;                        // a long text is cut in the panel onl
 async function editable(key, blocks, i, use) {
   const b = blocks[i];
   const withButton = (content) => ({ type: 9, components: [text(content)], accessory: button(key, `edit-${b.id}`, '✏️ Edit') });
-  const body = cut([b.title && `## ${b.title}`, b.text].filter(Boolean).join('\n'), SHOWN);
+  const shown = { ...b, text: b.text && cut(b.text, SHOWN) };
+  const body = heading(shown);
   if (b.type === 'text') return [withButton(body)];
   if (b.type === 'footer') return [withButton(small(cut(b.text, SHOWN)))];
   if (b.type === 'line') return [withButton(RULE)];
@@ -101,7 +168,7 @@ async function editable(key, blocks, i, use) {
   if (b.type === 'column') {
     const [at, of] = columnSpot(blocks, i);
     const spot = of > 1 ? `Column ${at} of ${of}, side by side in the post` : 'Column (add another one under it to put them side by side)';
-    return [withButton([`-# 📊 ${spot}`, b.icon, b.title && `**${b.title}**`, b.text && cut(b.text, SHOWN)].filter(Boolean).join('\n'))];
+    return [withButton([`-# 📊 ${spot}`, b.icon, column(shown)].filter(Boolean).join('\n'))];
   }
   if (b.type === 'side') {
     return [{ type: 9, components: [text(body)], accessory: { type: 11, media: { url: use(b.files[0]) } } }, withButton('-# 📎 Text + small image')];
@@ -130,7 +197,9 @@ const needsRepost = (d, mode) => !!d.messageId && d.postedMode === 'card' && mod
 let menus = 0;                            // a new menu id on every redraw, so the same choice can be picked twice in a row
 
 /** The private panel: a header, the post with an ✏️ button beside every part, and the controls under it. */
-async function panel(key, d, note) {
+async function panel(key, d, note, guild) {
+  const spot = nextSpot(d);
+  if (spot) { await refreshEmotes(guild); d.focus = spot.block.id; }
   const made = await compile(d.blocks, d.color);
   const bad = problem(made), repost = needsRepost(d, made.mode);
   const pages = await pagesOf(key, d);
@@ -146,6 +215,10 @@ async function panel(key, d, note) {
   else if (made.mode === 'embed') lines.push('-# Columns are listed one under another here. Press **Preview** to see them side by side.');
   if (repost) lines.push('ℹ️ Discord can\'t add columns to a post that was made without them, so saving will post it again and delete the old one.');
   if (bad) lines.push(`⚠️ ${bad}`);
+  if (spot) {
+    const [before, after] = spot.block[spot.field].split(SPOT);
+    lines.push(`### 😀 Which emote goes here?\n> ${before.split('\n').pop().slice(-60)} **[ ? ]** ${(after || '').split('\n')[0].slice(0, 60)}`);
+  }
   if (note) lines.push(note);
 
   const components = [text(lines.join('\n'))];
@@ -153,6 +226,9 @@ async function panel(key, d, note) {
   if (pages.length > 1) {
     components.push(row(button(key, 'prev', '◀ Previous parts', ButtonStyle.Secondary, d.page === 0), button(key, 'next', `Next parts ▶ (page ${d.page + 1} of ${pages.length})`, ButtonStyle.Secondary, d.page === pages.length - 1)));
   }
+  const files = page ? [...page.files].map(name => ({ attachment: store.filePath(name), name })) : [];
+  if (spot) return { flags: V2, components: [...components, ...picker(key, d, guild)], attachments: [], allowedMentions: { parse: [] }, files };
+
   const full = d.blocks.length >= MAX_BLOCKS;
   components.push(row(new StringSelectMenuBuilder().setCustomId(`${PREFIX}add:${key}:${++menus}`).setDisabled(full)
     .setPlaceholder(full ? `This post is full (${MAX_BLOCKS} parts)` : '+ Add a part…')
@@ -166,7 +242,7 @@ async function panel(key, d, note) {
     button(key, 'reset', d.messageId ? 'Discard changes' : 'Start over', ButtonStyle.Danger, empty && !d.messageId)));
   return {
     flags: V2, components, attachments: [], allowedMentions: { parse: [] },
-    files: page ? [...page.files].map(name => ({ attachment: store.filePath(name), name })) : [],
+    files,
   };
 }
 
@@ -174,7 +250,7 @@ const live = new Map();                   // draft key → the interaction that 
 
 /** Redraws the panel (the interaction must already be deferred). */
 async function refresh(interaction, key, d, note) {
-  const payload = await panel(key, d, note);
+  const payload = await panel(key, d, note, interaction.guild);
   // A panel opened before the bot was updated is a classic message: its old text and embeds have to be cleared.
   if (interaction.message && !interaction.message.flags.has(V2)) Object.assign(payload, { content: null, embeds: [] });
   await interaction.editReply(payload);
@@ -195,6 +271,8 @@ const GUIDE = [
   ...Object.values(TYPES).map(t => `${t.emoji} **${t.name}**: ${t.about}`),
   '',
   '**Edit** beside a part opens it. The **Place** menu in there moves the part, for example to the top or under another part, or removes it.',
+  '**Emotes:** type `::` in a title or text where you want one. After you submit, you pick it from a list.',
+  '**Text sizes:** the title is always the biggest. In the text, `# ` makes a line big, `## ` medium and `-# ` small.',
   '**Two images with text between them:** add Image, then Text, then Image.',
   '**Rules like 4, 5, 6 side by side:** add 3 Columns in a row, each with its number as the small image, then an Image for the divider under them.',
   'Posts with columns start a new box after each Image. Posts without columns stay in one box.',
@@ -205,7 +283,7 @@ async function help(interaction) {
   await interaction.followUp({
     content: GUIDE, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] },
     embeds: [{
-      color: DEFAULT_COLOR, description: '## Text title\nThis is a **Text** part. The line below is a **Line** part.\n' + RULE,
+      color: DEFAULT_COLOR, description: '# Text title\nThis is a **Text** part. The line below is a **Line** part.\n' + RULE,
       fields: [1, 2, 3].map(n => ({ name: `Column ${n}`, value: 'Columns in a row sit side by side.', inline: true })),
       footer: { text: 'This is the Footer.' },
       ...(picture ? { image: { url: 'attachment://example.png' } } : {}),
@@ -277,10 +355,12 @@ function placeMenu(d, b) {
   return pickOne('place', b ? 'Place (move or remove)' : 'Place', options);
 }
 
-const NAMES_HINT = 'You can type :emoji:, @Role name and #channel.';
-function form(key, d, type, b) {
+const NAMES_HINT = 'Type :: where you want an emote, then pick it from a list. @Role and #channel work too.';
+function form(key, d, type, b, guild) {
   const editing = !!b;
-  const v = b || {};
+  const v = { ...b };
+  // Real emotes and mentions are long codes that scramble Arabic lines in the form, so show their short names.
+  if (type !== 'footer') for (const f of ['title', 'text']) if (v[f]) v[f] = shortNames(v[f], guild);
   const m = new ModalBuilder().setCustomId(`${PREFIX}${editing ? `set-${b.id}` : `new-${type}`}:${key}`).setTitle(`${editing ? 'Edit' : 'Add'}: ${TYPES[type].name}`);
   const keep = editing ? 'Leave empty to keep the current one.' : undefined;
   if (type === 'text' || type === 'side') {
@@ -293,8 +373,8 @@ function form(key, d, type, b) {
       input('text', 'Text', { long: true, max: 900, value: v.text, hint: NAMES_HINT }));
   } else if (type === 'image') {
     m.addLabelComponents(
-      upload('Image', { max: 5, required: !editing, hint: keep || 'Pick up to 5 to show them side by side.' }),
-      pickOne('size', 'Size and side', SIZES.map(([size, align, name]) => [`${size}-${align}`, name, size === (v.size || 'full') && (size === 'full' || align === v.align)]), 'A GIF only stays animated on its own at full width.'));
+      upload('Image', { max: 5, required: !editing, hint: keep || 'Up to 5, side by side. A GIF stays animated only alone and at full width.' }),
+      pickOne('size', 'Size and side', SIZES.map(([size, align, name]) => [`${size}-${align}`, name, size === (v.size || 'full') && (size === 'full' || align === v.align)]), 'At full width, a square or tall image gets blurred sides to fill the space.'));
   } else if (type === 'footer') {
     m.addLabelComponents(input('text', 'Small text at the bottom of the embed', { long: true, max: 1000, required: true, value: v.text }));
   } else if (type === 'space') {
@@ -307,6 +387,7 @@ function form(key, d, type, b) {
 async function readForm(interaction, b) {
   const f = interaction.fields;
   const next = { ...b };
+  if (b.type !== 'line' && b.type !== 'space' && b.type !== 'image') await refreshEmotes(interaction.guild);
   const clean = (id) => resolveNames(f.getTextInputValue(id) || '', interaction.guild).trim();
   const uploads = () => [...(f.getUploadedFiles('files') || new Map()).values()];
   if (b.type === 'line') return next;
@@ -317,7 +398,7 @@ async function readForm(interaction, b) {
     const ups = uploads();
     if (ups.length) next.icon = await images.toIcon(interaction.client, ups[0]);
     // Real mentions are longer than the names typed in the form, and a column holds 1024 characters.
-    if (next.title.length + next.text.length + 5 > 1024) throw new UserError('That column is too long. A column holds about 1,000 characters.');
+    if (column(next).length > 1024) throw new UserError('That column is too long. A column holds about 1,000 characters.');
   }
   if (b.type === 'image' || b.type === 'side') {
     const ups = uploads();
@@ -396,18 +477,22 @@ async function handle(interaction) {
 
   // Clicks that open a form
   if (action === 'add' && interaction.values) {
-    await interaction.showModal(form(key, d, interaction.values[0]));
+    await interaction.showModal(form(key, d, interaction.values[0], null, interaction.guild));
     // Discord keeps the choice selected, and the same one can't be picked again: redraw the panel so the menu is empty.
     const last = live.get(key);
-    if (last) await panel(key, d, '').then(p => last.editReply(p)).catch(() => {});
+    if (last) await panel(key, d, '', interaction.guild).then(p => last.editReply(p)).catch(() => {});
     return;
   }
   if (interaction.isButton()) {
     const b = action.startsWith('edit-') && d.blocks.find(x => x.id === Number(action.slice(5)));
-    if (b) return interaction.showModal(form(key, d, b.type, b));
+    if (b) return interaction.showModal(form(key, d, b.type, b, interaction.guild));
     if (action === 'color') {
       return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}setcolor:${key}`).setTitle('Side color')
         .addLabelComponents(input('color', 'Color code', { max: 7, value: d.color == null ? '' : `#${d.color.toString(16).padStart(6, '0')}`, placeholder: '#FF8A1F', hint: 'Leave empty for no color.' })));
+    }
+    if (action === 'emotesearch') {
+      return interaction.showModal(new ModalBuilder().setCustomId(`${PREFIX}emotefind:${key}`).setTitle('Search emotes')
+        .addLabelComponents(input('name', 'Part of the emote\'s name', { max: 32, value: d.search, hint: 'Leave empty to see all of them.' })));
     }
     if (action === 'post') {
       const menu = new ChannelSelectMenuBuilder().setCustomId('channel').setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread);
@@ -424,7 +509,22 @@ async function handle(interaction) {
     await interaction.deferUpdate();
     if (action === 'prev') d.page--;
     else if (action === 'next') d.page++;
-    else if (action === 'help') return await help(interaction);
+    else if (action === 'emoteprev') d.emotePage--;
+    else if (action === 'emotenext') d.emotePage++;
+    else if (action === 'emotefind') {
+      d.search = interaction.fields.getTextInputValue('name').trim().replace(/:/g, '');
+      d.emotePage = 0;
+      if (!emotes(interaction.guild, d.search).length) { note = `No emote has "${d.search}" in its name, so here are all of them.`; d.search = ''; }
+    } else if (action === 'emote' || action === 'emoteskip') {
+      const spot = nextSpot(d), e = action === 'emote' && interaction.guild.emojis.cache.get(interaction.values[0]);
+      if (action === 'emote' && !e) throw new UserError('That emote was deleted. Please pick another one.');
+      if (spot) {
+        fillSpot(spot, e ? `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` : '');
+        d.focus = spot.block.id; d.search = ''; d.emotePage = 0;
+      }
+      const all = store.load();
+      if (e) all.recent = [e.id, ...all.recent.filter(id => id !== e.id)].slice(0, PER_MENU);
+    } else if (action === 'help') return await help(interaction);
     else if (action.startsWith('new-')) {
       const block = await readForm(interaction, { type: action.slice(4) });
       if (d.blocks.length >= MAX_BLOCKS) throw new UserError(`A post can have up to ${MAX_BLOCKS} parts.`);
@@ -465,4 +565,4 @@ async function handle(interaction) {
   await refresh(interaction, key, d, note);
 }
 
-module.exports = { PREFIX, isAdmin, openNew, openEdit, listPosts, handle, resolveNames };
+module.exports = { PREFIX, isAdmin, openNew, openEdit, listPosts, handle, resolveNames, shortNames };

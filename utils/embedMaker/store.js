@@ -1,5 +1,5 @@
 'use strict';
-// Embed maker storage: data/embed-maker/store.json (drafts, posts, column pictures) and data/embed-maker/files (uploads).
+// Embed maker storage: data/embed-maker/store.json (drafts, posts, column pictures, recent emotes) and data/embed-maker/files (uploads).
 // data/ is git-ignored, so updates never touch it. Nothing here is read at start-up to post anything.
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,7 @@ function load() {
       console.error(`[EmbedMaker] store.json could not be read, moved to ${bad}:`, err.message);
     }
   }
-  data = { drafts: {}, posts: {}, icons: {}, ...saved };
+  data = { drafts: {}, posts: {}, icons: {}, recent: [], ...saved };
   return data;
 }
 

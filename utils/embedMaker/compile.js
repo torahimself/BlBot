@@ -9,14 +9,14 @@
 const { MessageFlags } = require('discord.js');
 const images = require('./images.js');
 const store = require('./store.js');
+const { direction, title, body: bodyText, heading, column } = require('./text.js');
 
 const BLANK = '\u200b';
 const RULE = '─'.repeat(24);
 const LIMITS = { card: { components: 40, chars: 4000 }, embed: { embeds: 10, chars: 6000 }, files: 10 };
 
 const modeOf = (blocks) => (blocks.some(b => b.type === 'column') ? 'embed' : 'card');
-const heading = (b) => [b.title && `## ${b.title}`, b.text].filter(Boolean).join('\n');
-const small = (text) => text.split('\n').map(l => (l.trim() ? `-# ${l}` : BLANK)).join('\n');
+const small = (text) => direction(text).split('\n').map(l => (l.trim() ? `-# ${l}` : BLANK)).join('\n');
 const length = (s) => (s ? s.length : 0);
 
 /** Every component in a tree counts towards Discord's limit of 40. */
@@ -54,12 +54,12 @@ async function embeds(blocks, color, use) {
 
   for (const b of blocks) {
     if (b.type === 'text') {
-      if (cur && stage === 1 && room() && length(b.text) <= 1024) field(b.title, b.text, false);
+      if (cur && stage === 1 && room() && heading(b).length <= 1024) field(BLANK, heading(b), false);
       else describe(heading(b));
     } else if (b.type === 'column') {
       if (!cur || stage > 1 || !room()) fresh();
-      if (b.icon) field(b.icon, [b.title && `**${b.title}**`, b.text].filter(Boolean).join('\n'), true);
-      else field(b.title, b.text, true);
+      if (b.icon) field(b.icon, column(b), true);
+      else field(b.title && title(b.title), b.text && bodyText(b.text, true), true);
     } else if (b.type === 'space') {
       const n = b.big ? 2 : 1;
       if (cur && stage === 0) describe(Array(n).fill(BLANK).join('\n'));
@@ -76,7 +76,7 @@ async function embeds(blocks, color, use) {
       cur.description = heading(b);
       cur.thumbnail = { url: use(await pictureOf(b)) };
     } else if (b.type === 'footer') {
-      if (cur && stage < 3) { cur.footer = { text: b.text }; stage = 3; } else describe(small(b.text));
+      if (cur && stage < 3) { cur.footer = { text: direction(b.text) }; stage = 3; } else describe(small(b.text));
     }
   }
   return { embeds: list };
