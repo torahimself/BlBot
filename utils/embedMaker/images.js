@@ -175,6 +175,13 @@ async function toIcon(client, att) {
   return `<:${name}:${emoji.id}>`;
 }
 
+/** An invisible, very flat picture. Discord makes a box with a full-width picture a fixed width, so this lines boxes up. */
+async function spacer() {
+  const name = 'spacer.png';
+  if (!fs.existsSync(store.filePath(name))) fs.writeFileSync(store.filePath(name), await canvasOrFail().createCanvas(STRIP, 8).encode('png'));
+  return name;
+}
+
 /** A plain labelled picture for the Help example, or null without the canvas module. */
 function sample(label) {
   if (!R.canvas()) return null;
@@ -185,4 +192,4 @@ function sample(label) {
   return cv.toBuffer('image/png');
 }
 
-module.exports = { sample, saveUpload, layout, toIcon, UserError };
+module.exports = { spacer, sample, saveUpload, layout, toIcon, UserError };

@@ -28,9 +28,10 @@ function direction(text) {
 /** A title without the # signs somebody typed around it: its size is always set here. */
 const title = (s) => direction(s.replace(/^\s*#{1,3}\s+/, '').replace(/\s+#{1,3}\s*$/, ''));
 
-/** Headings typed in the text, one size smaller. In a column they become bold, because a column's title is small too. */
+/** Headings typed in the text, one size smaller. Columns only know bold: Discord prints "#" and "-#" there as they are. */
 function body(text, inColumn) {
   return direction(text.split('\n').map(line => {
+    if (inColumn) line = line.replace(/^-#\s+/, '');
     const m = /^(#{1,3})\s+(.+)$/.exec(line);
     if (!m) return line;
     return inColumn ? `**${m[2].replace(/\*\*/g, '')}**` : `${'#'.repeat(Math.min(3, m[1].length + 1))} ${m[2]}`;
@@ -40,6 +41,9 @@ function body(text, inColumn) {
 /** Title and text of a full-width part. */
 const heading = (b) => [b.title && `# ${title(b.title)}`, b.text && body(b.text)].filter(Boolean).join('\n');
 /** Title and text of a column. */
-const column = (b) => [b.title && `### ${title(b.title)}`, b.text && body(b.text, true)].filter(Boolean).join('\n');
+const column = (b) => [b.title && `**${title(b.title).replace(/\*\*/g, '')}**`, b.text && body(b.text, true)].filter(Boolean).join('\n');
 
-module.exports = { direction, title, body, heading, column };
+/** Does this part need sizes (a title, "# " or "-# ")? Those only work outside of columns. */
+const hasSizes = (b) => !!b.title || /^(#{1,3}|-#)\s/m.test(b.text || '');
+
+module.exports = { hasSizes, direction, title, body, heading, column };

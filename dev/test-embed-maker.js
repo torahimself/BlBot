@@ -209,7 +209,7 @@ function valid(p) {
   await t('a title is always bigger than anything typed in the text', () => {
     const { heading, column } = require('../utils/embedMaker/text.js');
     assert.equal(heading({ title: '# Hi #', text: '# big\n## medium\n### x\nnormal\n-# small\n#tag' }), '# Hi\n## big\n### medium\n### x\nnormal\n-# small\n#tag');
-    assert.equal(column({ title: 'T', text: '# big\nx' }), '### T\n**big**\nx');
+    assert.equal(column({ title: 'T', text: '# big\n-# small\nx' }), '**T**\n**big**\nsmall\nx');
   });
   await t('mostly Arabic lines are marked right to left after their "# "; English and code are not', () => {
     const { direction } = require('../utils/embedMaker/text.js'), R = '\u2067', P = '\u2069';
@@ -277,13 +277,42 @@ function valid(p) {
     assert.equal(p.files.length, 1, 'the same divider is uploaded once'); assert.equal(emojiCalls.length, 1, 'the same number is uploaded once');
     assert(emojiCalls[0].attachment.length < 256 * 1024 && /^\w{2,32}$/.test(emojiCalls[0].name));
   });
+  await t('boxes under each other get the same width: every one has a full-width picture', async () => {
+    const col = { type: 'column', title: 'a', text: 'b' }, img = { type: 'image', files: draftFile(), size: 'full', align: 'center' };
+    const r = await compile([{ type: 'text', title: 't', text: 'x' }, img, { type: 'footer', text: 'f' }, col, col, col], 1);
+    assert.equal(r.body.embeds.length, 2); assert(r.body.embeds.every(e => e.image)); assert.equal(r.body.embeds[1].image.url, 'attachment://spacer.png'); assert(r.files.some(f => f.name === 'spacer.png'));
+    const s = await loadImage(fs.readFileSync(store.filePath('spacer.png'))); assert.equal(s.width, 1000); assert(s.height <= 10);
+    assert(!(await compile([col, col], 1)).body.embeds[0].image, 'a single box needs none');
+  });
+  await t('the emote on top of a column can be typed, picked, swapped with an upload, and cleared', async () => {
+    const icon = () => draft().blocks[0].icon, set = (fields, files) => edit(draft().blocks[0], { fields, files });
+    await fresh(); await add('column', { fields: { text: 'x', icon: ':pepe:' } }); assert.equal(icon(), '<:pepe:700000000000000001>');
+    const m = (await press(`edit-${draft().blocks[0].id}`)).log[0][1]; assert.equal(m.components.length, 5); assert.equal(m.components[1].component.value, ':pepe:');
+    await set({}); assert.equal(icon(), '<:pepe:700000000000000001>', 'saving without changes keeps it');
+    await set({ icon: 'emote 10' }); assert.equal(icon(), '<a:emote_10:710000000000000010>');
+    for (const e of ['🔥', '❤️', '1️⃣', '🇸🇦', '👍🏽']) { await set({ icon: e }); assert.equal(icon(), e); }
+    await set({ icon: '::' }); assert(emoteMenu()); await choose('700000000000000001'); assert.equal(icon(), '<:pepe:700000000000000001>'); assert(!emoteMenu());
+    await set({ icon: 'nothing' }); assert(/no emote called \*\*nothing\*\*/.test(header(current.payload)) && emoteMenu()); await press('emoteskip'); assert(!icon());
+    await set({}, [pic('four.png')]); assert(/^<:em_/.test(icon())); await set({ text: 'y' }); assert(/^<:em_/.test(icon()), 'an upload stays');
+    await set({ icon: ':pepe:' }); await set({ icon: '' }); assert(!icon()); assert(!JSON.stringify(store.load()).includes('unknown'));
+    const f = (await compile([{ type: 'column', title: '', text: 'x', icon: '🔥' }], 1)).body.embeds[0].fields[0]; assert.equal(f.name, '🔥');
+  });
+  await t('no # or -# ever ends up in a column or field, where Discord would print it', async () => {
+    const T = 'الربط', text = '# كبير\n## x\n-# small\nنص';
+    for (const icon of [null, '<:x:1>']) {
+      const r = await compile([{ type: 'column', title: T, text, icon }, { type: 'text', title: T, text }, { type: 'column', title: `# ${T}`, text }, { type: 'text', title: '', text: '-# only small' }, { type: 'column', title: '', text: 'x' }, { type: 'text', title: '', text: 'plain' }], 1);
+      const f = r.body.embeds.flatMap(e => e.fields || []); assert.equal(f.length, 4);
+      for (const x of f) assert(!/^\W*#/m.test(x.name + '\n' + x.value) && !/-#/.test(x.value), JSON.stringify(x));
+      assert(r.body.embeds[1].description.startsWith('# '), 'a titled text after columns keeps its big title');
+    }
+  });
   await t('every order of parts gives a valid embed', async () => {
     const mk = { text: { text: 'a' }, column: { text: 'b' }, space: {}, line: {}, footer: { text: 'f' }, image: { files: draftFile(), size: 'full', align: 'center' }, side: { text: 's', files: draftFile() } };
     const ts = Object.keys(mk); let n = 0;
     for (const a of ts) for (const b of ts) for (const c of ts) for (const e of ts) {
       const list = [a, b, c, e].map(type => ({ type, title: '', ...mk[type] })), r = await compile(list, 1); n++;
       if (r.mode === 'embed') for (const m of r.body.embeds) { assert(m.description || m.fields || m.image || m.footer, list.map(x => x.type).join()); assert((m.fields || []).length <= 25); }
-      assert.equal((JSON.stringify(r.body).match(/attachment:/g) || []).length, list.filter(x => 'files' in x).length);
+      assert.equal((JSON.stringify(r.body).match(/attachment:\/\/(?!spacer)/g) || []).length, list.filter(x => 'files' in x).length);
     }
     assert.equal(n, 2401);
   });

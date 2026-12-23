@@ -9,7 +9,7 @@
 const { MessageFlags } = require('discord.js');
 const images = require('./images.js');
 const store = require('./store.js');
-const { direction, title, body: bodyText, heading, column } = require('./text.js');
+const { hasSizes, direction, title, body: bodyText, heading, column } = require('./text.js');
 
 const BLANK = '\u200b';
 const RULE = '─'.repeat(24);
@@ -54,7 +54,7 @@ async function embeds(blocks, color, use) {
 
   for (const b of blocks) {
     if (b.type === 'text') {
-      if (cur && stage === 1 && room() && heading(b).length <= 1024) field(BLANK, heading(b), false);
+      if (cur && stage === 1 && room() && !hasSizes(b) && heading(b).length <= 1024) field(BLANK, heading(b), false);   // with sizes: a new embed
       else describe(heading(b));
     } else if (b.type === 'column') {
       if (!cur || stage > 1 || !room()) fresh();
@@ -88,6 +88,11 @@ async function compile(blocks, color) {
   const names = new Set();
   const use = (name) => { names.add(name); return `attachment://${name}`; };   // the same picture used twice is sent once
   const body = await (mode === 'card' ? card : embeds)(blocks, color, use);
+  // Boxes under each other must have the same width, and only a picture sets the width of a box.
+  if (mode === 'embed' && body.embeds.length > 1 && names.size < LIMITS.files) {
+    const bare = body.embeds.filter(e => !e.image);
+    if (bare.length) { const url = use(await images.spacer()); for (const e of bare) e.image = { url }; }
+  }
   const files = [...names].map(name => ({ attachment: store.filePath(name), name }));
   const chars = mode === 'card'
     ? body.components.flatMap(c => c.components).flatMap(c => (c.type === 9 ? c.components : [c])).reduce((n, c) => n + length(c.content), 0)

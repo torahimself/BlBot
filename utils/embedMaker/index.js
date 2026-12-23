@@ -110,12 +110,27 @@ const PER_MENU = 25;
 function nextSpot(d) {
   for (const block of d.blocks) {
     if (block.type === 'footer') continue;                    // Discord shows no server emotes in a footer
-    for (const field of ['title', 'text']) if (block[field] && SPOT.test(block[field])) return { block, field };
+    for (const field of ['icon', 'title', 'text']) if (block[field] && SPOT.test(block[field])) return { block, field };
   }
   return null;
 }
 
+/**
+ * The emote typed for the top of a column: ":pepe:", "pepe", "::" (pick it from the list) or a normal emoji.
+ * Null when it is none of these.
+ */
+function typedIcon(raw, guild) {
+  if (raw === '::') return raw;
+  for (const x of [raw, `:${raw}:`]) {
+    const icon = resolveNames(x, guild);
+    if (!icon.replace(/<a?:\w+:\d+>|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[0-9#*]\ufe0f?\u20e3|[\ufe0f\u200d\s]/gu, '')) return icon;
+  }
+  return null;
+}
+const isUploaded = (icon) => /^<:em_[0-9a-f]{16}:\d+>$/.test(icon || '');
+
 function emoteNote(b) {
+  if (b.unknown) { const n = b.unknown; delete b.unknown; return `⚠️ I found no emote called **${n}** in this server, so please pick one from the list.`; }
   const names = unknownEmotes(b);
   return names.length ? `⚠️ I found no emote called ${names.map(n => `**${n}**`).join(', ')} in this server. Type \`::\` in its place to pick one from the list.`.slice(0, 500) : '';
 }
@@ -301,7 +316,7 @@ const GUIDE = [
   '',
   '**Edit** beside a part opens it. The **Place** menu in there moves the part, for example to the top or under another part, or removes it.',
   '**Emotes:** type `::` in a title or text where you want one. After you submit, you pick it from a list.',
-  '**Text sizes:** the title is always the biggest. In the text, `# ` makes a line big, `## ` medium and `-# ` small.',
+  '**Text sizes:** the title is always the biggest. In the text, `# ` makes a line big, `## ` medium and `-# ` small. Columns only have bold titles.',
   '**Two images with text between them:** add Image, then Text, then Image.',
   '**Rules like 4, 5, 6 side by side:** add 3 Columns in a row, each with its number as the small image, then an Image for the divider under them.',
   'Posts with columns start a new box after each Image. Posts without columns stay in one box.',
@@ -400,7 +415,8 @@ function form(key, d, type, b, guild) {
     if (type === 'side') m.addLabelComponents(upload('Small image, shown on the right', { required: !editing, hint: keep }));
   } else if (type === 'column') {
     m.addLabelComponents(
-      upload('Small image on top (optional)', { hint: editing && v.icon ? keep : 'For example a number. It is shown at emoji size.' }),
+      upload('Small image on top (optional)', { hint: isUploaded(v.icon) ? keep : 'For example a number. It is shown at emoji size.' }),
+      input('icon', 'Or an emote on top (optional)', { max: 100, value: isUploaded(v.icon) ? '' : shortNames(v.icon || '', guild), hint: 'Type its name, like :pepe:, or type :: to pick it from a list.', placeholder: isUploaded(v.icon) ? 'Now: your uploaded image' : undefined }),
       input('title', 'Title (optional)', { max: 100, value: v.title }),
       input('text', 'Text', { long: true, max: 900, value: v.text, hint: NAMES_HINT }));
   } else if (type === 'image') {
@@ -428,7 +444,12 @@ async function readForm(interaction, b) {
   if (b.type === 'text' || b.type === 'side' || b.type === 'column') { next.title = clean('title'); next.text = clean('text'); }
   if (b.type === 'column') {
     const ups = uploads();
+    const typed = (f.getTextInputValue('icon') || '').trim();
     if (ups.length) next.icon = await images.toIcon(interaction.client, ups[0]);
+    else if (typed) {
+      next.icon = typedIcon(typed, interaction.guild);
+      if (!next.icon) { next.icon = '::'; next.unknown = typed.replace(/[:*`]/g, '').trim(); }     // open the list instead of losing the form
+    } else if (!isUploaded(b.icon)) next.icon = null;                                              // the emote was cleared
     // Real mentions are longer than the names typed in the form, and a column holds 1024 characters.
     if (column(next).length > 1024) throw new UserError('That column is too long. A column holds about 1,000 characters.');
   }
