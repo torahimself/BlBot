@@ -118,10 +118,10 @@ function valid(p) {
     assert.equal(j.default_member_permissions, '8');
     assert(/[؀-ۿ]/.test(j.description) && j.options.every(o => /[؀-ۿ]/.test(o.description)));
   });
-  await t('a non-admin gets nothing from the command, the list, the buttons or the forms', async () => {
+  await t('a non-admin gets nothing from the command, the edit list, the buttons or the forms', async () => {
     const i = ix('slash', null, { perms: NOBODY }); await cmd.execute(i);
     assert(/Only administrators/.test(i.log[0][1])); assert.equal(Object.keys(store.load().drafts).length, 0);
-    let list; await cmd.autocomplete({ ...i, respond: (x) => { list = x; } }); assert.deepEqual(list, []);
+    const o = ix('select', 'emb:open:list:1', { perms: NOBODY, values: ['p1'] }); await maker.handle(o); assert.equal(o.log[0][0], 'reply');
     await fresh(); await add('text', { fields: { text: 'x' } }); const form = (await press('post')).log[0][1];
     for (const r of [await press('post', { perms: NOBODY }), await send(form, { perms: NOBODY, choice: CH })]) assert.equal(r.log[0][0], 'reply');
     assert.equal(sent.length, 0);
@@ -370,7 +370,6 @@ function valid(p) {
   });
   await t('edit after a restart changes the same message', async () => {
     store._reset(); const m = sent[sent.length - 1], n = sent.length;
-    const list = maker.listPosts(guild, ''); assert.equal(list[0].value, m.id); assert(/#rules · rules/.test(list[0].name));
     current = null; await maker.openEdit(ix('slash'), m.url); const key = keyOf(`e${m.id}`); await add('image', { key, files: [pic('a.png')] }); await press('save', { key });
     assert.equal(sent.length, n); assert.equal(m.edits.length, 1); valid(m.edits[0]); assert.equal(store.load().posts[m.id].blocks.length, 2);
   });
@@ -379,8 +378,19 @@ function valid(p) {
     await maker.openEdit(ix('slash'), m.id); const key = keyOf(`e${m.id}`); await add('column', { key, fields: { text: 'c' } }); assert(/post it again/.test(header(current.payload)));
     await press('save', { key }); assert(m.deleted); assert(!store.load().posts[m.id] && store.load().posts[sent[sent.length - 1].id]);
   });
+  await t('/embed edit shows a list of unfinished and posted embeds, and opens the chosen one', async () => {
+    const edit = async () => { current = null; const i = ix('slash'); i.options = { getSubcommand: () => 'edit', getString: () => null }; await cmd.execute(i); return i.log[0][1]; };
+    const pick = async (v) => { current = { flags: new MessageFlagsBitField(0), payload: {} }; const i = ix('select', 'emb:open:list:1', { values: [v] }); await interactionCreate.execute(i); return i; };
+    await fresh(); await add('text', { fields: { title: '👩‍👩‍👧'.repeat(30), text: 'x' } });
+    const m = sent[sent.length - 1], opts = (await edit()).components[0].components[0].options;
+    assert.equal(opts[0].value, `d${CH}`); assert(/Not posted yet · #rules/.test(opts[0].description)); assert(opts.some(o => o.value === `p${m.id}`));
+    for (const o of opts) for (const x of [o.label, o.description]) assert(x.length <= 100 && x.isWellFormed(), x);
+    await pick(`d${CH}`); assert(/unfinished/.test(header(current.payload)));
+    const i = await pick(`p${m.id}`); assert(/editing your post/.test(header(current.payload))); assert.equal(i.log[1][1].content, null);
+    const keep = store.load().posts; store.load().posts = {}; store.load().drafts = {}; assert(/nothing to edit/.test(await edit())); store.load().posts = keep;
+  });
   await t('posts the maker did not make are refused; an unfinished embed is still there after a restart', async () => {
-    const i = ix('slash'); await maker.openEdit(i, '123456789012345678'); assert(/only edit posts/.test(i.log[0][1]));
+    const i = ix('slash'); await maker.openEdit(i, '123456789012345678'); assert(/only edit posts/.test(i.log[0][1].content));
     await fresh(); await add('text', { fields: { text: 'keep me' } }); store._reset(); await open(); assert(/unfinished/.test(header(current.payload)));
   });
   await t('discord.js builds the real request for a card and for embeds', async () => {

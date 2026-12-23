@@ -351,25 +351,34 @@ async function openNew(interaction, channelId) {
 async function openEdit(interaction, ref) {
   const id = (String(ref).match(/\d{15,}/g) || []).pop();
   const post = id && store.load().posts[id];
-  if (!post || post.guildId !== interaction.guild.id) return interaction.editReply('❌ I can only edit posts made with **/embed create**. Pick one from the list, or paste its message link.');
+  if (!post || post.guildId !== interaction.guild.id) return interaction.editReply({ content: '❌ I can only edit posts made with **/embed create**. Run **/embed edit** without a link to see them all.', components: [] });
   const [key, kept] = claim(`e${id}`, () => true);
   const d = kept || (drafts()[key] = { ...structuredClone(post), messageId: id, postedMode: post.mode });
   store.save();
   await refresh(interaction, key, d, kept ? 'These are your unsaved changes. Press **Discard changes** to drop them.' : '');
 }
 
-function listPosts(guild, typed) {
-  const q = String(typed || '').toLowerCase();
-  return Object.entries(store.load().posts)
-    .filter(([, p]) => p.guildId === guild.id)
-    .sort((a, b) => b[1].at - a[1].at)
-    .map(([id, p]) => {
-      const ch = guild.channels.cache.get(p.channelId);
-      const first = p.blocks.map(b => plain(b.title || b.text)).find(Boolean) || 'picture only';
-      return { name: `#${ch ? ch.name : 'deleted channel'} · ${first} · ${new Date(p.at).toISOString().slice(0, 10)}`.slice(0, 100), value: id };
-    })
-    .filter(o => !q || o.name.toLowerCase().includes(q) || q.includes(o.value))
-    .slice(0, 25);
+/** The /embed edit list: this admin's unfinished embeds first, then everything posted, newest first. */
+function listEmbeds(interaction) {
+  const { guild, user } = interaction, room = (id) => { const ch = guild.channels.cache.get(id); return ch ? `#${ch.name}` : 'deleted channel'; };
+  const short = (s) => { const chars = [...s]; return chars.length > 45 ? `${chars.slice(0, 44).join('')}…` : s; };     // never cuts an emoji in half
+  const named = (blocks) => short(blocks.map(b => plain(b.title || b.text)).find(Boolean) || 'No text');
+  const mine = Object.entries(drafts()).filter(([k, d]) => k.split('-')[0] === `n${user.id}` && d.guildId === guild.id && d.blocks.length)
+    .map(([, d]) => ({ value: `d${d.channelId}`, label: named(d.blocks), description: short(`Not posted yet · ${room(d.channelId)}`), emoji: '📝' }));
+  const posted = Object.entries(store.load().posts).filter(([, p]) => p.guildId === guild.id).sort((x, y) => y[1].at - x[1].at)
+    .map(([id, p]) => ({ value: `p${id}`, label: named(p.blocks), description: short(`Posted ${new Date(p.at).toISOString().slice(0, 10)} · ${room(p.channelId)}`), emoji: '✅' }));
+  return [...new Map([...mine, ...posted].map(o => [o.value, o])).values()];
+}
+
+/** /embed edit without a link: a menu of everything that can be edited. */
+async function openList(interaction) {
+  const list = listEmbeds(interaction);
+  if (!list.length) return interaction.editReply('There is nothing to edit yet. Make an embed with **/embed create** first.');
+  await interaction.editReply({
+    content: `**Which embed do you want to edit?**${list.length > 25 ? '\n-# These are the newest 25. For an older one, use the **post** option of **/embed edit** and paste its message link.' : ''}`,
+    components: [row(new StringSelectMenuBuilder().setCustomId(`${PREFIX}open:list:${++menus}`).setPlaceholder('Choose an embed…')
+      .addOptions(list.slice(0, 25).map(o => new StringSelectMenuOptionBuilder().setValue(o.value).setLabel(o.label).setDescription(o.description).setEmoji(o.emoji))).toJSON())],
+  });
 }
 
 // Every form gets a new id (token()): Discord remembers what was typed in a cancelled form and puts it back into the
@@ -522,6 +531,11 @@ const busy = new Set();                    // drafts being posted right now: a d
 async function handle(interaction) {
   if (!isAdmin(interaction)) return interaction.reply({ content: '❌ Only administrators can use the embed maker.', flags: 64 });
   const [, action, key] = interaction.customId.split(':');
+  if (action === 'open') {
+    await interaction.deferUpdate();
+    const [kind, id] = [interaction.values[0][0], interaction.values[0].slice(1)];
+    return kind === 'd' ? openNew(interaction, id) : openEdit(interaction, id);
+  }
   const d = drafts()[key];
   if (!d || d.guildId !== interaction.guild.id || (key[0] === 'n' && key.slice(1).split('-')[0] !== interaction.user.id)) {
     return interaction.reply({ content: '⌛ This panel is closed, because the embed was posted or you opened it again in a newer panel. Use the newest one, or run **/embed create** or **/embed edit**.', flags: 64 });
@@ -619,4 +633,4 @@ async function handle(interaction) {
   await refresh(interaction, key, d, note);
 }
 
-module.exports = { PREFIX, isAdmin, openNew, openEdit, listPosts, handle, resolveNames, shortNames, CHANNELS };
+module.exports = { PREFIX, isAdmin, openNew, openEdit, openList, handle, resolveNames, shortNames, CHANNELS };
