@@ -30,15 +30,15 @@ module.exports = {
                 notes.push(`✅ The daily rotation now uses <#${setChannel.id}>.`);
             }
             if (rotateNow) {
-                const before = rotationSystem.getCurrentChannel(guild);
+                const before = await rotationSystem.findCurrentChannel(guild);
                 await rotationSystem.rotateChannel(interaction.client);
-                const after = rotationSystem.getCurrentChannel(guild);
+                const after = await rotationSystem.findCurrentChannel(guild);
                 notes.push(before && after && after.id !== before.id
                     ? `✅ Rotated: <#${after.id}> replaced the old chat.`
                     : '❌ The rotation did not go through. The bot needs Manage Channels in that category; the console has the details.');
             }
 
-            const currentChannel = rotationSystem.getCurrentChannel(guild);
+            const currentChannel = await rotationSystem.findCurrentChannel(guild);
 
             const rotationCount = rotationSystem.getRotationCount();
             const nextRotationTime = rotationSystem.getNextRotationTime();

@@ -29,6 +29,18 @@ function getCurrentChannel(guild) {
   return close.size === 1 ? close.first() : null;
 }
 
+/** Like getCurrentChannel, but asks Discord directly when the chat isn't in the bot's cache. */
+async function findCurrentChannel(guild) {
+  const cached = getCurrentChannel(guild);
+  if (cached) return cached;
+  for (const id of [savedChannelId(), config.rotation.currentChannelId]) {
+    if (!id) continue;
+    const ch = await guild.channels.fetch(String(id)).catch((e) => { console.error(`⚠️ Daily rotation: channel ${id}: ${e.message}`); return null; });
+    if (ch) return ch;
+  }
+  return null;
+}
+
 /** Points the rotation at a chat (used by /rotation-status set_channel). */
 function setCurrentChannel(id) {
   saveChannelId(String(id));
@@ -92,7 +104,7 @@ async function rotateChannel(client) {
 
     // The chat is duplicated as it is now (name, category, place, topic,
     // permissions, slowmode, NSFW), then the old one is deleted.
-    const oldChannel = getCurrentChannel(guild);
+    const oldChannel = await findCurrentChannel(guild);
     if (!oldChannel) {
       console.error(`❌ Daily rotation skipped: the chat wasn't found (ID ${config.rotation.currentChannelId}, saved ID ${savedChannelId() || 'none'}, name "${config.rotation.targetChannelName}"). Run /rotation-status set_channel:#chat to point the bot at it.`);
       return;
@@ -190,6 +202,7 @@ function setLastRotationTime(time) {
 
 module.exports = {
   getCurrentChannel,
+  findCurrentChannel,
   setCurrentChannel,
   scheduleNextRotation,
   startRotationCycle,

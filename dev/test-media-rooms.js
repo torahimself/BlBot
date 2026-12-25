@@ -250,7 +250,7 @@ const D = (s) => new Date(s);
     g.add({ id: '1584483195301265498', name: 'ʀᴏʟᴇᴘʟᴀʏ', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
     assert.strictEqual(rotation.getCurrentChannel(g).id, '1584483195301265498');
     g = makeGuild();
-    g.add({ id: 'X1', name: '🎭．Roleplay', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    g.add({ id: 'X1', name: '🔞 Naughty • Chat', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
     assert.strictEqual(rotation.getCurrentChannel(g).id, 'X1');
     g = makeGuild();
     g.add({ id: 'X2', name: 'general', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });

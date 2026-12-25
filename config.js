@@ -15,7 +15,7 @@ module.exports = {
     // /rotation-status set_channel:#chat (or put its new ID here).
     // The name below is only used if the chat can't be found by ID.
     currentChannelId: "1584483195301265498",
-    targetChannelName: "roleplay",
+    targetChannelName: "🔞naughty・chat",
     rotationInterval: 24 * 60 * 60 * 1000,
   },
 
