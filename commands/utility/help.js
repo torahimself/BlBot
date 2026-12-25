@@ -63,12 +63,12 @@ function sections(lang) {
       id: 'casino', emoji: '🎰', name: T('Casino', 'الكازينو'),
       tagline: T('Duels, solo bets and group games', 'تحديات ورهانات فردية وألعاب جماعية'),
       items: [
-        ['/coinflip · /numberduel · /blackjack', T('Challenge another member.', 'تحدَّ عضوًا آخر.')],
-        ['/dice', T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4. الفوز يعطيك ×4.')],
-        ['/roulette', T('Red or black. A win pays ×2.', 'أحمر أو أسود. الفوز يعطيك ×2.')],
-        ['/lastmanstanding · /russianroulette · /hotpotato', T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
+        [ar ? `${s}نرد 3` : `\`${s}dice 3\``, T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4. الفوز يعطيك ×4.')],
+        [ar ? `${s}روليت احمر` : `\`${s}roulette red\``, T('Red or black. A win pays ×2.', 'أحمر أو أسود. الفوز يعطيك ×2.')],
+        [ar ? `${s}عملة @عضو · ${s}ارقام @عضو · ${s}بلاك @عضو` : `\`${s}coinflip @member\` · \`${s}numbers @member\` · \`${s}blackjack @member\``, T('Challenge another member.', 'تحدَّ عضوًا آخر.')],
+        [ar ? `${s}الناجين · ${s}روسية · ${s}بطاطا` : `\`${s}lms\` · \`${s}russian\` · \`${s}potato\``, T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
       ],
-      note: T(`Leave the bet empty to play for free. Weekly profit limit: ${fmt.num(bet.weeklySoloProfitCap)} in solo games (/dice, /roulette) and ${fmt.num(bet.weeklyGroupProfitCap)} against other members.`, `اترك الرهان فارغًا لتلعب مجانًا. حد الأرباح الأسبوعي: ${fmt.num(bet.weeklySoloProfitCap)} في الألعاب الفردية (/dice و /roulette) و${fmt.num(bet.weeklyGroupProfitCap)} ضد الأعضاء.`),
+      note: T(`Add a bet at the end, like \`${s}dice 3 500\`, or leave it out to play for free.\nWeekly profit limit: ${fmt.num(bet.weeklySoloProfitCap)} in solo games (dice and red/black roulette) and ${fmt.num(bet.weeklyGroupProfitCap)} against other members.`, `أضف الرهان في النهاية، مثل ${s}نرد 3 500، أو اتركه لتلعب مجانًا.\nحد الأرباح الأسبوعي: ${fmt.num(bet.weeklySoloProfitCap)} في الألعاب الفردية (النرد وروليت أحمر وأسود) و${fmt.num(bet.weeklyGroupProfitCap)} ضد الأعضاء.`),
     },
     {
       id: 'profile', emoji: '🪪', name: T('Profile & inventory', 'الملف والحقيبة'),

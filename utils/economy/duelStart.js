@@ -1,5 +1,5 @@
 'use strict';
-// The shared start of the three duel commands (/coinflip, /numberduel, /blackjack):
+// The shared start of the three duel commands (.coinflip, .numberduel, .blackjack):
 // channel check, target checks, balances, the weekly cap, then the Accept / Decline message.
 // The public message is in the challenger's language; it is stored on the duel (duel.lang).
 
@@ -19,14 +19,14 @@ function busyElsewhere(userId) {
 }
 
 /**
- * @param interaction  the (deferred) slash command
+ * @param interaction  the command (utils/games/casino/index.js builds it from the chat message)
  * @param type         'coinflip' | 'numberduel' | 'blackjack'
  * @param prefix       button prefix: 'coinflip' | 'numberduel' | 'bj'
  * @param extra        initial duel fields
  * @param text(T, ctx) → the challenge line (ctx: { a, b, betText })
  */
 async function startDuel(interaction, { type, prefix, extra = {}, text, setup }) {
-  const lang = i18n.of(interaction);
+  const lang = interaction.lang || i18n.of(interaction);
   const T = i18n.T(lang);
   if (!GAME_CHANNELS.IDS.includes(interaction.channelId)) return interaction.editReply(i18n.gamesOnlyIn(lang));
 

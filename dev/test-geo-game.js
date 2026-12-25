@@ -300,15 +300,15 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     const nonPlayer = await say(ch, 'Z', T.ar); assert(nonPlayer.reacts.length === 0 && cur.guesses.size === 0, 'not a player');
 
     const a = await say(ch, 'A', T.ar);                                   // right country (Arabic)
-    assert(a.reacts.includes('📍') && /تم تثبيت اختيارك/.test(noteTexts(a)), 'locked');
+    assert(a.reacts.join() === T.flag && a.replies.length === 0, 'the flag of the country, no reply');
     const b1 = await say(ch, 'B', T.en);                                  // same country, other language → taken
-    assert(/اختارها لاعب آخر/.test(noteTexts(b1)) && b1.reacts.length === 0 && !cur.guesses.has('B'), 'taken: ' + noteTexts(b1));
+    assert(b1.reacts.join() === '⛔' && b1.replies.length === 0 && !cur.guesses.has('B'), 'taken');
     const b2 = await say(ch, 'B', X.en);                                  // B may still choose another country
-    assert(b2.reacts.includes('📍') && cur.guesses.get('B').code === X.code);
+    assert(b2.reacts.join() === X.flag && cur.guesses.get('B').code === X.code);
     const b3 = await say(ch, 'B', T.ar);                                  // a locked player cannot change
     assert(b3.reacts.length === 0 && b3.replies.length === 0 && cur.guesses.get('B').code === X.code, 'first guess is final');
     const c1 = await say(ch, 'C', T.ar);                                  // taken again
-    assert(/اختارها لاعب آخر/.test(noteTexts(c1)) && !cur.guesses.has('C'));
+    assert(c1.reacts.join() === '⛔' && c1.replies.length === 0 && !cur.guesses.has('C'));
     assert.strictEqual(cur.taken.get(T.code), 'A');
     // D is silent; the round runs to its time limit
     for (let i = 0; i < 200 && session.sessions.size; i++) await sleep(50);
@@ -317,7 +317,8 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     const text = JSON.stringify(round.list);
     const kmB = score.haversineKm(truth.lat, truth.lon, ...GEO[X.code].points[0]);
     const ptsB = Math.min(39, score.pointsFor(kmB));
-    assert(/الجواب/.test(round.subtitle), 'the answer is named');
+    assert(/الجواب/.test(round.subtitle) && round.subtitleEmoji === T.flag && round.content.includes(T.flag), 'the answer is named, with its flag');
+    assert.strictEqual(round.list[1].noteEmoji, X.flag, 'each pick has its flag');
     assert(round.list[0].id === 'A' && round.list[0].delta === 40 && round.list[1].id === 'B', 'A first with +40: ' + text);
     assert.strictEqual(round.list[1].delta, ptsB, `B gets ${ptsB}: ` + text);
     assert(round.list.filter(r => /لم يختر دولة/.test(r.note)).map(r => r.id).sort().join() === 'C,D', 'silent players listed with +0: ' + text);
@@ -338,8 +339,8 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     await Promise.all(ms.map(m => games.handleMessage(m)));
     await sleep(50);
     assert.strictEqual(cur.taken.get(T.code), 'B', 'first to arrive wins');
-    assert.strictEqual(ms[0].reacts.includes('📍'), true);
-    assert(!cur.guesses.has('A') && /اختارها لاعب آخر/.test(noteTexts(ms[1])), 'second is told it is taken');
+    assert.deepStrictEqual(ms[0].reacts, [T.flag]);
+    assert(!cur.guesses.has('A') && ms[1].reacts.join() === '⛔' && !ms[1].replies.length, 'second is told it is taken');
     if (T.code !== 'DE') assert(cur.guesses.get('C') && cur.guesses.get('C').code === 'DE');
     assert.strictEqual([...cur.guesses.values()].filter(p => p.code === T.code).length, 1, 'one pin for that country');
     for (let i = 0; i < 100 && session.sessions.size; i++) await sleep(50);

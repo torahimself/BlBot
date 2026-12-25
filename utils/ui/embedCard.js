@@ -501,4 +501,4 @@ function isRtl(e, lang) {
   return ar + lat ? ar / (ar + lat) > 0.35 : lang === 'ar';
 }
 
-module.exports = { isRtl, render, measure, MAX_FIT_H, resolveText, blocksOf, defaultBackground };
+module.exports = { emojiImg, isRtl, render, measure, MAX_FIT_H, resolveText, blocksOf, defaultBackground };

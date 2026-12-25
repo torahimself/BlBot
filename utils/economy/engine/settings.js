@@ -119,7 +119,7 @@ const settings = {
     // Max NET profit a member can make from bets per week. Net = winnings
     // minus losses, so losing first gives room to win it back. The two limits
     // are counted separately. null = NO limit.
-    weeklySoloProfitCap: 15000,    // games against the bot: /dice and /roulette
+    weeklySoloProfitCap: 15000,    // games against the bot: .dice and .roulette red/black
     weeklyGroupProfitCap: 50000,   // games against other members: duels, group games, party games (geo, flags …)
   },
 

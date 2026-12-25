@@ -17,7 +17,7 @@ const gameManager = require(path.join(root, 'utils/economy/gameManager.js'));
 const duelManager = require(path.join(root, 'utils/economy/duelManager.js'));
 
 const CH = '1358338555549712526';
-const cmd = (n) => require(path.join(root, 'commands/economy', n + '.js'));
+const cmd = (n) => require(path.join(root, 'utils/games/casino', n + '.js'));
 
 // ── mocks ──────────────────────────────────────────────────────────────────
 function world() {

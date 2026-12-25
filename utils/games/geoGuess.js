@@ -60,7 +60,7 @@ function pinOf(country, lang = 'ar') {
   const [lat, lon] = GEO[country.code].points[0];
   // Both names, the game's language first: typing «Egypt» or «مصر» shows «مصر · Egypt».
   const names = lang === 'en' ? `${country.en} · ${country.ar}` : `${country.ar} · ${country.en}`;
-  return { lat, lon, label: `${names} ${country.flag}`, code: country.code };
+  return { lat, lon, label: `${names} ${country.flag}`, name: lang === 'en' ? country.en : country.ar, code: country.code, flag: country.flag };
 }
 
 module.exports = { parseGuess, pinOf, INDEX, CLASHES };

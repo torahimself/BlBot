@@ -183,7 +183,10 @@ async function splitPages(e, rctx) {
   let cur = [];
   for (const l of lines) {
     const test = withPageFooter({ ...e, description: [...cur, l].join('\n'), fields: chunks.length ? [] : fields, _noImage: chunks.length > 0 }, 8, 9, rctx.lang);
-    if (cur.length && !(await fits(test, rctx))) { chunks.push(cur); cur = [l]; } else cur.push(l);
+    if (cur.length && !(await fits(test, rctx))) {
+      const gap = cur.lastIndexOf('');                       // break at the last empty line, so a paragraph stays on one page
+      if (gap > 0 && l !== '') { chunks.push(cur.slice(0, gap)); cur = [...cur.slice(gap + 1), l]; } else { chunks.push(cur); cur = l === '' ? [] : [l]; }
+    } else cur.push(l);
   }
   if (cur.length) chunks.push(cur);
   chunks = chunks.slice(0, MAX_PAGES);

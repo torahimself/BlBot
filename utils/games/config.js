@@ -24,6 +24,19 @@ module.exports = {
       chain:      ['سلسلة', 'كلمات', 'chain', 'words', 'word_chain'],
       math:       ['حساب', 'رياضيات', 'مسائل', 'math', 'maths', 'quick_math', 'quick_maths'],
     },
+    // Casino games (utils/games/casino/): these were slash commands before.
+    //   .نرد 3 500 · .روليت احمر 500 · .عملة @member 500 · .بطاطا 500
+    // «.روليت» alone is the elimination wheel; with a colour (احمر / اسود / red / black) it is red-or-black.
+    casino: {
+      dice:            ['نرد', 'النرد', 'زهر', 'dice'],
+      redblack:        ['احمر', 'اسود', 'red', 'black'],
+      coinflip:        ['عملة', 'رمي_العملة', 'رمي_عملة', 'coinflip', 'coin_flip', 'coin', 'flip'],
+      blackjack:       ['بلاك_جاك', 'بلاكجاك', 'بلاك', 'blackjack', 'black_jack', 'bj'],
+      numberduel:      ['ارقام', 'تحدي_الارقام', 'تحدي_ارقام', 'numberduel', 'number_duel', 'numbers'],
+      lastmanstanding: ['الناجين', 'اخر_الناجين', 'اخر_ناجي', 'اخر_ناج', 'lastmanstanding', 'last_man_standing', 'last_man', 'lms'],
+      russianroulette: ['روسية', 'الروسية', 'روليت_روسية', 'روليت_روسي', 'الروليت_الروسية', 'russianroulette', 'russian_roulette', 'russian', 'rr'],
+      hotpotato:       ['بطاطا', 'بطاطس', 'بطاطا_ساخنة', 'البطاطا_الساخنة', 'hotpotato', 'hot_potato', 'potato'],
+    },
     minBet: 10,
     // «.توقف» — the member who started the game (or a moderator) stops it; every stake is refunded.
     stopWords: ['توقف', 'ايقاف', 'وقف', 'ستوب', 'stop'],

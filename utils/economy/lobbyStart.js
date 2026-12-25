@@ -1,5 +1,5 @@
 'use strict';
-// The shared start of the three group games (/lastmanstanding, /russianroulette, /hotpotato):
+// The shared start of the three group games (.lastmanstanding, .russianroulette, .hotpotato):
 // channel check, the host's stake, the 30-second lobby and what happens when it closes.
 // Public messages use the host's language (game.lang).
 
@@ -31,7 +31,7 @@ function lobbyText(game) {
 }
 
 async function startLobby(interaction, { type, buttonId, buttonLabel, buttonStyle, onStart }) {
-  const lang = i18n.of(interaction);
+  const lang = interaction.lang || i18n.of(interaction);
   const T = i18n.T(lang);
   if (!GAME_CHANNELS.IDS.includes(interaction.channelId)) return interaction.editReply(i18n.gamesOnlyIn(lang));
 

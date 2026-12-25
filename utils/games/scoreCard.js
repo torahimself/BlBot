@@ -46,7 +46,7 @@ function panel(g, H) {
   R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 36, C.panel, C.panelLine, 2);
 }
 
-function header(g, { title, subtitle, rtl, emoji }) {
+function header(g, { title, subtitle, rtl, emoji, subtitleImg }) {
   const x0 = PAD + IN, innerW = W - PAD * 2 - IN * 2;
   let y = PAD + 30;
   const tx = rtl ? x0 + innerW : x0;
@@ -63,15 +63,20 @@ function header(g, { title, subtitle, rtl, emoji }) {
   gr.addColorStop(0, C.accent); gr.addColorStop(1, R.rgba(C.accent, 0));
   R.fillRR(g, lx, y, lw, 5, 3, gr);
   y += 14;
-  if (subtitle) { R.text(g, subtitle, tx, y + 30, { size: 26, color: C.muted, align: rtl ? 'right' : 'left', maxW: innerW }); y += 44; }
+  if (subtitle) {
+    const w = R.text(g, subtitle, tx, y + 30, { size: 26, color: C.muted, align: rtl ? 'right' : 'left', maxW: innerW - (subtitleImg ? 46 : 0) });
+    if (subtitleImg) R.drawEmoji(g, subtitleImg, rtl ? tx - w - 12 - 34 : tx + w + 12, y + 4, 34);
+    y += 44;
+  }
   return y + 10;
 }
 
 /**
  * The score picture. rows: [{ name, avatar, points, delta?, note?, out? }] already sorted best first.
+ * subtitleEmoji / row.noteEmoji: an emoji (e.g. a country flag) drawn after that text.
  * Returns a PNG/WebP Buffer, or null when canvas is not available.
  */
-async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit = '' }) {
+async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit = '', subtitleEmoji = null }) {
   if (!R.available()) return null;
   const rtl = lang === 'ar';
   const cols = rows.length > 6 ? 2 : 1;
@@ -83,7 +88,9 @@ async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit
   const { c, g } = R.newCard(W, H);
   panel(g, H);
   const em = emoji ? await R.emoji(emoji) : null;
-  header(g, { title, subtitle, rtl, emoji: em });
+  const { emojiImg } = require('../ui/embedCard');
+  header(g, { title, subtitle, rtl, emoji: em, subtitleImg: subtitleEmoji ? await emojiImg(subtitleEmoji) : null });
+  const noteImgs = await Promise.all(rows.map(r => (r.noteEmoji ? emojiImg(r.noteEmoji) : null)));
   const medals = await Promise.all(MEDALS.map(m => R.emoji(m)));
 
   const x0 = PAD + IN, innerW = W - PAD * 2 - IN * 2, CG = 18;
@@ -115,28 +122,31 @@ async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit
     const nameW = Math.abs(ptsEnd - nameX) - pw - 24;
     const nameY = r.note ? y + rowH / 2 - 4 : y + rowH / 2 + 11;
     R.text(g, r.name + (r.out ? ' 🚪' : ''), nameX, nameY, { size: cols === 2 ? 28 : 31, bold: true, color: r.out ? C.muted : C.text, align: rtl ? 'right' : 'left', maxW: nameW });
-    if (r.note) R.text(g, r.note, nameX, y + rowH / 2 + 26, { size: 22, color: C.muted, align: rtl ? 'right' : 'left', maxW: nameW });
+    if (r.note) {
+      const w = R.text(g, r.note, nameX, y + rowH / 2 + 26, { size: 22, color: C.muted, align: rtl ? 'right' : 'left', maxW: nameW - (noteImgs[i] ? 38 : 0) });
+      if (noteImgs[i]) R.drawEmoji(g, noteImgs[i], rtl ? nameX - w - 10 - 28 : nameX + w + 10, y + rowH / 2 + 4, 28);
+    }
   });
   return c.toBuffer('image/webp', 92);
 }
 
 /** Text version of the same scores (used when the picture can't be drawn). */
 function textBoard(s, list) {
-  return list.map((r, i) => `${MEDALS[i] || '▫️'} ${s.mention(r.id)} — **${r.points}**${r.delta != null ? ` (+${r.delta})` : ''}${r.note ? ` · ${r.note}` : ''}${r.out ? ' 🚪' : ''}`).join('\n') || '—';
+  return list.map((r, i) => `${MEDALS[i] || '▫️'} ${s.mention(r.id)} — **${r.points}**${r.delta != null ? ` (+${r.delta})` : ''}${r.note ? ` · ${r.note}${r.noteEmoji ? ` ${r.noteEmoji}` : ''}` : ''}${r.out ? ' 🚪' : ''}`).join('\n') || '—';
 }
 
 /**
  * Posts the scores as a picture: list = [{ id, points, delta?, note?, out? }] sorted best first.
  * content: text shown with it (winners, pot, badges…). files/embeds: extra things for the same message.
  */
-async function sendScores(s, { title, subtitle, list, content = '', emoji, embeds, files = [] }) {
+async function sendScores(s, { title, subtitle, list, content = '', emoji, subtitleEmoji, embeds, files = [] }) {
   let buf = null;
-  try { buf = await render({ title, subtitle, rows: await rowsFor(s, list), lang: s.lang, emoji }); } catch (err) { console.error('[Party] score picture failed:', err.message); }
+  try { buf = await render({ title, subtitle, rows: await rowsFor(s, list), lang: s.lang, emoji, subtitleEmoji }); } catch (err) { console.error('[Party] score picture failed:', err.message); }
   const base = { allowedMentions: { parse: [] } };
   if (buf) {
     return s.channel.send({ ...base, content: content || undefined, embeds, files: [{ attachment: buf, name: 'scores.webp' }, ...files] });
   }
-  const e = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(`${subtitle ? `-# ${subtitle}\n` : ''}${textBoard(s, list)}`);
+  const e = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(`${subtitle ? `-# ${subtitle}${subtitleEmoji ? ` ${subtitleEmoji}` : ''}\n` : ''}${textBoard(s, list)}`);
   return s.channel.send({ ...base, content: content || undefined, embeds: [e, ...(embeds || [])], files });
 }
 

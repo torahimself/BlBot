@@ -2,9 +2,10 @@
 // 📍 جيو — GeoGuessr-style game, COUNTRIES ONLY.
 //   • A real ground-level photo is shown. Players type the COUNTRY (Arabic or English) in the chat.
 //   • Only a clear, standalone country name counts as a guess (geoGuess.js). Conversation, questions,
-//     capitals and random text are ignored completely — no reactions, no replies, no pins.
+//     capitals and random text are ignored completely. The bot never replies to a guess: a pick gets its
+//     country's flag as a reaction.
 //   • The first valid guess is FINAL (no lock button, no changing). Each country can be taken by ONE player
-//     per round — «ألمانيا» and «Germany» are the same country — so a second player is told it is taken
+//     per round — «ألمانيا» and «Germany» are the same country — so a second player gets a ⛔ reaction
 //     and may still choose another country.
 //   • Round end: the right country = 40 points; any other country scores by how close its pin is to the
 //     real spot (geoScore.js, never above 39), and a map shows every pin.
@@ -132,8 +133,8 @@ async function showResult(s, cur, rows, n, total) {
   const both = s.lang === 'en' ? `${q.country.en} · ${q.country.ar}` : `${q.country.ar} · ${q.country.en}`;
   // The round's points as a picture: profile picture, the country they picked and how far off, +points, total.
   const noteOf = (r) => (!r.pin ? s.T('no country picked', 'لم يختر دولة')
-    : `${r.pin.label} · ${r.right ? s.T('right!', 'صحيح') : (r.km != null ? score.formatKm(r.km, s.lang) : '')}`);
-  const list = rows.map(r => ({ id: r.id, points: s.data.scores.get(r.id) || 0, delta: r.pts, note: noteOf(r) }));
+    : `${r.pin.name} · ${r.right ? s.T('right!', 'صحيح') : (r.km != null ? score.formatKm(r.km, s.lang) : '')}`);
+  const list = rows.map(r => ({ id: r.id, points: s.data.scores.get(r.id) || 0, delta: r.pts, note: noteOf(r), noteEmoji: r.pin ? r.pin.flag : null }));
 
   const embed = new EmbedBuilder().setColor(guessed.length ? 0x2ECC71 : 0xE67E22)
     .setDescription(link ? s.T(`🌍 [The real spot on the map](${link})${truth.page ? ` · [the photo](${truth.page})` : ''}`, `🌍 [الموقع الحقيقي على الخريطة](${link})${truth.page ? ` · [الصورة](${truth.page})` : ''}`) : null);
@@ -149,19 +150,9 @@ async function showResult(s, cur, rows, n, total) {
   }
   const embeds = embed.data.description || embed.data.image ? [embed] : [];
   await scoreCard.sendScores(s, {
-    title: s.T(`Round ${n}/${total}`, `الجولة ${n}/${total}`), subtitle: s.T(`Answer: ${both}`, `الجواب: ${both}`), emoji: '📍', list,
+    title: s.T(`Round ${n}/${total}`, `الجولة ${n}/${total}`), subtitle: s.T(`Answer: ${both}`, `الجواب: ${both}`), subtitleEmoji: q.country.flag, emoji: '📍', list,
     content: s.T(`✅ **Answer:** ${both} ${q.country.flag}`, `✅ **الجواب:** ${both} ${q.country.flag}`), embeds, files,
   }).catch(async () => { await s.channel.send({ content: s.T(`✅ **Answer:** ${both} ${q.country.flag}`, `✅ **الجواب:** ${both} ${q.country.flag}`), allowedMentions: { parse: [] } }).catch(() => {}); });
-}
-
-/** A short notice that removes itself, so the channel stays clean. */
-function note(s, message, content) {
-  message.reply({ content, allowedMentions: { parse: [], repliedUser: false } }).then((m) => {
-    if (m && typeof m.delete === 'function') {
-      const t = setTimeout(() => { s.timers.delete(t); m.delete().catch(() => {}); }, 6000);
-      s.timers.add(t);
-    }
-  }).catch(() => {});
 }
 
 /**
@@ -177,16 +168,15 @@ function onMessage(s, message) {
   if (cur.guesses.has(uid)) return;                       // the first valid guess is final
   const country = guess.parseGuess(message.content);
   if (!country) return;                                   // not a country → completely ignored
-  if (cur.taken.has(country.code)) {                      // already someone's → say so, keep the player free to choose another
-    note(s, message, s.T(`⛔ **${country.en}** was already taken by another player — pick a different country.`, `⛔ **${country.ar}** اختارها لاعب آخر — اختر دولة أخرى.`));
+  if (cur.taken.has(country.code)) {                      // already someone's → ⛔ on the message; the player may still choose another
+    message.react('⛔').catch(() => {});
     return;
   }
   cur.taken.set(country.code, uid);
   const pin = guess.pinOf(country, s.lang);
   cur.guesses.set(uid, pin);
   s.markActive(uid);
-  message.react('📍').catch(() => {});
-  note(s, message, s.T(`📍 Your pick is locked in: **${pin.label}**`, `📍 تم تثبيت اختيارك: **${pin.label}**`));
+  message.react(country.flag).catch(() => {});             // no reply: the country's flag on the message is the confirmation
 
   // Everybody has chosen → the round closes right away (nobody can change anything anymore).
   if (s.ids.every(id => cur.guesses.has(id))) {

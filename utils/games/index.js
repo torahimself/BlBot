@@ -24,12 +24,15 @@ const GAMES = {
   math:       () => require('./math.js'),
 };
 
+const casino = require('./casino/index.js');
 const fold = (w) => foldLetters(String(w || '').toLowerCase()).replace(/\s+/g, '_');
 const WORDS = new Map();
 for (const [type, words] of Object.entries(cfg.trigger.words)) for (const w of words) WORDS.set(fold(w), type);
+for (const [type, words] of Object.entries(cfg.trigger.casino)) for (const w of words) WORDS.set(fold(w), type);
 
 /**
  * → { type, bet[, wordLang] } | { type, error } | null (not a trigger).
+ * Casino games: { type, casino: true, args[, wordLang] }, args = the words after the game's name.
  * wordLang 'en' when the game word was English («.flag»). `lang` picks the language of an error.
  */
 function parseTrigger(content, lang) {
@@ -37,14 +40,15 @@ function parseTrigger(content, lang) {
   if (typeof content !== 'string' || !content.startsWith(sign)) return null;
   const parts = content.slice(sign.length).trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return null;
-  let type = WORDS.get(fold(parts[0]));
-  let rest = parts.slice(1);
-  if (!type && parts.length > 1) {                         // ".انسان حيوان"
-    type = WORDS.get(fold(parts[0] + '_' + parts[1]));
-    if (type) rest = parts.slice(2);
+  let type, rest;
+  for (let n = Math.min(3, parts.length); n > 0 && !type; n--) {   // the longest name first: ".روليت روسية" is not ".روليت"
+    type = WORDS.get(fold(parts.slice(0, n).join('_')));
+    rest = parts.slice(n);
   }
   if (!type) return null;
   const wordLang = /^[a-z_]+$/i.test(parts[0]) ? 'en' : null;
+  if (type === 'roulette' && rest.some(casino.colorOf)) type = 'redblack';          // ".روليت احمر 500"
+  if (casino.has(type)) return { type, casino: true, args: type === 'redblack' && casino.colorOf(parts[0]) ? parts : rest, ...(wordLang ? { wordLang } : {}) };
   const L = lang || wordLang || i18n.DEFAULT;
   const withLang = (o) => (wordLang ? { ...o, wordLang } : o);
   // ".انسان حيوان نبات جماد بلاد 200" — the category words are decoration.
@@ -96,6 +100,9 @@ function helpEmbed(lang = 'ar') {
   const T = i18n.T(lang);
   const n = (d) => (d.min <= 1 ? `1–${d.max}` : `${d.min}–${d.max}`) + T(' players', ' لاعبين');
   const line = (emoji, title, cmd, cmdEn, d, text) => `${emoji} **${title}** — \`${sg}${cmd}\` ${T('or', 'أو')} \`${sg}${cmdEn}\` · ${n(d)}\n${text}`;
+  // Casino games: how many play, and how to write the command.
+  const solo = T('1 player', 'لاعب واحد'), duo = T('2 players', 'لاعبان'), group = T('2–6 players', '2–6 لاعبين');
+  const c = (emoji, title, cmd, cmdEn, who, text) => `${emoji} **${title}** — \`${sg}${cmd}\` ${T('or', 'أو')} \`${sg}${cmdEn}\` · ${who}\n${text}`;
   return new EmbedBuilder().setColor(0x5865F2).setTitle(T('🎮 Games', '🎮 الألعاب'))
     .setDescription([
       line('🌍', T('Flags', 'أعلام'), 'علم', 'flag', cfg.guess, T('Guess the country from its flag — fastest answer wins.', 'خمّن الدولة من علمها، الأسرع يفوز.')),
@@ -107,8 +114,16 @@ function helpEmbed(lang = 'ar') {
       line('🔗', T('Word chain', 'سلسلة كلمات'), 'سلسلة', 'chain', cfg.chain, T('Each word starts with the last letter of the one before; too slow and you are out.', 'كلمة تبدأ بآخر حرف من التي قبلها، ومن يتأخر يخرج.')),
       line('🎡', T('Elimination wheel', 'روليت الطرد'), 'روليت', 'roulette', cfg.roulette, T('The wheel picks a player who kicks someone out — last one standing wins.', 'العجلة تختار لاعبًا يطرد غيره، آخر من يبقى يفوز.')),
       line('🎭', T('Mafia', 'مافيا'), 'مافيا', 'mafia', cfg.mafia, T('The mafia kills at night, the town votes by day.', 'المافيا تقتل ليلًا والمواطنون يصوّتون نهارًا.')),
-    ].join('\n\n') + T(`\n\n💰 Add a bet after the command: \`${sg}flag 500\` · ⏹️ \`${sg}stop\` stops your game\n🌐 Answers count in Arabic **and** English · language: **/settings**`,
-                         `\n\n💰 أضف رهانًا بعد الأمر: \`${sg}علم 500\` · ⏹️ \`${sg}توقف\` يوقف لعبتك\n🌐 الإجابات تُقبل بالعربية **و**الإنجليزية · اللغة: **/settings**`));
+      c('🎲', T('Dice', 'نرد'), 'نرد 3', 'dice 3', solo, T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4، والفوز يعطيك ×4.')),
+      c('🎰', T('Red or black roulette', 'روليت أحمر وأسود'), 'روليت احمر', 'roulette red', solo, T('Pick red or black. A win pays ×2.', 'اختر أحمر أو أسود، والفوز يعطيك ×2.')),
+      c('🪙', T('Coin flip', 'رمي العملة'), 'عملة @عضو', 'coinflip @member', duo, T('Challenge a member to heads or tails.', 'تحدَّ عضوًا: وجه أو كتابة.')),
+      c('🃏', T('Blackjack', 'بلاك جاك'), 'بلاك @عضو', 'blackjack @member', duo, T('Get closer to 21 than your opponent.', 'اقترب من 21 أكثر من خصمك.')),
+      c('🔢', T('Number duel', 'تحدي الأرقام'), 'ارقام @عضو', 'numbers @member', duo, T('You both pick a number, the closest wins.', 'كل لاعب يختار رقمًا سرًا، والأقرب يفوز.')),
+      c('🏆', T('Last man standing', 'آخر الناجين'), 'الناجين', 'lms', group, T('Everyone rolls, the lowest is out each round.', 'الكل يرمي النرد، وصاحب أقل رقم يخرج كل جولة.')),
+      c('🔫', T('Russian roulette', 'الروليت الروسية'), 'روسية', 'russian', group, T('Pick who to shoot, the last survivor wins.', 'اختر من تطلق عليه، وآخر ناجٍ يفوز.')),
+      c('🥔', T('Hot potato', 'البطاطا الساخنة'), 'بطاطا', 'potato', group, T('Pass the potato before it explodes.', 'مرّر البطاطا قبل أن تنفجر.')),
+    ].join('\n\n') + T(`\n\n💰 Add a bet at the end: \`${sg}flag 500\` or \`${sg}dice 3 500\` · ⏹️ \`${sg}stop\` stops your game\n🌐 Answers count in Arabic **and** English · language: **/settings**`,
+                         `\n\n💰 أضف رهانًا في النهاية: \`${sg}علم 500\` أو \`${sg}نرد 3 500\` · ⏹️ \`${sg}توقف\` يوقف لعبتك\n🌐 الإجابات تُقبل بالعربية **و**الإنجليزية · اللغة: **/settings**`));
 }
 
 /** ".توقف" → true (the message is the stop command). */
@@ -140,7 +155,7 @@ function canStop(s, message) {
   return isStaff(message);
 }
 
-/** Everything that is running in this channel and can be stopped (party sessions, slash lobby games, duels). */
+/** Everything that is running in this channel and can be stopped (party sessions, casino lobby games, duels). */
 function stoppables(channelId, s) {
   const out = [];
   if (s && s.status !== 'done') out.push({ kind: 'session', s, owner: s.starterId || s.hostId, hosts: [s.hostId, s.starterId] });
@@ -196,6 +211,8 @@ async function handleStop(message, s) {
 
 const channelAllowed = (id) => !cfg.channels || !cfg.channels.length || cfg.channels.includes(id);
 
+const langFor = (message, wordLang) => (i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (wordLang || i18n.of(message.author.id)));
+
 async function startFromMessage(message, trig) {
   const def = GAMES[trig.type]();
   if (def.precheck) {                                       // e.g. the street-photo game needs its API token
@@ -210,7 +227,7 @@ async function startFromMessage(message, trig) {
   };
   const options = trig.type === 'capital' ? { mode: 'capital' } : {};
   // The game's language: the starter's /settings choice; without one, an English game word («.flag») means English.
-  const lang = i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (trig.wordLang || i18n.of(message.author.id));
+  const lang = langFor(message, trig.wordLang);
   const r = await session.create({ type: def.type, def, interaction: adapter, bet: trig.bet, options, lang });
   if (!r.ok && !r.silent) await message.reply({ content: r.error, allowedMentions: { parse: [] } }).catch(() => {});
   return r;
@@ -238,7 +255,7 @@ async function handleMessage(message) {
         if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
         return true;
       }
-      await message.reply({ embeds: [helpEmbed(lang)], allowedMentions: { parse: [] } }).catch(() => {});
+      await message.reply({ embeds: [helpEmbed(lang)], allowedMentions: { parse: [] }, pictures: true }).catch(() => {});
       return true;
     }
 
@@ -252,7 +269,8 @@ async function handleMessage(message) {
       return true;
     }
     if (trig.error) { await message.reply({ content: trig.error, allowedMentions: { parse: [] } }).catch(() => {}); return true; }
-    await startFromMessage(message, trig);
+    if (trig.casino) await casino.run(message, trig, langFor(message, trig.wordLang));
+    else await startFromMessage(message, trig);
     return true;
   } catch (err) {
     console.error('[Party] message handler failed:', err);
