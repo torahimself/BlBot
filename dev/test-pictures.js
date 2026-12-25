@@ -24,6 +24,10 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
       fields: [{ name: '🎮 Games', value: '`.flag`', inline: true }, { name: 'الكازينو', value: '/dice', inline: true }, { name: '​', value: '​', inline: true }], footer: { text: 'Page 1 of 7' } };
     assert(PNG(await card.render(e, { lang: 'ar', resolve: { user: () => 'R', channel: () => 'general' } })));
     assert(PNG(await card.render({ description: '❌ Not enough coins.' }, { lang: 'en' })));
+    // painted at twice the layout size, so it is sharp on phones and when opened
+    const size = await card.measure(e, { lang: 'ar' }), R = require('../utils/ui/render.js');
+    const img = await R.canvas().loadImage(await card.render(e, { lang: 'ar' }));
+    assert.deepStrictEqual([img.width, img.height], [size.W * R.SCALE, size.H * R.SCALE]);
   });
   await t('mentions and #channels resolve to names, links keep their text', () => {
     const s = card.resolveText('<@5> in <#6> [docs](https://a.b) </help:1>', { resolve: { user: () => 'Dana', channel: () => 'games' } });

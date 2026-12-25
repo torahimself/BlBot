@@ -144,9 +144,9 @@ async function stickers(g, prefs, cx, cy, size) {
 
 /**
  * @param {{name:string, avatar:object|null, data:object, prefs:object}} o   avatar = a loaded canvas Image or null
- * @returns {Promise<Buffer>} PNG
+ * @returns {Promise<Buffer>} PNG, or WebP with format: 'webp'
  */
-async function render({ name, avatar, data, prefs, lang }) {
+async function render({ name, avatar, data, prefs, lang, format }) {
   const T = i18n.T(lang || i18n.DEFAULT);
   const m = model(data, prefs);
   const theme = themes.themeOf(prefs.theme);
@@ -157,7 +157,7 @@ async function render({ name, avatar, data, prefs, lang }) {
   const PAD = 26, L = PAD + 32, Rr = W - PAD - 32;
   const H = compact ? 538 : 676;
 
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   if (!(art && await backgrounds.paint(g, W, H, prefs.bg, accent))) R.background(g, W, H, theme, accent);
   R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 30, art ? 'rgba(6,6,18,0.34)' : P.panel, P.faint, 2);
 
@@ -232,7 +232,7 @@ async function render({ name, avatar, data, prefs, lang }) {
   ];
   const rows = compact ? [row1] : [row1, row2];
   for (let r = 0; r < rows.length; r++) for (let i = 0; i < 4; i++) await tile(g, L + i * (tw + gap), 366 + r * (th + rowGap), tw, th, rows[r][i], P, accent);
-  return R.toPng(c);
+  return R.encode(c, format);
 }
 
 module.exports = { render, model, W };

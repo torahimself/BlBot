@@ -22,7 +22,7 @@ let passed = 0, failed = 0;
 async function t(name, fn) { try { await fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '\n     ', e.message); } }
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const isPng = (b) => Buffer.isBuffer(b) && b.subarray(0, 4).equals(PNG) && b.length > 2000;
-const dims = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
+const dims = (b) => ({ w: b.readUInt32BE(16) / R.SCALE, h: b.readUInt32BE(20) / R.SCALE });
 
 const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   { titleId: 'ms_voice_1', earnedAt: 1 }, { titleId: 'ms_voice_2', earnedAt: 2 }, { titleId: 'ms_text_1', earnedAt: 3 },
@@ -104,7 +104,7 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   });
   await t('/profile payload: a picture; the 🎨 Customize button only on your OWN profile', async () => {
     const own = await ui.profilePayload({ viewerId: 'U9', userId: 'U9', name: 'Me', avatarUrl: null, data: DATA });
-    assert(own.files.length === 1 && own.files[0].name === 'profile.png' && own.embeds.length === 0);
+    assert(own.files.length === 1 && own.files[0].name === 'profile.webp' && own.embeds.length === 0);
     assert.strictEqual(own.components.length, 1); assert.strictEqual(own.components[0].components[0].data.custom_id, 'ui:open:U9');
     const other = await ui.profilePayload({ viewerId: 'U9', userId: 'U8', name: 'Them', avatarUrl: null, data: DATA });
     assert.strictEqual(other.components.length, 0, 'no customize button on someone else\'s card');
@@ -122,7 +122,7 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   await t('/inventory: a picture with the activate menu kept as a real menu; none without potions', async () => {
     const user = { name: 'تورا', avatarUrl: null };
     let p = await views.inventoryPayload('INV1', { user });
-    assert(p.files.length === 1 && p.files[0].name === 'inventory.png' && p.embeds.length === 0); assert.strictEqual(p.components.length, 0, 'no potions → no menu');
+    assert(p.files.length === 1 && p.files[0].name === 'inventory.webp' && p.embeds.length === 0); assert.strictEqual(p.components.length, 0, 'no potions → no menu');
     await boosts.grantPotion('INV1', 'text', 4, 'test'); await boosts.grantPotion('INV1', 'voice', 5, 'test');
     p = await views.inventoryPayload('INV1', { user });
     assert.strictEqual(p.components.length, 1); assert.strictEqual(p.components[0].components[0].data.custom_id, 'inv_use_INV1');
@@ -173,7 +173,7 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
     assert.strictEqual(await customize.handle(it), true);
     assert.strictEqual(it.calls[0][0], 'deferReply'); assert.strictEqual(it.calls[0][1].flags, 64, 'private');
     const out = last(it, 'editReply')[1];
-    assert(out.files[0].name === 'preview.png'); assert.strictEqual(out.components.length, 5);
+    assert(out.files[0].name === 'preview.webp'); assert.strictEqual(out.components.length, 5);
     const ids = out.components.flatMap(r => r.components.map(c => c.data.custom_id));
     for (const k of ['ui:th:C1', 'ui:ac:C1', 'ui:ch:C1', 'ui:b:about:C1', 'ui:b:sticker:C1', 'ui:b:avatar:C1', 'ui:b:layout:C1', 'ui:b:reset:C1']) assert(ids.includes(k), k);
     assert(out.components[1].components[0].options.length === themes.THEMES.filter(t => !t.shop || /^cos_/.test(t.shop) || require('../utils/economy/seasonalShop.js').phase() === 'open').length)   // seasonal-shop colours are hidden until the shop is open or they are owned; assert(ids.includes('ui:bg:C1'));
@@ -189,7 +189,7 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
   });
   await t('theme, accent and title menus save at once and redraw the preview', async () => {
     let it = mkInteraction('C2', 'ui:th:C2', { values: ['pumpkin'] }); await customize.handle(it);
-    assert.strictEqual((await prefs.get('C2')).theme, 'pumpkin'); assert(last(it, 'editReply')[1].files[0].name === 'preview.png');
+    assert.strictEqual((await prefs.get('C2')).theme, 'pumpkin'); assert(last(it, 'editReply')[1].files[0].name === 'preview.webp');
     it = mkInteraction('C2', 'ui:ac:C2', { values: ['pink'] }); await customize.handle(it); assert.strictEqual((await prefs.get('C2')).accent, '#ff5c93');
     it = mkInteraction('C2', 'ui:ac:C2', { values: ['theme'] }); await customize.handle(it); assert.strictEqual((await prefs.get('C2')).accent, null);
     it = mkInteraction('C2', 'ui:ch:C2', { values: ['ms_voice_1', 'ms_text_1'] }); await customize.handle(it); assert.deepStrictEqual((await prefs.get('C2')).chips, ['ms_voice_1', 'ms_text_1']);

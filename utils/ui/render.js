@@ -289,9 +289,27 @@ function background(g, W, H, theme, accent) {
 }
 
 function newCanvas(W, H) { const c = canvas().createCanvas(W, H); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; return { c, g }; }
+// The cards are laid out in the same units as always (about 1000 wide) but painted with SCALE× as many pixels, so text
+// and icons stay sharp on phones, high-DPI screens and when a member opens the picture.
+const SCALE = Math.min(3, Math.max(1, Number(process.env.BL_PICTURE_SCALE) || 2));
+/** A canvas for a W×H card. Draw in card units; put it on another card with drawImage(c, 0, 0, W, H). */
+function newCard(W, H) {
+  const { c, g } = newCanvas(Math.round(W * SCALE), Math.round(H * SCALE));
+  g.scale(SCALE, SCALE);
+  // Shadows ignore the canvas scale (that is how canvas works), so they are enlarged here.
+  for (const prop of ['shadowBlur', 'shadowOffsetX', 'shadowOffsetY']) {
+    let proto = g; while (proto && !Object.getOwnPropertyDescriptor(proto, prop)) proto = Object.getPrototypeOf(proto);
+    const d = proto && Object.getOwnPropertyDescriptor(proto, prop);
+    if (d && d.set) Object.defineProperty(g, prop, { configurable: true, get() { return d.get.call(g) / SCALE; }, set(v) { d.set.call(g, v * SCALE); } });
+  }
+  return { c, g };
+}
 function toPng(c) { return c.toBuffer('image/png'); }
+
+/** The file to upload. WebP looks the same and is about 8× smaller than PNG, so big pictures still post quickly. */
+function encode(c, format) { return format === 'webp' ? c.toBuffer('image/webp', 92) : toPng(c); }
 
 module.exports = {
   available, canvas, FAMILY, plain, emoji, cpsOf, loadAvatar, isArabic, font, hexToRgb, rgba, mix, onColor,
-  rr, fillRR, text, measure, inkBox, wrap, drawEmoji, bar, chip, avatar, background, newCanvas, toPng,
+  rr, fillRR, text, measure, inkBox, wrap, drawEmoji, bar, chip, avatar, background, newCanvas, newCard, SCALE, toPng, encode,
 };

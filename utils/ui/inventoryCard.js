@@ -38,7 +38,7 @@ function model(st) {
   return { coins: st.balance, potionRows, week, resetIn: leftText(u.resetAt - st.now), multiplier: settings.potions.multiplier };
 }
 
-async function render({ name, avatar, state, prefs, lang }) {
+async function render({ name, avatar, state, prefs, lang, format }) {
   const i18n = require('../i18n.js');
   const T = i18n.T(lang || i18n.DEFAULT);
   const ar = lang === 'ar' || (!lang && i18n.DEFAULT === 'ar');
@@ -50,7 +50,7 @@ async function render({ name, avatar, state, prefs, lang }) {
   const accent = themes.accentOf(prefs);
   const art = prefs.bg && backgrounds.byId(prefs.bg);
   const P = themes.palette(art ? { ...theme, dark: true } : theme, accent);
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   if (!(art && await backgrounds.paint(g, W, H, prefs.bg, accent))) R.background(g, W, H, theme, accent);
   const PAD = 26;
   R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 34, P.panel, P.faint, 2);
@@ -116,7 +116,7 @@ async function render({ name, avatar, state, prefs, lang }) {
   R.text(g, T(`Resets in ${m.resetIn}`, `يتجدد بعد ${hm(m.resetIn)}`), rx + 60, wy + wh - 37, { size: 20, color: P.sub, baseline: 'middle' });
 
   R.text(g, T('A potion is used up when you activate it · they cannot be bought', 'تُستهلك الجرعة عند تفعيلها · ولا يمكن شراؤها'), W / 2, H - PAD - 22, { size: 17, color: P.sub, align: 'center', baseline: 'middle' });
-  return R.toPng(c);
+  return R.encode(c, format);
 }
 
 module.exports = { render, model, W, H };

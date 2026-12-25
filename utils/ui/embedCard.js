@@ -46,7 +46,7 @@ async function emojiImg(e) {
 const customCache = new Map();
 async function customEmoji(id, animated) {
   if (customCache.has(id)) return customCache.get(id);
-  const img = await R.loadAvatar(`https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}?size=64`);
+  const img = await R.loadAvatar(`https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}?size=128`);
   if (customCache.size > 200) customCache.delete(customCache.keys().next().value);
   customCache.set(id, img);
   return img;
@@ -348,7 +348,7 @@ async function render(embed, ctx = {}) {
   const ar = (sample.match(/[\u0600-\u06FF]/g) || []).length, lat = (sample.match(/[A-Za-z]/g) || []).length;
   ctx = { ...ctx, rtl: ar + lat ? ar / (ar + lat) > 0.35 : ctx.lang === 'ar' };
   const accent = ctx.theme === 'event' ? '#e8b04a' : hex(e.color);
-  const { g: mg } = R.newCanvas(10, 10);                 // measuring canvas
+  const { g: mg } = R.newCard(10, 10);                 // measuring canvas
 
   // ── collect content ──
   const title = e.title ? blocksOf(e.title, ctx, { kind: 'title', bold: true }) : [];
@@ -468,9 +468,9 @@ async function render(embed, ctx = {}) {
   if (picture && !title.length && !desc.length && !fields.length && !author.length) {
     const PH = Math.round(picture.height * MAX_W / picture.width);
     if (ctx.measureOnly) return { W: MAX_W, H: PH, fits: true };
-    const { c: pc, g: pg } = R.newCanvas(MAX_W, PH);
+    const { c: pc, g: pg } = R.newCard(MAX_W, PH);
     pg.drawImage(picture, 0, 0, MAX_W, PH);
-    return ctx.format === 'webp' ? pc.toBuffer('image/webp', 92) : R.toPng(pc);
+    return R.encode(pc, ctx.format);
   }
   let H = Math.ceil(pass(mg, false));
   if (H > MAX_FIT_H && fields.filter(f => !f.inline).length > 1) {       // try two columns
@@ -480,7 +480,7 @@ async function render(embed, ctx = {}) {
   }
   if (ctx.measureOnly) return { W, H, fits: H <= MAX_FIT_H };
   H = Math.min(MAX_H, Math.max(150, H));
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   const bgPainted = !!(ctx.bg && ctx.theme !== 'event' && await backgrounds.paint(g, W, H, ctx.bg, accent));
   if (ctx.theme === 'event') eventBackground(g, W, H);
   else if (!bgPainted) defaultBackground(g, W, H);
@@ -488,7 +488,7 @@ async function render(embed, ctx = {}) {
   const own = !!(ctx.bg && bgPainted);
   R.fillRR(g, PAD, PAD, W - PAD * 2, H - PAD * 2, 36, ctx.theme === 'event' ? 'rgba(0,0,0,0.32)' : own ? 'rgba(10,6,20,0.50)' : C.panel, ctx.theme === 'event' ? 'rgba(255,255,255,0.10)' : C.panelLine, 2);
   pass(g, true, H);
-  return ctx.format === 'webp' ? c.toBuffer('image/webp', 92) : R.toPng(c);      // WebP is ~10× smaller to upload
+  return R.encode(c, ctx.format);
 }
 
 /** { W, H, fits }: the size the card would have, and whether Discord shows it without shrinking it. */

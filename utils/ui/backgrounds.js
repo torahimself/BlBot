@@ -210,12 +210,12 @@ function describe(bg) {
   return parts.join(' + ');
 }
 
-// Painted layers are cached (one per background and size), so a profile does not repaint the scenery every time.
+// Painted layers are cached (one per background and size, the last 4: a layer takes about 12 MB), so a profile does not repaint the scenery every time.
 const cache = new Map();
 async function layer(bg, W, H) {
   const key = `${bg.id}:${W}x${H}`;
   if (cache.has(key)) return cache.get(key);
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   if (bg.file) {
     const img = await R.canvas().loadImage(fs.readFileSync(bg.file));
     const k = Math.max(W / img.width, H / img.height), w = img.width * k, h = img.height * k;       // "cover"
@@ -223,7 +223,7 @@ async function layer(bg, W, H) {
   } else {
     bg.draw(g, W, H, seeded(11));
   }
-  if (cache.size > 24) cache.delete(cache.keys().next().value);
+  if (cache.size >= 4) cache.delete(cache.keys().next().value);
   cache.set(key, c);
   return c;
 }
@@ -236,7 +236,7 @@ async function paint(g, W, H, id, accent) {
   const bg = id ? byId(id) : null;
   if (!bg) return false;
   try {
-    g.drawImage(await layer(bg, W, H), 0, 0);
+    g.drawImage(await layer(bg, W, H), 0, 0, W, H);
   } catch (err) { console.error('[UI] background failed:', err.message); return false; }
   const veil = g.createLinearGradient(0, 0, 0, H); veil.addColorStop(0, 'rgba(4,4,12,0.28)'); veil.addColorStop(1, 'rgba(4,4,12,0.5)');
   g.fillStyle = veil; g.fillRect(0, 0, W, H);

@@ -52,8 +52,9 @@ function render(truth, guesses) {
   const px = (lon) => (lon - view.x0) * view.k;
   const py = (lat) => (view.y1 - lat) * view.k;
 
-  const c = cv.createCanvas(W, H);
-  const ctx = c.getContext('2d');
+  const S = 2;                                             // painted at twice the size, so it stays sharp when opened
+  const c = cv.createCanvas(W * S, H * S);
+  const ctx = c.getContext('2d'); ctx.scale(S, S);
   ctx.fillStyle = '#16263a'; ctx.fillRect(0, 0, W, H);
 
   // graticule

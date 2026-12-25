@@ -21,11 +21,11 @@ const cleanName = (n) => { try { return require('../ui/pictureReplies.js').clean
 async function avatarUrlOf(s, id) {
   try {
     const m = s.channel && s.channel.guild && s.channel.guild.members && s.channel.guild.members.cache.get(id);
-    if (m && m.displayAvatarURL) return m.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true });
+    if (m && m.displayAvatarURL) return m.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true });
     const client = s.channel && s.channel.client;
     if (!client || !client.users) return null;
     const u = client.users.cache.get(id) || await client.users.fetch(id);
-    return u && u.displayAvatarURL ? u.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true }) : null;
+    return u && u.displayAvatarURL ? u.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }) : null;
   } catch (_) { return null; }
 }
 
@@ -77,10 +77,10 @@ async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit
   const cols = rows.length > 6 ? 2 : 1;
   const per = Math.ceil(rows.length / cols) || 1;
   const rowH = cols === 2 ? 86 : 96, GAP = 12;
-  const { g: mg } = R.newCanvas(10, 10);
+  const { g: mg } = R.newCard(10, 10);
   const headH = header(mg, { title, subtitle, rtl });
   const H = Math.ceil(headH + per * (rowH + GAP) - GAP + 34 + PAD);
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   panel(g, H);
   const em = emoji ? await R.emoji(emoji) : null;
   header(g, { title, subtitle, rtl, emoji: em });

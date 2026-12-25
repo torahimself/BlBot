@@ -51,7 +51,7 @@ async function panel(userId, interaction, page = 'main') {
   const lang = i18n.of(interaction || userId); const T = i18n.T(lang);
   const [prefs, data] = await Promise.all([prefsStore.get(userId), views.profileData(userId)]);
   const who = whoIs(interaction);
-  const png = await profileCard.render({ name: who.name, avatar: await avatarFor(who.avatarUrl), data, prefs, lang });
+  const png = await profileCard.render({ name: who.name, avatar: await avatarFor(who.avatarUrl), data, prefs, lang, format: 'webp' });
   const m = profileCard.model(data, prefs);
   const theme = themes.themeOf(prefs.theme);
 
@@ -130,7 +130,7 @@ async function panel(userId, interaction, page = 'main') {
       .addOptions(themes.STICKER_SIZES.map(z => new StringSelectMenuOptionBuilder().setLabel(`${T('Size', 'الحجم')}: ${sizeLabel(z)}`).setValue(z.id).setDefault(z.id === size.id)));
     return {
       content: T('🎁 **Stickers** — pick a spot around your picture, then the sticker to put there. Every corner can hold one. More stickers are in **/buy** while a seasonal shop sells them.', '🎁 **الملصقات** — اختر مكانًا حول صورتك، ثم الملصق الذي تضعه هناك. كل زاوية تتسع لملصق واحد. ملصقات أكثر في **/buy** عندما يبيعها متجر موسمي.'),
-      files: [new AttachmentBuilder(png, { name: 'preview.png' })],
+      files: [new AttachmentBuilder(png, { name: 'preview.webp' })],
       attachments: [],
       components: [new ActionRowBuilder().addComponents(spotMenu), new ActionRowBuilder().addComponents(stickerMenu), new ActionRowBuilder().addComponents(sizeMenu),
         new ActionRowBuilder().addComponents(
@@ -152,7 +152,7 @@ async function panel(userId, interaction, page = 'main') {
       .addOptions(themes.SHAPES.map(x => new StringSelectMenuOptionBuilder().setLabel(x.label).setValue(x.id).setDefault(x.id === shape.id)));
     return {
       content: T('🖼️ **Avatar & frame** — pick a frame and a shape for your picture. More frames are in **/buy → Cosmetics**.', '🖼️ **الصورة والإطار** — اختر إطارًا وشكلًا لصورتك. إطارات أكثر في **/buy ← التجميل**.'),
-      files: [new AttachmentBuilder(png, { name: 'preview.png' })],
+      files: [new AttachmentBuilder(png, { name: 'preview.webp' })],
       attachments: [],
       components: [new ActionRowBuilder().addComponents(frameMenu), new ActionRowBuilder().addComponents(shapeMenu),
         new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`ui:b:back:${userId}`).setLabel(T('Back', 'رجوع')).setEmoji('⬅️').setStyle(ButtonStyle.Secondary))],
@@ -162,7 +162,7 @@ async function panel(userId, interaction, page = 'main') {
   return {
     content: T('🎨 **Customize your card** — changes save instantly and also style your **/inventory**. Run **/profile** to show it off.\n-# **Level** grows with everything you do: voice time, typing, games and active days. **Days active** = how many different days you have used the bot.',
       '🎨 **خصّص بطاقتك** — التغييرات تُحفظ فورًا وتنطبق على **/inventory** أيضًا. استخدم **/profile** لعرضها.\n-# **المستوى** يرتفع مع كل ما تفعله: الصوت والكتابة والألعاب وأيام النشاط. **أيام النشاط** = عدد الأيام المختلفة التي استخدمت فيها البوت.'),
-    files: [new AttachmentBuilder(png, { name: 'preview.png' })],
+    files: [new AttachmentBuilder(png, { name: 'preview.webp' })],
     attachments: [],
     components: [new ActionRowBuilder().addComponents(bgMenu), new ActionRowBuilder().addComponents(themeMenu), new ActionRowBuilder().addComponents(accentMenu), new ActionRowBuilder().addComponents(chipMenu), buttons],
     allowedMentions: { parse: [] },

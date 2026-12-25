@@ -9,14 +9,14 @@ const W = 1000;
 
 function nf(n, lang) { return Math.floor(Number(n) || 0).toLocaleString('en-US'); }
 
-async function eventCard(s, lang = 'ar') {
+async function eventCard(s, lang = 'ar', format = null) {
   if (!R.available() || !s) return null;
   const T = (en, ar) => (lang === 'ar' ? ar : en);
   const ev = s.ev, p = ev.points;
   const unit = lang === 'ar' ? (ev.unit && ev.unit.nameAr) || ev.unit.name : ev.unit.name;
   const showMe = s.phase !== 'upcoming';
   const H = showMe ? 610 : 350;
-  const { c, g } = R.newCanvas(W, H);
+  const { c, g } = R.newCard(W, H);
   const accent = '#e8b04a', red = '#c0392b', green = '#2ecc71';
 
   // background: deep green → dark red, with soft "snow" dots
@@ -97,7 +97,7 @@ async function eventCard(s, lang = 'ar') {
       R.bar(g, x, y + 10, cw, 14, v / m, v >= m ? green : '#5dade2', 'rgba(255,255,255,0.12)');
     }
   }
-  return R.toPng(c);
+  return R.encode(c, format);
 }
 
 module.exports = { eventCard };
