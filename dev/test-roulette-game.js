@@ -171,12 +171,12 @@ async function newGame(host, others, bet, rngValues) {
   const near = (a, b, tol = 14) => Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol && Math.abs(a[2] - b[2]) <= tol;
   if (canvasOk) {
     wheel._setCanvasForTest(undefined);
-    await t('canvas: valid GIF89a, 26 frames max, 340px, 256-colour palette, long last frame', async () => {
+    await t('canvas: valid GIF89a, 26 frames max, 680px, 256-colour palette, long last frame', async () => {
       const g = await wheel.render({ slots: cslots(8), selected: 5 });
       assert.strictEqual(g.engine, 'canvas');
       const d = decodeGif(g.buffer);
       assert(d.frames.length <= 26 && d.frames.length >= 20, 'frames ' + d.frames.length);
-      assert.strictEqual(d.W, 340); assert.strictEqual(d.H, 340);
+      assert.strictEqual(d.W, 680); assert.strictEqual(d.H, 680);
       assert.strictEqual(d.palette.length, 256);
       assert(d.delays[d.delays.length - 1] >= 200, 'last frame stays on screen');
       assert(g.spinMs > 1500 && g.spinMs < 6000, 'spin ' + g.spinMs);
@@ -197,7 +197,7 @@ async function newGame(host, others, bet, rngValues) {
           for (const side of [-1, 1]) {
             const ang = centre + side * 0.35 * seg;
             const x = Math.round(C.C + (C.R - 5) * Math.cos(ang)), y = Math.round(C.C + (C.R - 5) * Math.sin(ang));
-            const rgb = d.palette[last[y * d.W + x]];
+            const rgb = d.palette[last[y * C.SCALE * d.W + x * C.SCALE]];
             assert(near(rgb, wheel.COLORS[slots[sel].colorIdx]), `n=${n} sel=${sel} side=${side}: got ${rgb}`);
           }
           checked++;
@@ -232,7 +232,7 @@ async function newGame(host, others, bet, rngValues) {
       const g = await wheel.render({ slots, selected: 2 }, { fetch: async () => ({ ok: true, status: 200, arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.length) }) });
       const d = decodeGif(g.buffer);
       const last = d.frames[d.frames.length - 1];
-      const rgb = d.palette[last[wheel.CANVAS.C * d.W + wheel.CANVAS.C + 10]];
+      const rgb = d.palette[last[(wheel.CANVAS.C * d.W + wheel.CANVAS.C + 10) * wheel.CANVAS.SCALE]];
       assert(near(rgb, [20, 230, 20], 40), 'hub pixel ' + rgb);
     });
     await t('canvas: PIL (python3) opens the GIF', () => {
@@ -243,7 +243,7 @@ async function newGame(host, others, bet, rngValues) {
         try { out = execFileSync('python3', ['-c', `from PIL import Image\nim=Image.open(${JSON.stringify(f)})\nprint(im.n_frames, im.size[0], im.size[1])`], { encoding: 'utf8' }).trim(); }
         catch (e) { console.log('     (PIL not available — skipped)'); return; }
         const [nf, w, h] = out.split(' ').map(Number);
-        assert(nf >= 20 && nf <= 26 && w === 340 && h === 340, out);
+        assert(nf >= 20 && nf <= 26 && w === 680 && h === 680, out);
       });
     });
   }
@@ -514,7 +514,7 @@ async function newGame(host, others, bet, rngValues) {
     await waitTurn(s);
     wheel.render = keep;
     assert.strictEqual(seen.slots.length, 3);
-    assert.strictEqual(seen.slots[0].name, 'ra'); assert.strictEqual(seen.slots[0].avatarUrl, 'https://cdn.test/ra.png?size=128');
+    assert.strictEqual(seen.slots[0].name, 'ra'); assert.strictEqual(seen.slots[0].avatarUrl, 'https://cdn.test/ra.png?size=256');
     assert.strictEqual(seen.slots[1].avatarUrl, null);
     await s.abort('test over'); await run;
   });

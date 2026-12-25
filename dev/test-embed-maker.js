@@ -160,8 +160,8 @@ function valid(p) {
   await t('small centred picture: a wide strip with the picture in the middle', async () => {
     await fresh(); await add('image', { fields: { size: 'small-center' }, files: [pic('a.png')] });
     const c = await compile(draft().blocks, null);
-    const img = await loadImage(fs.readFileSync(c.files[0].attachment)); assert.equal(img.width, 1000);
-    const x = createCanvas(1000, img.height), g = x.getContext('2d'); g.drawImage(img, 0, 0);
+    const img = await loadImage(fs.readFileSync(c.files[0].attachment)); assert.equal(img.width, 2000);
+    const x = createCanvas(1000, img.height / 2), g = x.getContext('2d'); g.drawImage(img, 0, 0, 1000, img.height / 2);
     assert.equal(g.getImageData(20, 20, 1, 1).data[3], 0); assert(g.getImageData(500, 20, 1, 1).data[0] > 200);
   });
   await t('a square picture at full width gets blurred sides; wide, see-through and "original" ones stay as they are', async () => {
@@ -177,7 +177,7 @@ function valid(p) {
   });
   await t('side by side pictures become one strip; huge ones shrink; non-pictures are refused', async () => {
     await fresh(); await add('image', { files: [pic('a.png'), pic('b.png'), pic('big.png')] });
-    const f = (await compile(draft().blocks, 1)).files; assert.equal(f.length, 1); assert.equal((await loadImage(fs.readFileSync(f[0].attachment))).width, 1000);
+    const f = (await compile(draft().blocks, 1)).files; assert.equal(f.length, 1); assert.equal((await loadImage(fs.readFileSync(f[0].attachment))).width, 2000);
     assert.equal((await loadImage(fs.readFileSync(store.filePath(draft().blocks[0].files[2])))).width, 1600);
     await add('image', { files: [pic('x.txt')] }); assert(/not a picture/.test(header(current.payload))); assert.equal(draft().blocks.length, 1);
   });

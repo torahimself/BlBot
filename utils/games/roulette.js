@@ -52,7 +52,7 @@ async function avatarUrlOf(s, id) {
     const client = s.channel && s.channel.client;
     if (!client || !client.users) return null;
     const u = client.users.cache.get(id) || await client.users.fetch(id);
-    return u && u.displayAvatarURL ? u.displayAvatarURL({ extension: 'png', size: 128, forceStatic: true }) : null;
+    return u && u.displayAvatarURL ? u.displayAvatarURL({ extension: 'png', size: 256, forceStatic: true }) : null;
   } catch (_) { return null; }
 }
 

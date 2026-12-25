@@ -40,8 +40,7 @@ async function emoji(e) {
   if (require('./icons.js').isIcon(e)) {                    // BlBot's own drawn icons: "ico:<name>"
     const nm = require('./icons.js').nameOf(e), ck = 'ico:' + nm;
     if (emojiCache.has(ck)) return emojiCache.get(ck);
-    let c = null;
-    if (canvas() && require('./icons.js').has(e)) { const made = newCanvas(128, 128); require('./icons.js').paint(made.g, nm, 0, 0, 128); c = made.c; }
+    const c = canvas() && require('./icons.js').has(e) ? require('./icons.js').smooth(nm) : null;
     emojiCache.set(ck, c);
     return c;
   }
@@ -58,12 +57,22 @@ async function emoji(e) {
 }
 
 // ── avatar download (short timeout; null = draw initials instead) ────────────
+// Discord sends a profile picture or emoji at 128 px unless asked for more; the cards draw them at up to 300.
+const AVATAR_PX = 512;
+function largeUrl(url) {
+  try {
+    const u = new URL(url);
+    if (!/^(cdn|media)\.discordapp\.(com|net)$/.test(u.hostname) || !/^\/(avatars|guilds|icons|emojis)\//.test(u.pathname)) return url;
+    if (!(Number(u.searchParams.get('size')) >= AVATAR_PX)) u.searchParams.set('size', String(AVATAR_PX));
+    return u.href;
+  } catch (_) { return url; }
+}
 async function loadAvatar(url, fetchImpl = globalThis.fetch) {
   if (!url || !canvas() || typeof fetchImpl !== 'function') return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 4000);
   try {
-    const res = await fetchImpl(url, { signal: ctl.signal });
+    const res = await fetchImpl(largeUrl(url), { signal: ctl.signal });
     if (!res || !res.ok) return null;
     return await canvas().loadImage(Buffer.from(await res.arrayBuffer()));
   } catch (_) { return null; } finally { clearTimeout(timer); }
@@ -133,9 +142,22 @@ function text(g, str, x, y, o = {}) {
   g.textAlign = 'left';
   const left = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
   g.fillStyle = o.color || '#fff';
-  g.fillText(str, left, y);
+  if (!fadedArabic(g, str, left, y, w, size, g.fillStyle)) g.fillText(str, left, y);
   g.direction = 'ltr';
   return w;
+}
+// Joined Arabic letters overlap a little, and with a see-through colour each overlap showed as a bright mark along the
+// line. Such text is painted solid on a layer of its own, and the whole layer is then made see-through.
+function fadedArabic(g, str, x, y, w, size, color) {
+  const m = ARABIC.test(str) && /^rgba\((.+),\s*([\d.]+)\)$/.exec(String(color)), t = m && Number(m[2]) < 1 && g.getTransform();
+  if (!t || t.b || t.c || t.a <= 0) return false;
+  const x0 = Math.floor((x - size) * t.a + t.e), y0 = Math.floor((y - size * 2) * t.d + t.f);
+  const { c, g: l } = newCanvas(Math.ceil((w + size * 2) * t.a) + 1, Math.ceil(size * 4 * t.d) + 1);
+  l.setTransform(t.a, 0, 0, t.d, t.e - x0, t.f - y0);
+  l.font = g.font; l.textBaseline = g.textBaseline; l.textAlign = 'left'; l.direction = g.direction;
+  l.fillStyle = `rgb(${m[1]})`; l.fillText(str, x, y);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha *= Number(m[2]); g.drawImage(c, x0, y0); g.restore();
+  return true;
 }
 /** How far a line's ink reaches above and below its alphabetic baseline, at the size text() would draw it. */
 function inkBox(g, str, size, bold) { str = plain(str); g.textBaseline = 'alphabetic'; g.direction = isArabic(str) ? 'rtl' : 'ltr'; g.font = font(sz(size), bold); const m = g.measureText(String(str)); g.direction = 'ltr'; return { asc: m.actualBoundingBoxAscent, desc: m.actualBoundingBoxDescent }; }

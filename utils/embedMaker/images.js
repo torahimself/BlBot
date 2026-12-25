@@ -15,6 +15,7 @@ const MAX_STILL = 1 * MB, MAX_GIF = 8 * MB;   // what is kept and sent (a bot ma
 const MAX_PIXELS = 100e6;                 // a picture is unpacked in memory, 4 bytes per pixel
 const MAX_SIDE = 1600;
 const STRIP = 1000, GAP = 20;
+const SHARP = 2;                          // the strip is drawn with twice as many pixels, so small pictures stay sharp
 const FRACTION = { small: 0.18, medium: 0.45, full: 1, original: 1 };
 const WIDE = 16 / 9;                      // Discord limits a picture's height, so a squarer one leaves empty space beside it
 
@@ -136,7 +137,7 @@ async function fill(file) {
 async function layout(files, size = 'full', align = 'center') {
   if (files.length === 1 && size === 'original') return files[0];
   if (files.length === 1 && size === 'full') return fill(files[0]);
-  const name = `${sha(JSON.stringify([files, size, align]))}.webp`;
+  const name = `${sha(JSON.stringify([files, size, align, SHARP]))}.webp`;
   if (fs.existsSync(store.filePath(name))) return name;
   const c = canvasOrFail();
   const imgs = [];
@@ -147,8 +148,9 @@ async function layout(files, size = 'full', align = 'center') {
   const H = Math.max(1, Math.round(Math.max(...heights)));
   const group = cell * n + GAP * (n - 1);
   let x = align === 'left' ? 0 : align === 'right' ? STRIP - group : (STRIP - group) / 2;
-  const cv = c.createCanvas(STRIP, H);
+  const cv = c.createCanvas(STRIP * SHARP, H * SHARP);
   const g = cv.getContext('2d');
+  g.scale(SHARP, SHARP); g.imageSmoothingQuality = 'high';
   imgs.forEach((img, i) => { g.drawImage(img, x, (H - heights[i]) / 2, cell, heights[i]); x += cell + GAP; });
   fs.writeFileSync(store.filePath(name), await cv.encode('webp', 92));
   return name;
@@ -184,7 +186,8 @@ const dataUri = (type, buf) => `data:image/${type};base64,${buf.toString('base64
 async function stillIcon(img) {
   const k = Math.min(ICON / img.width, ICON / img.height);
   const cv = canvasOrFail().createCanvas(ICON, ICON);
-  cv.getContext('2d').drawImage(img, 0, (ICON - img.height * k) / 2, img.width * k, img.height * k);   // left-aligned, like the text under it
+  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, (ICON - img.height * k) / 2, img.width * k, img.height * k);   // left-aligned, like the text under it
   return cv.encode('png');
 }
 
@@ -219,7 +222,8 @@ async function spacer() {
 /** A plain labelled picture for the Help example, or null without the canvas module. */
 function sample(label) {
   if (!R.canvas()) return null;
-  const cv = R.canvas().createCanvas(1000, 160), g = cv.getContext('2d');
+  const cv = R.canvas().createCanvas(1000 * SHARP, 160 * SHARP), g = cv.getContext('2d');
+  g.scale(SHARP, SHARP);
   g.fillStyle = '#ff8a1f'; g.fillRect(0, 0, 1000, 160);
   g.fillStyle = '#ffffff'; g.font = `bold 64px ${R.FAMILY || 'BLCairo'}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(label, 500, 80);

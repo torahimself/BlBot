@@ -31,7 +31,7 @@ function buildUrl(tok, bbox) {
   const q = new URLSearchParams({
     access_token: tok,
     bbox: bbox.join(','),
-    fields: 'id,thumb_1024_url,computed_geometry,captured_at',
+    fields: 'id,thumb_2048_url,computed_geometry,captured_at',
     is_pano: 'false',
     limit: String(g().limit),
   });
@@ -48,10 +48,10 @@ async function mapillaryQuery(point, rng) {
   const body = await res.json();
   if (body && body.error) throw new Error(body.error.message || 'API error');
   return (body && body.data ? body.data : [])
-    .filter(im => im && im.id && im.thumb_1024_url)
+    .filter(im => im && im.id && im.thumb_2048_url)
     .map(im => {
       const c = im.computed_geometry && im.computed_geometry.coordinates;
-      return { id: String(im.id), url: im.thumb_1024_url, lon: c ? c[0] : null, lat: c ? c[1] : null, source: 'mapillary' };
+      return { id: String(im.id), url: im.thumb_2048_url, lon: c ? c[0] : null, lat: c ? c[1] : null, source: 'mapillary' };
     });
 }
 
@@ -84,7 +84,7 @@ function wikiUrl(lat, lon) {
   const q = new URLSearchParams({
     action: 'query', format: 'json', formatversion: '2', origin: '*',
     generator: 'geosearch', ggscoord: `${lat}|${lon}`, ggsradius: String(g().wikiRadiusM), ggsnamespace: '6', ggslimit: '40',
-    prop: 'coordinates|imageinfo', colimit: '40', iiprop: 'url|mime|size|extmetadata', iiextmetadatafilter: 'ObjectName|ImageDescription|Categories', iiurlwidth: '1024',
+    prop: 'coordinates|imageinfo', colimit: '40', iiprop: 'url|mime|size|extmetadata', iiextmetadatafilter: 'ObjectName|ImageDescription|Categories', iiurlwidth: '1920',
   });
   return `${WIKI}?${q.toString()}`;
 }

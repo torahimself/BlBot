@@ -197,4 +197,19 @@ function component(e) {
 }
 const _resetIds = () => { idMap = null; };
 
-module.exports = { alias, isIcon, nameOf, has, names, paint, text, component, ICONS, PREFIX, _resetIds };
+// The picture cards show an icon at 40-190 px, so they use a smooth 8× enlargement; paint() keeps the blocky look for
+// the emoji files made by dev/make-icons.js.
+const large = new Map();
+/** Icon `name` as a large canvas with smooth edges, or null. */
+function smooth(name) {
+  if (large.has(name)) return large.get(name);
+  const s = sprite(name); let c = null;
+  if (s) {
+    const big = require('./smoothPixels.js').enlarge(s.getContext('2d').getImageData(0, 0, s.width, s.height).data, s.width);
+    c = lib().createCanvas(big.size, big.size); const g = c.getContext('2d');
+    const im = g.createImageData(big.size, big.size); im.data.set(big.data); g.putImageData(im, 0, 0);
+  }
+  large.set(name, c); return c;
+}
+
+module.exports = { smooth, alias, isIcon, nameOf, has, names, paint, text, component, ICONS, PREFIX, _resetIds };

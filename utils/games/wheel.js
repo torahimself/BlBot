@@ -290,13 +290,15 @@ function renderPure({ slots, selected, avatars }) {
 // Canvas wheel: names along the segments, avatar in the hub, pointer on the right.
 // ═══════════════════════════════════════════════════════════════════════════
 const path = require('path');
+const fs = require('fs');
 
 const CV = {
+  SCALE: 2,                 // the GIF has this many times more pixels than the units below
   SIZE: 340, C: 170, R: 150, HUB: 44,
   FRAMES: 26, TURNS: 2, LAST_DELAY_CS: 300,
   BG: [43, 45, 49],
   FONT_FILE: path.join(__dirname, '..', '..', 'assets', 'fonts', 'DejaVuSans-Bold.ttf'),
-  FONT: 'BLWheel',
+  FONT: 'BLWheel', FALLBACK: 'BLCairo',      // Cairo ships with the bot and has Arabic letters
 };
 
 let canvasMod;             // undefined = not tried yet, null = unavailable, object = loaded
@@ -321,6 +323,9 @@ function _setCanvasForTest(mod) { canvasMod = mod === undefined ? undefined : (m
 function ensureFont(mod) {
   if (fontReady) return;
   try { mod.GlobalFonts.registerFromPath(CV.FONT_FILE, CV.FONT); } catch (_) { /* falls back to the system font */ }
+  for (const dir of ['assets', 'assests']) {
+    try { const file = path.join(__dirname, '..', '..', dir, 'fonts', 'Cairo-Bold.ttf'); if (fs.existsSync(file)) mod.GlobalFonts.registerFromPath(file, CV.FALLBACK); } catch (_) { /* keep the system font */ }
+  }
   fontReady = true;
 }
 
@@ -391,7 +396,7 @@ function drawFrame(mod, ctx, slots, rot, avatars) {
 
   // Labels "N- name", written along the radius.
   const fs = Math.max(12, Math.min(16, Math.floor(seg * 80 * 0.36)));
-  ctx.font = `bold ${fs}px ${CV.FONT}`;
+  ctx.font = `bold ${fs}px ${CV.FONT}, ${CV.FALLBACK}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffffff';
@@ -417,7 +422,7 @@ function drawFrame(mod, ctx, slots, rot, avatars) {
     ctx.fillStyle = rgbCss(COLORS[slots[under].colorIdx % COLORS.length]);
     ctx.fillRect(C - HUB, C - HUB, HUB * 2, HUB * 2);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `bold 40px ${CV.FONT}`;
+    ctx.font = `bold 40px ${CV.FONT}, ${CV.FALLBACK}`;
     ctx.textAlign = 'center';
     ctx.fillText(Array.from(cleanName(slots[under].name))[0].toUpperCase(), C, C + 2);
   }
@@ -519,8 +524,11 @@ async function renderCanvas(mod, { slots, selected }, opts = {}) {
   const jitter = (((selected * 37 + n * 11) % 21) - 10) / 10 * 0.2 * seg;      // never leaves the segment
   const finalRot = CV.TURNS * TWO_PI - (selected + 0.5) * seg + jitter;
 
-  const canvas = mod.createCanvas(CV.SIZE, CV.SIZE);
+  const PX = CV.SIZE * CV.SCALE;
+  const canvas = mod.createCanvas(PX, PX);
   const ctx = canvas.getContext('2d');
+  ctx.scale(CV.SCALE, CV.SCALE);
+  ctx.imageSmoothingQuality = 'high';
   const rgba = [];
   const delays = [];
   let spinCs = 0;
@@ -528,15 +536,15 @@ async function renderCanvas(mod, { slots, selected }, opts = {}) {
     const t = f / (CV.FRAMES - 1);
     const rot = finalRot * (1 - Math.pow(1 - t, 2.2));
     drawFrame(mod, ctx, slots, rot, avatars);
-    rgba.push(Uint8ClampedArray.from(ctx.getImageData(0, 0, CV.SIZE, CV.SIZE).data));
+    rgba.push(Uint8ClampedArray.from(ctx.getImageData(0, 0, PX, PX).data));
     const d = f === CV.FRAMES - 1 ? CV.LAST_DELAY_CS : 5 + Math.round(18 * t * t);
     delays.push(d);
     if (f < CV.FRAMES - 1) spinCs += d;
   }
-  const { palette, frames } = quantizeFrames(rgba, CV.SIZE * CV.SIZE);
+  const { palette, frames } = quantizeFrames(rgba, PX * PX);
   return {
-    buffer: encodeGif(frames, delays, { size: CV.SIZE, palette }),
-    spinMs: spinCs * 10, frames: CV.FRAMES, width: CV.SIZE, height: CV.SIZE, finalRot, engine: 'canvas', palette,
+    buffer: encodeGif(frames, delays, { size: PX, palette }),
+    spinMs: spinCs * 10, frames: CV.FRAMES, width: PX, height: PX, finalRot, engine: 'canvas', palette,
   };
 }
 

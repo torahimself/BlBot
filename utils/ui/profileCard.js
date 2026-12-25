@@ -125,7 +125,6 @@ async function stickers(g, prefs, cx, cy, size) {
     if (!img) continue;
     const dx = sp.id[1] === 'l' ? -1 : 1, top = sp.id[0] === 't';
     g.save();
-    g.imageSmoothingEnabled = false;                    // pixel art: keep it crisp
     g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 10; g.shadowOffsetY = 3;
     if (top && /hat/i.test(hit.item.id)) {
       const s = size * 0.62 * k;

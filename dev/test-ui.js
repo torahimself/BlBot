@@ -118,6 +118,18 @@ const DATA = { balance: 1234567, chars: 183450, voiceMinutes: 5230, titles: [
     assert.strictEqual(r, null); assert(Date.now() - t0 < 6000, 'timed out');
   });
 
+  await t('see-through Arabic text is one even shade (no bright marks where letters join); Discord photos are asked for in full size', async () => {
+    const { c, g } = R.newCard(300, 80);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 300, 80);
+    R.text(g, 'السلسلة', 20, 50, { size: 40, bold: true, color: 'rgba(255,255,255,0.5)' });
+    const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let top = 0; for (let i = 0; i < px.length; i += 4) top = Math.max(top, px[i]);
+    assert(top >= 120 && top <= 130, 'brightest pixel ' + top);
+    const asked = []; const f = async (u) => { asked.push(u); return { ok: false }; };
+    await R.loadAvatar('https://cdn.discordapp.com/avatars/1/a.webp?size=256', f); await R.loadAvatar('https://cdn.example/a.png', f);
+    assert.deepStrictEqual(asked, ['https://cdn.discordapp.com/avatars/1/a.webp?size=512', 'https://cdn.example/a.png']);
+  });
+
   console.log('Inventory picture');
   await t('/inventory: a picture with the activate menu kept as a real menu; none without potions', async () => {
     const user = { name: 'تورا', avatarUrl: null };

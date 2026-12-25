@@ -45,7 +45,7 @@ const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, statu
 const PARIS = { lat: 48.8566, lon: 2.3522 };   // = wherever the last search was (router updates it) so photos are always 'in' the searched country
 const wikiPage = (n, over = {}) => ({ pageid: 100 + n, title: `File:Street ${n}.jpg`, coordinates: [{ lat: PARIS.lat, lon: PARIS.lon }],
   imageinfo: [{ thumburl: `https://upload.example/${n}.jpg`, mime: 'image/jpeg', width: 1600, height: 1000 }], ...over });
-const mlyPhoto = (n) => ({ id: 'img' + n, thumb_1024_url: `https://cdn.example/${n}.jpg`, computed_geometry: { type: 'Point', coordinates: [PARIS.lon, PARIS.lat] }, captured_at: 1 });
+const mlyPhoto = (n) => ({ id: 'img' + n, thumb_2048_url: `https://cdn.example/${n}.jpg`, computed_geometry: { type: 'Point', coordinates: [PARIS.lon, PARIS.lat] }, captured_at: 1 });
 const PLACES = { london: [51.5072, -0.1276, 'لندن', 'المملكة المتحدة'], 'نيويورك': [40.7128, -74.006, 'نيويورك', 'الولايات المتحدة'], jeddah: [21.5433, 39.1728, 'جدة', 'السعودية'], 'جدة': [21.5433, 39.1728, 'جدة', 'السعودية'] };
 
 function router({ wiki, mly, meteo, nom } = {}) {
@@ -118,7 +118,7 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     const u = new URL(photos.buildUrl('MLY|t', [1, 2, 1.008, 2.008]));
     assert.strictEqual(u.origin + u.pathname, 'https://graph.mapillary.com/images');
     assert.strictEqual(u.searchParams.get('access_token'), 'MLY|t'); assert.strictEqual(u.searchParams.get('bbox'), '1,2,1.008,2.008');
-    assert.strictEqual(u.searchParams.get('fields'), 'id,thumb_1024_url,computed_geometry,captured_at');
+    assert.strictEqual(u.searchParams.get('fields'), 'id,thumb_2048_url,computed_geometry,captured_at');
   });
   await t('without a token Mapillary is skipped; Wikimedia photo comes with coordinates and credit', async () => {
     photos.resetHealth();
@@ -128,7 +128,7 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
     assert(/Wikimedia/.test(r.credit)); assert(/commons\.wikimedia\.org\/wiki\/File:/.test(r.image.page));
     assert.strictEqual(hostCalls(f, 'graph.mapillary.com'), 0);
     const w = new URL(f.calls[0]).searchParams;
-    assert.strictEqual(w.get('generator'), 'geosearch'); assert.strictEqual(w.get('ggsnamespace'), '6'); assert.strictEqual(w.get('iiurlwidth'), '1024');
+    assert.strictEqual(w.get('generator'), 'geosearch'); assert.strictEqual(w.get('ggsnamespace'), '6'); assert.strictEqual(w.get('iiurlwidth'), '1920');
     assert(GEO[r.country.code].points.some(([la, lo]) => Math.abs(Number(w.get('ggscoord').split('|')[0]) - la) <= G.jitterDeg + 1e-6 && Math.abs(Number(w.get('ggscoord').split('|')[1]) - lo) <= G.jitterDeg + 1e-6), 'searched around one of the country points');
   });
   await t('Wikimedia: maps, flags, drawings, tiny images and non-JPEGs are not used', async () => {
