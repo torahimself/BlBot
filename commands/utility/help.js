@@ -4,6 +4,8 @@
 // and 🌐 switches English ⇄ العربية for this message only.
 const { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } = require('discord.js');
 const i18n = require('../../utils/i18n.js');
+const fmt = require('../../utils/economy/engine/format.js');
+const bet = require('../../utils/economy/engine/settings.js').betting;
 
 const COLOR = 0x8b5cf6;
 const sign = () => { try { return require('../../utils/games/config.js').trigger.sign; } catch (_) { return '.'; } };
@@ -66,7 +68,7 @@ function sections(lang) {
         ['/roulette', T('Red or black. A win pays ×2.', 'أحمر أو أسود. الفوز يعطيك ×2.')],
         ['/lastmanstanding · /russianroulette · /hotpotato', T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
       ],
-      note: T('Leave the bet empty to play for free. Betting profit has a weekly limit.', 'اترك الرهان فارغًا لتلعب مجانًا. أرباح الرهان لها حد أسبوعي.'),
+      note: T(`Leave the bet empty to play for free. Weekly profit limit: ${fmt.num(bet.weeklySoloProfitCap)} in solo games (/dice, /roulette) and ${fmt.num(bet.weeklyGroupProfitCap)} against other members.`, `اترك الرهان فارغًا لتلعب مجانًا. حد الأرباح الأسبوعي: ${fmt.num(bet.weeklySoloProfitCap)} في الألعاب الفردية (/dice و /roulette) و${fmt.num(bet.weeklyGroupProfitCap)} ضد الأعضاء.`),
     },
     {
       id: 'profile', emoji: '🪪', name: T('Profile & inventory', 'الملف والحقيبة'),

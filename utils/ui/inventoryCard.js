@@ -33,7 +33,8 @@ function model(st) {
   const week = [
     { icon: '⌨️', label: 'Typing coins', value: u.text.weekCoins, cap: u.text.weeklyCap },
     { icon: '🎧', label: 'Voice coins', value: u.voice.weekCoins, cap: u.voice.weeklyCap },
-    { icon: '🎲', label: 'Betting profit', value: Math.max(0, st.net), cap: settings.betting.weeklyNetProfitCap },
+    { icon: '🎲', label: 'Solo games', value: Math.max(0, st.netSolo), cap: settings.betting.weeklySoloProfitCap },
+    { icon: '⚔️', label: 'Multiplayer', value: Math.max(0, st.netGroup), cap: settings.betting.weeklyGroupProfitCap },
   ];
   return { coins: st.balance, potionRows, week, resetIn: leftText(u.resetAt - st.now), multiplier: settings.potions.multiplier };
 }
@@ -45,7 +46,7 @@ async function render({ name, avatar, state, prefs, lang, format }) {
   const hm = (t) => ar ? String(t).replace(/(\d+)h/g, '$1س').replace(/(\d+)m/g, '$1د').replace(/(\d+)d/g, '$1ي') : t;
   const m = model(state);
   if (ar) { const AR = { text: 'معزز الكتابة', voice: 'معزز الصوت' }; for (const p of m.potionRows) p.label = AR[p.type] || p.label;
-    m.week[0].label = 'عملات الكتابة'; m.week[1].label = 'عملات الصوت'; m.week[2].label = 'أرباح الرهان'; }
+    m.week[0].label = 'عملات الكتابة'; m.week[1].label = 'عملات الصوت'; m.week[2].label = 'ألعاب فردية'; m.week[3].label = 'ألعاب جماعية'; }
   const theme = themes.themeOf(prefs.theme);
   const accent = themes.accentOf(prefs);
   const art = prefs.bg && backgrounds.byId(prefs.bg);
@@ -100,7 +101,7 @@ async function render({ name, avatar, state, prefs, lang, format }) {
   R.text(g, T('THIS WEEK', 'هذا الأسبوع'), rx + 4, top, { size: 18, bold: true, color: P.sub, baseline: 'middle' });
   const wy = top + 20, wh = ph * 2 + 16;
   R.fillRR(g, rx, wy, rw, wh, 24, P.tile, P.faint, 2);
-  let ry = wy + 22;
+  let ry = wy + 16;
   for (const w of m.week) {
     const noCap = !Number.isFinite(w.cap);
     const frac = !noCap && w.cap > 0 ? w.value / w.cap : 0;
@@ -109,11 +110,11 @@ async function render({ name, avatar, state, prefs, lang, format }) {
     const vw = R.measure(g, val, 20, frac >= 1);
     R.text(g, w.label, rx + 66, ry + 18, { size: 22, bold: true, color: P.text, baseline: 'middle', maxW: rw - 66 - 20 - vw - 12 });
     R.text(g, val, rx + rw - 20, ry + 18, { size: 20, color: frac >= 1 ? accent : P.sub, bold: frac >= 1, align: 'right', baseline: 'middle' });
-    if (!noCap) R.bar(g, rx + 20, ry + 48, rw - 40, 14, frac, accent, P.track);
-    ry += 92;
+    if (!noCap) R.bar(g, rx + 20, ry + 44, rw - 40, 12, frac, accent, P.track);
+    ry += 72;
   }
-  R.drawEmoji(g, await R.emoji('⏳'), rx + 20, wy + wh - 52, 30);
-  R.text(g, T(`Resets in ${m.resetIn}`, `يتجدد بعد ${hm(m.resetIn)}`), rx + 60, wy + wh - 37, { size: 20, color: P.sub, baseline: 'middle' });
+  R.drawEmoji(g, await R.emoji('⏳'), rx + 20, wy + wh - 45, 30);
+  R.text(g, T(`Resets in ${m.resetIn}`, `يتجدد بعد ${hm(m.resetIn)}`), rx + 60, wy + wh - 30, { size: 20, color: P.sub, baseline: 'middle' });
 
   R.text(g, T('A potion is used up when you activate it · they cannot be bought', 'تُستهلك الجرعة عند تفعيلها · ولا يمكن شراؤها'), W / 2, H - PAD - 22, { size: 17, color: P.sub, align: 'center', baseline: 'middle' });
   return R.encode(c, format);

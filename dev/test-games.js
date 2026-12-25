@@ -3,7 +3,7 @@
 //   node dev/test-games.js
 process.env.BL_ECONOMY_DB = ':memory:';
 process.env.BL_DEFAULT_LANG = 'en';   // these tests read the English texts
-require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting.weeklyNetProfitCap = 10000; // cap tests: re-enable the (default-off) weekly cap
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
 const assert = require('assert');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -57,13 +57,13 @@ function click(w, userId, customId) {
 }
 const bal = (id) => getBalance(id);
 async function setBal(id, v) { await dbx.run('INSERT INTO users (userId, balance) VALUES (?, ?) ON CONFLICT(userId) DO UPDATE SET balance = ?', [id, v, v]); }
-async function netOf(id) { return betting.weeklyNet(id); }
-async function setNet(id, v) {
-  await dbx.run('INSERT INTO bet_net (userId, week, net) VALUES (?, ?, ?) ON CONFLICT(userId, week) DO UPDATE SET net = ?', [id, time.weekStartKey(Date.now()), v, v]);
+async function netOf(id, kind = 'pot') { return betting.weeklyNet(id, Date.now(), kind); }
+async function setNet(id, v, kind = 'pot') {
+  await dbx.run(`INSERT INTO bet_net_${kind === 'house' ? 'solo' : 'group'} (userId, week, net) VALUES (?, ?, ?) ON CONFLICT(userId, week) DO UPDATE SET net = ?`, [id, time.weekStartKey(Date.now()), v, v]);
 }
 async function reset(...ids) {
   for (const d of [...duelManager.duels.values()]) duelManager.deleteDuel(d.id);
-  for (const id of ids) { await setBal(id, 10000); await dbx.run('DELETE FROM bet_net WHERE userId = ?', [id]); } }
+  for (const id of ids) { await setBal(id, 10000); for (const k of ['solo', 'group']) await dbx.run(`DELETE FROM bet_net_${k} WHERE userId = ?`, [id]); } }
 const withRandom = async (vals, fn) => {
   const orig = Math.random; let i = 0;
   Math.random = () => (i < vals.length ? vals[i++] : 0.5);
@@ -94,7 +94,7 @@ async function playCoinflip(w, bet, rnd) {
   await db.ready;
   console.log('Optional betting — game flow tests');
 
-  await t('free coinflip moves no coins, no coin text, no bet_net', async () => {
+  await t('free coinflip moves no coins, no coin text, no bet_net_group', async () => {
     const w = world(); await reset('A', 'B');
     const m = await playCoinflip(w, 0, 0.1);
     assert.strictEqual(await bal('A'), 10000); assert.strictEqual(await bal('B'), 10000);
@@ -199,18 +199,22 @@ async function playCoinflip(w, bet, rnd) {
     assert.strictEqual(await bal('A'), 10000); assert(!NOCOINS.test(it.text()), it.text());
     it = slash(w, 'A', { guess: 2, bet: 100 });
     await withRandom([0.3], () => cmd('dice').execute(it));
-    assert.strictEqual(await bal('A'), 10300); assert.strictEqual(await netOf('A'), 300);
+    assert.strictEqual(await bal('A'), 10300); assert.strictEqual(await netOf('A', 'house'), 300);
     it = slash(w, 'A', { guess: 1, bet: 100 });
     await withRandom([0.9], () => cmd('dice').execute(it));
-    assert.strictEqual(await bal('A'), 10200); assert.strictEqual(await netOf('A'), 200);
-    await setNet('A', 9900);
+    assert.strictEqual(await bal('A'), 10200); assert.strictEqual(await netOf('A', 'house'), 200);
+    await setNet('A', 9900, 'house');
     it = slash(w, 'A', { guess: 2, bet: 1000 });
     await withRandom([0.3], () => cmd('dice').execute(it));   // profit 3000, room 100
-    assert.strictEqual(await netOf('A'), 10000);
+    assert.strictEqual(await netOf('A', 'house'), 10000);
     assert.strictEqual(await bal('A'), 10200 - 1000 + 1000 + 100);
     it = slash(w, 'A', { guess: 2, bet: 10 });
     await cmd('dice').execute(it);                            // at cap → refused, nothing taken
-    assert(/limit/.test(it.text())); assert.strictEqual(await bal('A'), 10300);
+    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 10300);
+    it = slash(w, 'A', { color: 'red', bet: 10 });
+    await cmd('roulette').execute(it);                        // same limit covers roulette
+    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 10300);
+    await playCoinflip(world(), 100, 0.1);                    // members' games have their own limit
   });
 
   await t('roulette: free no coins; bet win/lose; insufficient funds refused', async () => {

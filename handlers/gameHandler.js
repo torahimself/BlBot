@@ -71,7 +71,7 @@ async function handleLobbyJoin(interaction, gameId) {
   try {
     if (isBet(game.betAmount)) {
       const cap = await canBet([uid], game.betAmount);
-      if (!cap.ok) return interaction.reply({ content: U('❌ You reached the weekly betting profit limit, so you can only join free games until it resets.', '❌ وصلت إلى حد أرباح الرهان الأسبوعي، لذلك يمكنك الانضمام للألعاب المجانية فقط حتى يُعاد ضبطه.'), flags: 64 });
+      if (!cap.ok) return interaction.reply({ content: U('❌ You reached the weekly profit limit for multiplayer games, so you can only join free games until it resets.', '❌ وصلت إلى الحد الأسبوعي لأرباح الألعاب الجماعية، لذلك يمكنك الانضمام للألعاب المجانية فقط حتى يُعاد ضبطه.'), flags: 64 });
     }
     const taken = await takeStakes([uid], game.betAmount);
     if (!taken.ok) return interaction.reply({ content: U(`❌ You need **${game.betAmount}** coins to join.`, `❌ تحتاج **${game.betAmount}** عملة للانضمام.`), flags: 64 });

@@ -2,7 +2,7 @@
 // Arabic party games — tests with mocked Discord objects, in-memory DB.
 //   node dev/test-party-games.js
 process.env.BL_ECONOMY_DB = ':memory:';
-require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting.weeklyNetProfitCap = 10000; // cap tests: re-enable the (default-off) weekly cap
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
 const assert = require('assert');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -43,7 +43,7 @@ function mkClick(userId, customId, extra = {}) {
 }
 const bal = (id) => getBalance(id);
 async function setBal(id, v) { await dbx.run('INSERT INTO users (userId, balance) VALUES (?, ?) ON CONFLICT(userId) DO UPDATE SET balance = ?', [id, v, v]); }
-async function resetPlayers(...ids) { for (const id of ids) { await setBal(id, 10000); await dbx.run('DELETE FROM bet_net WHERE userId = ?', [id]); } }
+async function resetPlayers(...ids) { for (const id of ids) { await setBal(id, 10000); await dbx.run('DELETE FROM bet_net_group WHERE userId = ?', [id]); } }
 
 let passed = 0, failed = 0;
 async function t(name, fn) {
@@ -187,7 +187,7 @@ async function lobby(def, host, bet, ch) {
   });
   await t('weekly profit cap trims the prize and conserves coins', async () => {
     await resetPlayers('A', 'B');
-    await dbx.run('INSERT INTO bet_net (userId, week, net) VALUES (?, ?, 9900) ON CONFLICT(userId, week) DO UPDATE SET net = 9900', ['A', require(path.join(root, 'utils/economy/engine/time.js')).weekStartKey(Date.now())]);
+    await dbx.run('INSERT INTO bet_net_group (userId, week, net) VALUES (?, ?, 9900) ON CONFLICT(userId, week) DO UPDATE SET net = 9900', ['A', require(path.join(root, 'utils/economy/engine/time.js')).weekStartKey(Date.now())]);
     const ch = mkChannel();
     const s = await lobby(fakeGame(() => ['A']), 'A', 1000, ch);
     await click('B', s, 'join'); cfg.lobby.autoStartMs = 20; s.checkAutoStart(); await sleep(200);
@@ -196,7 +196,7 @@ async function lobby(def, host, bet, ch) {
   });
   await t('player at the cap cannot join a bet game (can still play free)', async () => {
     await resetPlayers('A', 'B');
-    await dbx.run('INSERT INTO bet_net (userId, week, net) VALUES (?, ?, 10000) ON CONFLICT(userId, week) DO UPDATE SET net = 10000', ['B', require(path.join(root, 'utils/economy/engine/time.js')).weekStartKey(Date.now())]);
+    await dbx.run('INSERT INTO bet_net_group (userId, week, net) VALUES (?, ?, 10000) ON CONFLICT(userId, week) DO UPDATE SET net = 10000', ['B', require(path.join(root, 'utils/economy/engine/time.js')).weekStartKey(Date.now())]);
     const ch = mkChannel();
     const s = await lobby(fakeGame(() => ['A']), 'A', 100, ch);
     const it = mkClick('B', `pg:${s.id}:join`); await games.handleInteraction(it);

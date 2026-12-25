@@ -262,7 +262,7 @@ const hostCalls = (f, host) => f.calls.filter(u => new URL(u).host === host).len
   cfg.lobby.fullStartMs = 20; cfg.lobby.autoStartMs = 20;
   async function newGame(bet, players) {
     for (const x of [...session.sessions.values()]) await x.abort('test reset').catch(() => {});   // a failed test must not block the next one
-    for (const p of players) { await setBal(p, 10000); await dbx.run('DELETE FROM bet_net WHERE userId = ?', [p]); }
+    for (const p of players) { await setBal(p, 10000); await dbx.run('DELETE FROM bet_net_group WHERE userId = ?', [p]); }
     const ch = mkChannel();
     await games.handleMessage(mkMessage(ch, players[0], bet ? `.جيو ${bet}` : '.جيو'));
     const s = session.sessionInChannel(ch.id); assert(s && s.type === 'geo', 'lobby');

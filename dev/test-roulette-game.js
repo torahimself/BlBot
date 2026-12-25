@@ -103,7 +103,7 @@ const click = (userId, s, action, extra) => {
   return games.handleInteraction(it).then(() => it);
 };
 const bal = (id) => getBalance(id);
-async function setBal(id, v) { await dbx.run('INSERT INTO users (userId, balance) VALUES (?, ?) ON CONFLICT(userId) DO UPDATE SET balance = ?', [id, v, v]); await dbx.run('DELETE FROM bet_net WHERE userId = ?', [id]); }
+async function setBal(id, v) { await dbx.run('INSERT INTO users (userId, balance) VALUES (?, ?) ON CONFLICT(userId) DO UPDATE SET balance = ?', [id, v, v]); await dbx.run('DELETE FROM bet_net_group WHERE userId = ?', [id]); }
 async function waitFor(fn, ms = 3000) { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(5); } throw new Error('timeout waiting'); }
 const waitTurn = (s) => waitFor(() => s.data.turn && s.data.turn.chosen && s.data.turn);
 async function newGame(host, others, bet, rngValues) {

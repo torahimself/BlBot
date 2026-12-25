@@ -168,14 +168,15 @@ function groupPotions(rows, type) {
 
 /** Everything the inventory screen shows (also drawn as a picture by utils/ui/inventoryCard.js). */
 async function inventoryState(userId, now = Date.now()) {
-  const [bal, potions, active, usage, net] = await Promise.all([
+  const [bal, potions, active, usage, netSolo, netGroup] = await Promise.all([
     dbx.get('SELECT balance FROM users WHERE userId = ?', [userId]),
     boosts.inventory(userId),
     boosts.activeBoosts(userId, now),
     activity.weeklyUsage(userId, now),
-    betting.weeklyNet(userId, now),
+    betting.weeklyNet(userId, now, 'house'),
+    betting.weeklyNet(userId, now, 'pot'),
   ]);
-  return { balance: bal ? bal.balance : 0, potions, active, usage, net, now };
+  return { balance: bal ? bal.balance : 0, potions, active, usage, netSolo, netGroup, now };
 }
 
 /**
@@ -186,7 +187,7 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
   lang = lang || i18n.of(userId);
   const T = Tl(lang);
   const st = await inventoryState(userId, now);
-  const { potions, active, usage, net } = st;
+  const { potions, active, usage } = st;
   const bal = { balance: st.balance };
 
   const mult = settings.potions.multiplier;
@@ -204,11 +205,12 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
       }).join('\n')
     : T('*No boost is running.*', '*لا يوجد تعزيز فعّال.*');
 
-  const betCap = settings.betting.weeklyNetProfitCap;
+  const betLine = (net, cap) => `**${fmt.num(Math.max(0, net))}**${Number.isFinite(cap) ? ' / ' + fmt.num(cap) : ''} ${T('coins', 'عملة')}`;
   const weekly = [
     `⌨️ ${T('Typing', 'الكتابة')}: **${fmt.num(usage.text.weekCoins)}** / ${fmt.num(usage.text.weeklyCap)} ${T('coins', 'عملة')}`,
     `🎧 ${T('Voice', 'الصوت')}: **${fmt.num(usage.voice.weekCoins)}** / ${fmt.num(usage.voice.weeklyCap)} ${T('coins', 'عملة')}`,
-    `🎲 ${T('Betting profit', 'أرباح الرهان')}: **${fmt.num(Math.max(0, net))}**${Number.isFinite(betCap) ? ' / ' + fmt.num(betCap) : ''} ${T('coins', 'عملة')}`,
+    `🎲 ${T('Solo game profit', 'أرباح الألعاب الفردية')}: ${betLine(st.netSolo, settings.betting.weeklySoloProfitCap)}`,
+    `⚔️ ${T('Multiplayer profit', 'أرباح الألعاب الجماعية')}: ${betLine(st.netGroup, settings.betting.weeklyGroupProfitCap)}`,
     `🔄 ${T('Resets', 'يتجدد')} ${fmt.tsRel(usage.resetAt)}`,
   ].join('\n');
 

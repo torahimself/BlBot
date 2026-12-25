@@ -36,8 +36,8 @@ module.exports = {
         const bet = interaction.options.getInteger('bet') || 0; // 0 = free game
 
         if (isBet(bet)) {
-            const cap = await canBet([userId], bet);
-            if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang));
+            const cap = await canBet([userId], bet, 'house');
+            if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang, 'house'));
 
             // Take the bet up front, atomically (no check-then-deduct gap).
             const paid = await spendCoins(userId, bet);

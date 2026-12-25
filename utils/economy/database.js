@@ -169,15 +169,19 @@ db.serialize(() => {
         )
     `);
 
-    // Weekly NET betting result per user (wins minus losses).
-    db.run(`
-        CREATE TABLE IF NOT EXISTS bet_net (
-            userId TEXT,
-            week TEXT,
-            net INTEGER DEFAULT 0,
-            PRIMARY KEY (userId, week)
-        )
-    `);
+    // Weekly NET betting result per user (wins minus losses), one table per weekly
+    // limit: solo games (against the bot) and group games (against other members).
+    // The old bet_net table mixed both, so it is no longer used.
+    for (const table of ['bet_net_solo', 'bet_net_group']) {
+        db.run(`
+            CREATE TABLE IF NOT EXISTS ${table} (
+                userId TEXT,
+                week TEXT,
+                net INTEGER DEFAULT 0,
+                PRIMARY KEY (userId, week)
+            )
+        `);
+    }
 
     db.run(`
         CREATE TABLE IF NOT EXISTS event_state (

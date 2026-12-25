@@ -33,8 +33,8 @@ module.exports = {
     const guess = interaction.options.getInteger('guess');
 
     if (isBet(bet)) {
-      const cap = await canBet([userId], bet);
-      if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang));
+      const cap = await canBet([userId], bet, 'house');
+      if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang, 'house'));
 
       // Take the bet up front, atomically. (Checking the balance first and
       // deducting afterwards let two quick /dice commands spend the same coins.)
