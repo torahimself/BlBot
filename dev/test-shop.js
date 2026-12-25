@@ -74,7 +74,7 @@ const START = Date.parse('2026-11-07T00:00:00+03:00'), END = START + 5 * 8640000
   });
   await t('menus render: home, shop page, confirm page', async () => {
     let h = await menu.home('b'); eq(h.components[0].components.length, 3, 'three buttons (role, cosmetics, seasonal)'); eq(h.components[0].components[2].data.disabled, false, 'seasonal enabled');
-    const page = await menu.shopPage('b'); if (!page.embeds[0].data.fields.length) throw new Error('no items listed');
+    const page = await menu.shopPage('b'); if (!page.files.length && !(page.embeds[0].data.fields || []).length) throw new Error('no items listed');
     const sel = page.components[0].components[0]; eq(sel.options.some(o => o.data.value === 'title_leaf'), false, 'owned item not offered again');
     const cf = menu.confirmPage('b', s.items[1], 8000); eq(cf.components[0].components[0].data.disabled, false, 'can buy');
   });

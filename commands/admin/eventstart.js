@@ -1,5 +1,5 @@
 // /eventstart — staff start an event that is set to start by hand (settings: startAt: 'manual').
-// It runs durationDays from that moment; the shop set to 'event:<id>' opens with it.
+// It runs durationDays from that moment; the shop set to 'event:<id>' opens (and closes) with it.
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const events = require('../../utils/economy/engine/events.js');
 const eventStart = require('../../utils/economy/engine/eventStart.js');

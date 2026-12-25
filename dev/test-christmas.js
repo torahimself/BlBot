@@ -58,10 +58,12 @@ const SHOP_END = shop.windowOf(ws).endAt;
     assert.deepStrictEqual(WAITING, { phase: 'upcoming', shop: 'upcoming', known: false, shopKnown: false });
     assert(fs.existsSync(path.join(root, 'commands/admin/eventstart.js')));
   });
-  await t('dates: event 15 → 23 Dec (8 days), shop opens with it and stays open 3 more days', () => {
+  await t('dates: event 15 → 23 Dec (8 days), shop opens and closes together with it', () => {
     assert.strictEqual(new Date(START).toISOString(), '2026-12-14T21:00:00.000Z');
     assert.strictEqual(new Date(END).toISOString(), '2026-12-22T21:00:00.000Z');
-    assert.strictEqual(shop.windowOf(ws).startAt, START); assert.strictEqual(SHOP_END - END, 3 * 86400000);
+    assert.strictEqual(shop.windowOf(ws).startAt, START); assert.strictEqual(SHOP_END, END);
+    assert.strictEqual(shop.phase(START - 1), 'upcoming'); assert.strictEqual(shop.phase(START), 'open'); assert.strictEqual(shop.phase(END - 1), 'open'); assert.strictEqual(shop.phase(END), 'closed');
+    assert.strictEqual(shop.windowOf({ ...ws, durationDays: 11 }).endAt - START, 11 * 86400000, 'an own durationDays still wins');
     assert.strictEqual(events.phase(START - 1), 'upcoming'); assert.strictEqual(events.phase(START), 'active'); assert.strictEqual(events.phase(END), 'ended');
   });
   await t('the Christmas pictures are loaded from assests/backgrounds/ with the right unlocks', () => {
@@ -162,10 +164,48 @@ const SHOP_END = shop.windowOf(ws).endAt;
   });
   await t('the /buy page lists card stickers and the home screen names them', async () => {
     const h = await menu.home('S'); assert(/stickers/.test(JSON.stringify(h.embeds[0].data)), 'home mentions stickers');
-    const page = await menu.shopPage('S'); const names = page.embeds[0].data.fields.map(f => f.name);
-    assert(names.includes('🎁 Card stickers'), names.join(', '));
+    const page = await menu.shopPage('S');
+    if (R.available()) { assert.strictEqual(page.files.length, 1); assert.strictEqual(page.embeds[0].data.image.url, 'attachment://shop.webp'); assert(!page.embeds[0].data.fields, 'the gallery replaces the text list'); }
+    const real = R.available; R.available = () => false;
+    try { const text = await menu.shopPage('S'); const names = text.embeds[0].data.fields.map(f => f.name); assert(names.includes('🎁 Card stickers'), names.join(', ')); assert.strictEqual(text.files.length, 0); } finally { R.available = real; }
     const it = { customId: 'shop:buy:S:xm_x_gift', user: { id: 'S' }, edits: [], deferUpdate: async () => {}, editReply: async (o) => { it.edits.push(o); }, deferred: true };
     await menu.handle(it); assert(/Sticker/.test(it.edits[0].content), it.edits[0].content);
+  });
+  await t('every shop item of every season and every cosmetic has an Arabic explanation, and an Arabic name unless it is a title', () => {
+    const cosmetics = require(path.join(root, 'utils/ui/cosmetics.js'));
+    for (const i of [...Object.values(settings.seasonalShop.list).flatMap(s => s.items), ...cosmetics.CATALOG]) {
+      assert(/[\u0600-\u06FF]/.test(i.blurbAr || ''), 'blurbAr ' + i.id);
+      if (i.kind !== 'title') assert(/[\u0600-\u06FF]/.test(i.nameAr || ''), 'nameAr ' + i.id);
+    }
+  });
+  await t('the shop speaks the member\'s language: menu, item page, result lines, /gift and Customize names', async () => {
+    const i18n = require(path.join(root, 'utils/i18n.js')); await i18n.init(); await i18n.set('AR', 'ar'); await setBal('AR', 6000);
+    const mk = (customId, values) => { const it = { customId, values, user: { id: 'AR', username: 'ar' }, edits: [], deferUpdate: async () => {}, editReply: async (o) => { it.edits.push(o); }, deferred: true }; return it; };
+    const run = async (id, values) => { const it = mk(id, values); await menu.handle(it); return it.edits[0]; };
+    const opts = (await run('shop:ss:AR')).components[0].toJSON().components[0].options;
+    assert.strictEqual(opts.length, ws.items.length);
+    for (const o of opts) assert(!/[a-z]/i.test(o.label + o.description), `English left: ${o.label} / ${o.description}`);
+    const page = await run('shop:pick:AR', ['xm_theme_cane']);
+    assert.strictEqual(page.embeds[0].data.title, 'عصا الحلوى'); assert(!/[a-z]/i.test(page.embeds[0].data.description), page.embeds[0].data.description);
+    if (R.available()) assert.strictEqual(page.embeds[0].data.image.url, 'attachment://item.webp');
+    assert(/عصا الحلوى/.test((await run('shop:buy:AR:xm_theme_cane')).content));
+    for (const id of ['xm_theme_cane', 'xm_theme_pine']) { const c = (await run('shop:buy:AR:' + id)).content; assert(!/[a-z]/i.test(c), c); }
+    const got = []; await require(path.join(root, 'commands/economy/gift.js')).autocomplete({ user: { id: 'AR' }, options: { getSubcommand: () => 'buy', getFocused: () => 'candy' }, respond: async (c) => got.push(...c) });
+    assert.strictEqual(got.length, 1, 'the English name still finds it'); assert(/عصا الحلوى/.test(got[0].name));
+    assert.strictEqual(require(path.join(root, 'utils/economy/shopText.js')).labelOf(themes.themeOf('xm_cane'), 'en'), 'Candy Cane');
+  });
+  await t('every item that is on sale can be previewed, and its gallery fits one chat picture', async () => {
+    if (!R.available()) return;
+    const preview = require(path.join(root, 'utils/ui/shopPreview.js')), cosmetics = require(path.join(root, 'utils/ui/cosmetics.js')), pictures = require(path.join(root, 'utils/ui/pictureReplies.js'));
+    const data = await views.profileData('S'), look = await prefs.get('S');
+    for (const i of [...settings.seasonalShop.list['autumn-2026'].items, ...ws.items, ...cosmetics.CATALOG]) {
+      const buf = await preview.item(i, { who: { name: 'Fox', avatar: null }, data, prefs: look, lang: 'ar' });
+      assert(buf && buf.length > 3000, 'no preview for ' + i.id);
+    }
+    for (const lang of ['ar', 'en']) for (const p of [await menu.shopPage('S', '', Date.now(), lang), await menu.cosmeticsPage('S', '', lang)]) {
+      const pages = await pictures.splitPages(p.embeds[0].toJSON(), { lang, image: await R.canvas().loadImage(p.files[0].attachment) });
+      assert.strictEqual(pages.length, 1, `${lang}: ${pages.length} pages`);
+    }
   });
   await t('Customize → Stickers: pick a spot, put an owned sticker there, change size, remove; strangers cannot', async () => {
     const mk = (customId, values) => { const calls = []; const it = { customId, calls, values, user: { id: 'S', username: 's', displayAvatarURL: () => null }, member: null, isModalSubmit: () => false, isStringSelectMenu: () => !!values,

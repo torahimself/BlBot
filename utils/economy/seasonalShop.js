@@ -27,12 +27,13 @@ function init() {
 
 const cfg = () => settings.seasonalShop || { current: null, list: {} };
 const current = () => cfg().list[cfg().current] || null;
-// startAt: 'event:<id>' → the shop opens together with that event (handy when the event starts by hand).
+// startAt: 'event:<id>' → the shop opens together with that event (handy when the event starts by hand) and, unless it has
+// its own durationDays, closes together with it too.
 const windowOf = (s) => {
-  let startAt = Date.parse(s.startAt);
+  let startAt = Date.parse(s.startAt), eventEnd = null;
   const m = /^event:(.+)$/.exec(String(s.startAt || ''));
-  if (m) { const ev = settings.events.list[m[1]]; startAt = ev ? require('./engine/events.js').window(ev).startAt : NaN; }
-  return { startAt, endAt: startAt + s.durationDays * DAY };
+  if (m) { const ev = settings.events.list[m[1]]; const w = ev ? require('./engine/events.js').window(ev) : { startAt: NaN, endAt: NaN }; startAt = w.startAt; eventEnd = w.endAt; }
+  return { startAt, endAt: s.durationDays ? startAt + s.durationDays * DAY : eventEnd };
 };
 
 /** false while the shop waits for a hand-started event that hasn't begun (no date to show yet). */
@@ -81,12 +82,12 @@ async function buy(userId, itemId, now = Date.now()) {
   if (!item) return { ok: false, error: '❌ That item does not exist.' };
 
   return dbx.exclusive(`shop:${userId}`, async () => {
-    if ((await ownedIds(userId)).includes(item.id)) return { ok: false, error: `✅ You already own **${item.name}**.` };
+    if ((await ownedIds(userId)).includes(item.id)) return { ok: false, item, error: `✅ You already own **${item.name}**.` };
     const paid = await shopManager.spendCoins(userId, item.price);
-    if (!paid) return { ok: false, error: `❌ You need **${item.price.toLocaleString('en-US')}** coins for **${item.name}**. You have **${(await shopManager.getBalance(userId)).toLocaleString('en-US')}**.` };
+    if (!paid) return { ok: false, item, error: `❌ You need **${item.price.toLocaleString('en-US')}** coins for **${item.name}**. You have **${(await shopManager.getBalance(userId)).toLocaleString('en-US')}**.` };
     try {
       const r = await dbx.run('INSERT OR IGNORE INTO shop_purchases (userId, itemId, shopId, price, boughtAt) VALUES (?, ?, ?, ?, ?)', [userId, item.id, s.id, item.price, now]);
-      if (!r.changes) { await shopManager.updateBalance(userId, item.price); return { ok: false, error: `✅ You already own **${item.name}**.` }; }
+      if (!r.changes) { await shopManager.updateBalance(userId, item.price); return { ok: false, item, error: `✅ You already own **${item.name}**.` }; }
       if (item.kind === 'title') await dbx.run("INSERT OR IGNORE INTO titles (userId, titleId, category, earnedAt) VALUES (?, ?, 'event', ?)", [userId, titleIdOf(s, item), now]);
     } catch (err) {
       console.error('[Shop] purchase failed, refunding:', err);

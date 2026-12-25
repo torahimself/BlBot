@@ -152,9 +152,9 @@ async function render({ name, avatar, data, prefs, lang, format }) {
   const accent = themes.accentOf(prefs);
   const art = prefs.bg && backgrounds.byId(prefs.bg);
   const P = themes.palette(art ? { ...theme, dark: true } : theme, accent);        // pictures are always dark: keep the text white
-  const compact = prefs.layout === 'compact';
+  const compact = prefs.layout === 'compact', header = prefs.layout === 'header';   // 'header': only the top part (shop previews)
   const PAD = 26, L = PAD + 32, Rr = W - PAD - 32;
-  const H = compact ? 538 : 676;
+  const H = header ? 378 : compact ? 538 : 676;
 
   const { c, g } = R.newCard(W, H);
   if (!(art && await backgrounds.paint(g, W, H, prefs.bg, accent))) R.background(g, W, H, theme, accent);
@@ -176,7 +176,7 @@ async function render({ name, avatar, data, prefs, lang, format }) {
     if (!w) break;
     cx += w + 10;
   }
-  if (!m.chips.length) R.text(g, 'No titles yet — chat, hang out in voice and play!', tx, cyChip + 21, { size: 20, color: P.sub, baseline: 'middle', maxW: maxX - tx });
+  if (!m.chips.length) R.text(g, T('No titles yet — chat, hang out in voice and play!', 'لا توجد ألقاب بعد — اكتب وشارك في الصوت والعب!'), tx, cyChip + 21, { size: 20, color: P.sub, baseline: 'middle', maxW: maxX - tx });
 
   let rowY = cyChip + 58;
   if (prefs.about) {
@@ -229,9 +229,9 @@ async function render({ name, avatar, data, prefs, lang, format }) {
     { icon: '🏅', label: T('TITLES & BADGES', 'الألقاب والأوسمة'), value: fmt.num(m.titles.length), sub: m.featured ? T(`Top: ${m.featured.name}`, `الأبرز: ${m.featured.name}`) : T('None yet', 'لا يوجد بعد') },
     { icon: '⚡', label: T('ACTIVE BOOST', 'التعزيز الفعّال'), value: m.boost ? `×${m.boost.multiplier} ${m.boost.type === 'voice' ? T('Voice', 'صوت') : T('Typing', 'كتابة')}` : T('None', 'لا يوجد'), sub: m.boost ? leftText(m.boost.msLeft, T) : T('Potions drop while you chat', 'الجرعات تسقط أثناء الكلام') },
   ];
-  const rows = compact ? [row1] : [row1, row2];
+  const rows = header ? [] : compact ? [row1] : [row1, row2];
   for (let r = 0; r < rows.length; r++) for (let i = 0; i < 4; i++) await tile(g, L + i * (tw + gap), 366 + r * (th + rowGap), tw, th, rows[r][i], P, accent);
   return R.encode(c, format);
 }
 
-module.exports = { render, model, W };
+module.exports = { render, model, stickers, W };

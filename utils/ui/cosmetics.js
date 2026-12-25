@@ -104,7 +104,7 @@ function frameUnlocked(f, ctx = {}) {
   if (f.level) return (ctx.level || 0) >= f.level;
   return true;
 }
-const describeFrame = (f) => f.shop ? 'Cosmetics shop (/buy)' : f.level ? `Reach level ${f.level}` : 'Free';
+const describeFrame = (f, lang = 'en') => lang === 'ar' ? (f.shop ? 'متجر التجميل (/buy)' : f.level ? `الوصول للمستوى ${f.level}` : 'مجاني') : f.shop ? 'Cosmetics shop (/buy)' : f.level ? `Reach level ${f.level}` : 'Free';
 
 // Same outline as render.avatar(), just a little bigger.
 function shapePath(g, shape, cx, cy, r) {
@@ -171,20 +171,20 @@ function drawFrame(g, id, cx, cy, size, shape = 'circle', accent = '#ffffff') {
 
 // ── What /buy sells ──────────────────────────────────────────────────────────
 const CATALOG = [
-  { id: 'cos_theme_neon',  kind: 'theme', price: 7500, name: 'Neon Arcade',  emoji: '🕹️', blurb: 'Hot pink neon on a dark arcade grid.' },
-  { id: 'cos_theme_abyss', kind: 'theme', price: 7500, name: 'Abyss',        emoji: '🫧', blurb: 'Deep-sea blue with soft ripples.' },
-  { id: 'cos_theme_lava',  kind: 'theme', price: 7500, name: 'Lava Flow',    emoji: '🌋', blurb: 'Cracked black rock and glowing orange.' },
-  { id: 'cos_theme_ivory', kind: 'theme', price: 9000, name: 'Ivory & Gold', emoji: '🤍', blurb: 'A light, elegant cream card with gold.' },
-  { id: 'cos_theme_mint',  kind: 'theme', price: 9000, name: 'Mint Chip',    emoji: '🍃', blurb: 'A fresh light-green honeycomb card.' },
-  { id: 'cos_bg_aurora',   kind: 'background', price: 15000, name: 'Northern Lights', emoji: '🌌', blurb: 'Green and violet aurora over the mountains.' },
-  { id: 'cos_bg_dunes',    kind: 'background', price: 15000, name: 'Desert Night',    emoji: '🏜️', blurb: 'A crescent moon over golden dunes.' },
-  { id: 'cos_bg_circuit',  kind: 'background', price: 15000, name: 'Circuit Board',   emoji: '🔌', blurb: 'Glowing green traces and chips.' },
-  { id: 'cos_bg_koi',      kind: 'background', price: 18000, name: 'Koi Pond',        emoji: '🐟', blurb: 'Koi fish and lily pads in a calm pond.' },
-  { id: 'cos_frame_gold',  kind: 'frame', price: 12000, name: 'Gold Crown frame',  emoji: '👑', blurb: 'A gold ring around your picture, with a crown.' },
-  { id: 'cos_frame_neon',  kind: 'frame', price: 10000, name: 'Neon Glow frame',   emoji: '💡', blurb: 'A glowing ring in your accent colour.' },
-  { id: 'cos_frame_flame', kind: 'frame', price: 14000, name: 'Flames frame',      emoji: '🔥', blurb: 'Your picture, on fire.' },
-  { id: 'cos_frame_frost', kind: 'frame', price: 14000, name: 'Frost frame',       emoji: '❄️', blurb: 'An icy ring with snowflakes.' },
-  { id: 'cos_frame_holo',  kind: 'frame', price: 20000, name: 'Holographic frame', emoji: '🌈', blurb: 'A shimmering rainbow ring — the rarest frame.' },
+  { id: 'cos_theme_neon',  kind: 'theme', price: 7500, name: 'Neon Arcade',  emoji: '🕹️', blurb: 'Hot pink neon on a dark arcade grid.', nameAr: 'أركيد النيون', blurbAr: 'وردي نيون صارخ على شبكة أركيد داكنة.' },
+  { id: 'cos_theme_abyss', kind: 'theme', price: 7500, name: 'Abyss',        emoji: '🫧', blurb: 'Deep-sea blue with soft ripples.', nameAr: 'الأعماق', blurbAr: 'أزرق أعماق البحر مع تموجات ناعمة.' },
+  { id: 'cos_theme_lava',  kind: 'theme', price: 7500, name: 'Lava Flow',    emoji: '🌋', blurb: 'Cracked black rock and glowing orange.', nameAr: 'تدفق الحمم', blurbAr: 'صخر أسود متشقق وبرتقالي متوهج.' },
+  { id: 'cos_theme_ivory', kind: 'theme', price: 9000, name: 'Ivory & Gold', emoji: '🤍', blurb: 'A light, elegant cream card with gold.', nameAr: 'عاجي وذهبي', blurbAr: 'بطاقة كريمية فاتحة وأنيقة مع الذهبي.' },
+  { id: 'cos_theme_mint',  kind: 'theme', price: 9000, name: 'Mint Chip',    emoji: '🍃', blurb: 'A fresh light-green honeycomb card.', nameAr: 'نعناع', blurbAr: 'بطاقة خضراء فاتحة ومنعشة بنقشة خلية النحل.' },
+  { id: 'cos_bg_aurora',   kind: 'background', price: 15000, name: 'Northern Lights', emoji: '🌌', blurb: 'Green and violet aurora over the mountains.', nameAr: 'الشفق القطبي', blurbAr: 'شفق أخضر وبنفسجي فوق الجبال.' },
+  { id: 'cos_bg_dunes',    kind: 'background', price: 15000, name: 'Desert Night',    emoji: '🏜️', blurb: 'A crescent moon over golden dunes.', nameAr: 'ليل الصحراء', blurbAr: 'هلال فوق كثبان ذهبية.' },
+  { id: 'cos_bg_circuit',  kind: 'background', price: 15000, name: 'Circuit Board',   emoji: '🔌', blurb: 'Glowing green traces and chips.', nameAr: 'لوحة إلكترونية', blurbAr: 'مسارات خضراء متوهجة وشرائح إلكترونية.' },
+  { id: 'cos_bg_koi',      kind: 'background', price: 18000, name: 'Koi Pond',        emoji: '🐟', blurb: 'Koi fish and lily pads in a calm pond.', nameAr: 'بركة الكوي', blurbAr: 'أسماك كوي وأوراق زنبق في بركة هادئة.' },
+  { id: 'cos_frame_gold',  kind: 'frame', price: 12000, name: 'Gold Crown frame',  emoji: '👑', blurb: 'A gold ring around your picture, with a crown.', nameAr: 'إطار التاج الذهبي', blurbAr: 'حلقة ذهبية حول صورتك مع تاج.' },
+  { id: 'cos_frame_neon',  kind: 'frame', price: 10000, name: 'Neon Glow frame',   emoji: '💡', blurb: 'A glowing ring in your accent colour.', nameAr: 'إطار النيون', blurbAr: 'حلقة متوهجة بلونك المميز.' },
+  { id: 'cos_frame_flame', kind: 'frame', price: 14000, name: 'Flames frame',      emoji: '🔥', blurb: 'Your picture, on fire.', nameAr: 'إطار اللهب', blurbAr: 'صورتك مشتعلة بالنار.' },
+  { id: 'cos_frame_frost', kind: 'frame', price: 14000, name: 'Frost frame',       emoji: '❄️', blurb: 'An icy ring with snowflakes.', nameAr: 'إطار الصقيع', blurbAr: 'حلقة جليدية مع ندف ثلج.' },
+  { id: 'cos_frame_holo',  kind: 'frame', price: 20000, name: 'Holographic frame', emoji: '🌈', blurb: 'A shimmering rainbow ring — the rarest frame.', nameAr: 'إطار الهولوغرام', blurbAr: 'حلقة لامعة بألوان قوس قزح، أندر إطار.' },
 ];
 const catalogItem = (id) => CATALOG.find(i => i.id === id) || null;
 

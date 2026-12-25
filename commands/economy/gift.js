@@ -18,6 +18,8 @@ const HOW_AR = {
     extra: 'يمكنه وضعه من **/profile ← تخصيص ← الملصق**.',
 };
 const i18n = require('../../utils/i18n.js');
+const shopText = require('../../utils/economy/shopText.js');
+const kindOf = (lang, k) => (lang === 'ar' ? gifting.KIND_LABEL_AR : gifting.KIND_LABEL)[k] || k;
 // Arabic for gifting.js's English error lines.
 function errAr(lang, m) {
     if (lang !== 'ar' || !m) return m;
@@ -34,6 +36,7 @@ function errAr(lang, m) {
         [/^⚠️ Something went wrong — you were not charged\.$/, '⚠️ حدث خطأ — لم يتم خصم أي شيء.'],
         [/^❌ Pick one of your shop items from the list\.$/, '❌ اختر أحد عناصرك من القائمة.'],
         [/^❌ You don't own (.+)\.$/, '❌ أنت لا تملك $1.'],
+        [/^🔒 (\*\*.+\*\*) is closed, so this item can't be bought right now — but its owner can still give theirs away\.$/, '🔒 $1 مغلق، فلا يمكن شراء هذا العنصر الآن، لكن من يملكه يستطيع إهداءه.'],
         [/^⚠️ Nothing was moved — please try again\.$/, '⚠️ لم يتم نقل أي شيء — حاول مرة أخرى.'],
     ];
     for (const [re, ar] of table) if (re.test(m)) return m.replace(re, ar);
@@ -59,7 +62,7 @@ module.exports = {
     async autocomplete(interaction) {
         const sub = interaction.options.getSubcommand(false);
         const q = String(interaction.options.getFocused() || '').toLowerCase();
-        const T = i18n.T(i18n.of(interaction));
+        const lang = i18n.of(interaction), T = i18n.T(lang);
         let choices = [];
         if (sub === 'potion') {
             const pots = await gifting.myPotions(interaction.user.id);
@@ -67,12 +70,12 @@ module.exports = {
             if (!choices.length) choices = [{ name: T('You have no potions to give', 'ليس لديك جرعات لإهدائها'), value: 'none' }];
         } else if (sub === 'buy') {
             const owned = new Set(await gifting.giftableOwned(interaction.user.id).then(l => l.map(i => i.id)).catch(() => []));
-            choices = gifting.buyableItems().map(i => ({ name: `${i.name} — ${num(i.price)} ${T('coins', 'عملة')} (${gifting.KIND_LABEL[i.kind] || i.kind})${owned.has(i.id) ? T(' · you own one', ' · تملك واحدًا') : ''}`, value: i.id }));
+            choices = gifting.buyableItems().map(i => ({ alt: i.name, name: `${shopText.nameOf(i, lang)} — ${num(i.price)} ${T('coins', 'عملة')} (${kindOf(lang, i.kind)})${owned.has(i.id) ? T(' · you own one', ' · تملك واحدًا') : ''}`, value: i.id }));
         } else if (sub === 'give') {
-            choices = (await gifting.giftableOwned(interaction.user.id)).map(i => ({ name: `${i.name} (${gifting.KIND_LABEL[i.kind] || i.kind})`, value: i.id }));
+            choices = (await gifting.giftableOwned(interaction.user.id)).map(i => ({ alt: i.name, name: `${shopText.nameOf(i, lang)} (${kindOf(lang, i.kind)})`, value: i.id }));
             if (!choices.length) choices = [{ name: T('You have no shop items to give — try /gift buy', 'ليس لديك عناصر لإهدائها — جرّب /gift buy'), value: 'none' }];
         }
-        choices = choices.filter(c => c.value === 'none' || c.name.toLowerCase().includes(q)).slice(0, 25).map(c => ({ name: c.name.slice(0, 100), value: c.value }));
+        choices = choices.filter(c => c.value === 'none' || `${c.name} ${c.alt || ''}`.toLowerCase().includes(q)).slice(0, 25).map(c => ({ name: c.name.slice(0, 100), value: c.value }));
         await interaction.respond(choices);
     },
 
@@ -88,18 +91,18 @@ module.exports = {
 
         if (sub === 'potion') {
             const r = await gifting.giftPotion(from.id, to, interaction.options.getString('potion'));
-            if (!r.ok) return interaction.editReply({ content: errAr(lang, r.error), allowedMentions: { parse: [] } });
+            if (!r.ok) return interaction.editReply({ content: errAr(lang, shopText.localise(r.error, r.item, lang)), allowedMentions: { parse: [] } });
             return interaction.editReply({ content: T(`🎁 ${from} gave ${to} a **${r.label}** potion! Use it from **/inventory**.`, `🎁 ${from} أهدى ${to} جرعة **${r.label}**! استخدمها من **/inventory**.`), allowedMentions: mentions });
         }
         if (sub === 'buy') {
             const r = await gifting.buyFor(from.id, to, interaction.options.getString('item'));
-            if (!r.ok) return interaction.editReply({ content: errAr(lang, r.error), allowedMentions: { parse: [] } });
-            return interaction.editReply({ content: T(`🎁 ${from} bought ${to} ${plainEmoji(r.item.emoji)}**${r.item.name}**! ${HOW[r.item.kind] || ''}\n-# ${from.username} paid ${num(r.item.price)} coins · they have ${num(r.balance)} left`, `🎁 ${from} اشترى لـ ${to} ${plainEmoji(r.item.emoji)}**${r.item.name}**! ${HOW_AR[r.item.kind] || ''}\n-# دفع ${from.username} ${num(r.item.price)} عملة · تبقّى لديه ${num(r.balance)}`), allowedMentions: mentions });
+            if (!r.ok) return interaction.editReply({ content: errAr(lang, shopText.localise(r.error, r.item, lang)), allowedMentions: { parse: [] } });
+            return interaction.editReply({ content: T(`🎁 ${from} bought ${to} ${plainEmoji(r.item.emoji)}**${shopText.nameOf(r.item, lang)}**! ${HOW[r.item.kind] || ''}\n-# ${from.username} paid ${num(r.item.price)} coins · they have ${num(r.balance)} left`, `🎁 ${from} اشترى لـ ${to} ${plainEmoji(r.item.emoji)}**${shopText.nameOf(r.item, lang)}**! ${HOW_AR[r.item.kind] || ''}\n-# دفع ${from.username} ${num(r.item.price)} عملة · تبقّى لديه ${num(r.balance)}`), allowedMentions: mentions });
         }
         if (sub === 'give') {
             const r = await gifting.giveOwned(from.id, to, interaction.options.getString('item'));
-            if (!r.ok) return interaction.editReply({ content: errAr(lang, r.error), allowedMentions: { parse: [] } });
-            return interaction.editReply({ content: T(`🎁 ${from} gave ${to} their ${plainEmoji(r.item.emoji)}**${r.item.name}**! ${HOW[r.item.kind] || ''}`, `🎁 ${from} أعطى ${to} ${plainEmoji(r.item.emoji)}**${r.item.name}** الخاص به! ${HOW_AR[r.item.kind] || ''}`), allowedMentions: mentions });
+            if (!r.ok) return interaction.editReply({ content: errAr(lang, shopText.localise(r.error, r.item, lang)), allowedMentions: { parse: [] } });
+            return interaction.editReply({ content: T(`🎁 ${from} gave ${to} their ${plainEmoji(r.item.emoji)}**${shopText.nameOf(r.item, lang)}**! ${HOW[r.item.kind] || ''}`, `🎁 ${from} أعطى ${to} ${plainEmoji(r.item.emoji)}**${shopText.nameOf(r.item, lang)}** الخاص به! ${HOW_AR[r.item.kind] || ''}`), allowedMentions: mentions });
         }
     },
 };

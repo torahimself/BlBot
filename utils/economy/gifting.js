@@ -33,6 +33,7 @@ function init() {
 
 const num = (n) => Number(n).toLocaleString('en-US');
 const KIND_LABEL = { title: 'title', theme: 'card colour', background: 'card background', frame: 'avatar frame', extra: 'card sticker' };
+const KIND_LABEL_AR = { title: 'لقب', theme: 'لون بطاقة', background: 'خلفية بطاقة', frame: 'إطار صورة', extra: 'ملصق بطاقة' };
 
 /**
  * Every shop item that exists, wherever it comes from. → { item, shopId, buyable, why, titleId }
@@ -110,12 +111,12 @@ async function buyFor(fromId, toUser, itemId, now = Date.now()) {
   const toId = toUser.id;
   // Same queue key as the seasonal shop's own buy(), so a gift and a purchase for the same member never race.
   return dbx.exclusive(`shop:${toId}`, async () => {
-    if ((await seasonal.ownedIds(toId)).includes(item.id)) return { ok: false, error: `✅ <@${toId}> already owns **${item.name}**.` };
+    if ((await seasonal.ownedIds(toId)).includes(item.id)) return { ok: false, item, error: `✅ <@${toId}> already owns **${item.name}**.` };
     const paid = await shopManager.spendCoins(fromId, item.price);
-    if (!paid) return { ok: false, error: `❌ You need **${num(item.price)}** coins for **${item.name}**. You have **${num(await shopManager.getBalance(fromId))}**.` };
+    if (!paid) return { ok: false, item, error: `❌ You need **${num(item.price)}** coins for **${item.name}**. You have **${num(await shopManager.getBalance(fromId))}**.` };
     try {
       const r = await dbx.run('INSERT OR IGNORE INTO shop_purchases (userId, itemId, shopId, price, boughtAt) VALUES (?, ?, ?, ?, ?)', [toId, item.id, f.shopId, item.price, now]);
-      if (!r.changes) { await shopManager.updateBalance(fromId, item.price); return { ok: false, error: `✅ <@${toId}> already owns **${item.name}**. You were not charged.` }; }
+      if (!r.changes) { await shopManager.updateBalance(fromId, item.price); return { ok: false, item, error: `✅ <@${toId}> already owns **${item.name}**. You were not charged.` }; }
       if (f.titleId) await dbx.run("INSERT OR IGNORE INTO titles (userId, titleId, category, earnedAt) VALUES (?, ?, 'event', ?)", [toId, f.titleId, now]);
     } catch (err) {
       console.error('[Gift] buy failed, refunding:', err);
@@ -139,8 +140,8 @@ async function giveOwned(fromId, toUser, itemId) {
   const [a, b] = [fromId, toId].sort();
   return dbx.exclusive(`shop:${a}`, () => dbx.exclusive(`shop:${b}`, async () => {
     const mine = await seasonal.ownedIds(fromId);
-    if (!mine.includes(item.id)) return { ok: false, error: `❌ You don't own **${item.name}**.` };
-    if ((await seasonal.ownedIds(toId)).includes(item.id)) return { ok: false, error: `✅ <@${toId}> already owns **${item.name}**.` };
+    if (!mine.includes(item.id)) return { ok: false, item, error: `❌ You don't own **${item.name}**.` };
+    if ((await seasonal.ownedIds(toId)).includes(item.id)) return { ok: false, item, error: `✅ <@${toId}> already owns **${item.name}**.` };
     const L = dbx.lit, it = L(item.id), from = L(fromId), to = L(toId);
     // One transaction: the move only happens if the giver still has it AND the receiver doesn't.
     let sql =
@@ -186,5 +187,5 @@ async function giftableOwned(userId) {
 
 module.exports = {
   init, findItem, buyableItems, giftableOwned, myPotions, potionLabel,
-  giftPotion, buyFor, giveOwned, KIND_LABEL,
+  giftPotion, buyFor, giveOwned, KIND_LABEL, KIND_LABEL_AR,
 };

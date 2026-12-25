@@ -7,7 +7,7 @@
 
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
-  StringSelectMenuBuilder, StringSelectMenuOptionBuilder,
+  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, AttachmentBuilder,
 } = require('discord.js');
 const seasonal = require('./seasonalShop');
 const icons = require('../ui/icons.js');
@@ -17,6 +17,8 @@ const shopManager = require('./shopManager');
 const cosmetics = require('../ui/cosmetics');
 const dbx = require('./engine/dbx');
 const i18n = require('../i18n.js');
+const { nameOf, blurbOf, localise } = require('./shopText');
+const preview = require('../ui/shopPreview');
 const L = (userId, lang) => lang || i18n.of(userId);
 
 // Arabic for the shop's English result lines (from here and seasonalShop.buy).
@@ -29,6 +31,13 @@ function msgAr(lang, m) {
     .replace(/^✅ You already own (.+)\.$/, '✅ أنت تملك $1 بالفعل.')
     .replace(/^❌ You need (\*\*[\d,]+\*\*) coins for (.+)\. You have (\*\*[\d,]+\*\*)\.$/, '❌ تحتاج $1 عملة لشراء $2. لديك $3.')
     .replace(/^⚠️ Something went wrong — you were not charged\.$/, '⚠️ حدث خطأ — لم يتم خصم أي شيء.');
+}
+
+// An embed's picture: { files, attachments } for the message, and the embed shows it. Without a picture the old one is removed.
+function withPicture(embed, buf, name) {
+  if (!buf) return { files: [], attachments: [] };
+  embed.setImage(`attachment://${name}`);
+  return { files: [new AttachmentBuilder(buf, { name })], attachments: [] };
 }
 
 const EPHEMERAL = 64;
@@ -82,7 +91,7 @@ async function home(userId, now = Date.now(), lang = null) {
     new ButtonBuilder().setCustomId(`shop:cos:${userId}`).setLabel(T('Cosmetics', 'التجميل')).setEmoji('🎨').setStyle(ButtonStyle.Primary),
     withEmoji(new ButtonBuilder().setCustomId(`shop:ss:${userId}`).setLabel(ssLabel.slice(0, 80)).setStyle(ButtonStyle.Success).setDisabled(ssDisabled), s ? s.emoji : null),
   );
-  return { content: '', embeds: [embed], components: [row], allowedMentions: { parse: [] } };
+  return { content: '', embeds: [embed], components: [row], files: [], attachments: [], allowedMentions: { parse: [] } };
 }
 
 /** The seasonal shop page. `note` = a line shown on top (e.g. "✅ bought …"). */
@@ -95,23 +104,24 @@ async function shopPage(userId, note = '', now = Date.now(), lang = null) {
   const bal = await shopManager.getBalance(userId);
   const end = Math.floor(seasonal.windowOf(s).endAt / 1000);
   const embed = new EmbedBuilder().setColor(0xE67E22).setTitle(`${em(s.emoji)}${(lang === 'ar' && s.nameAr) || s.name}`.trim())
-    .setDescription(T(`💰 Your coins: **${num(bal)}** · closes <t:${end}:R>\nWhat you buy stays yours **forever**, even after the shop closes. Colours, backgrounds and stickers are picked in **/profile → Customize**; titles show next to your name.`,
-      `💰 عملاتك: **${num(bal)}** · يغلق <t:${end}:R>\nما تشتريه يبقى لك **للأبد** حتى بعد إغلاق المتجر. الألوان والخلفيات والملصقات تختارها من **/profile ← تخصيص**، والألقاب تظهر بجانب اسمك.`));
-  for (const kind of Object.keys(KIND)) {
+    .setDescription(T(`💰 Your coins: **${num(bal)}** · closes <t:${end}:R>\nYours **forever**. Choose an item to see it on your card first.`,
+      `💰 عملاتك: **${num(bal)}** · يغلق <t:${end}:R>\nما تشتريه يبقى لك **للأبد**. اختر عنصرًا لتشاهده على بطاقتك أولًا.`));
+  const picture = withPicture(embed, await preview.gallery(s.items, owned, lang), 'shop.webp');
+  if (!picture.files.length) for (const kind of Object.keys(KIND)) {      // no picture: list everything as text
     const items = s.items.filter(i => i.kind === kind);
     if (!items.length) continue;
-    embed.addFields({ name: kindName(kind, lang, KIND), value: items.map(i => `${owned.has(i.id) ? '✅ ' : em(i.emoji)}**${i.name}** — ${owned.has(i.id) ? T('owned', 'مملوك') : num(i.price) + T(' coins', ' عملة')}\n-# ${i.blurb}`).join('\n').slice(0, 1024) });
+    embed.addFields({ name: kindName(kind, lang, KIND), value: items.map(i => `${owned.has(i.id) ? '✅ ' : em(i.emoji)}**${nameOf(i, lang)}** — ${owned.has(i.id) ? T('owned', 'مملوك') : num(i.price) + T(' coins', ' عملة')}\n-# ${blurbOf(i, lang)}`).join('\n').slice(0, 1024) });
   }
   const buyable = s.items.filter(i => !owned.has(i.id));
   const components = [];
   if (buyable.length) {
     components.push(new ActionRowBuilder().addComponents(
-      new StringSelectMenuBuilder().setCustomId(`shop:pick:${userId}`).setPlaceholder(T('Choose an item to buy…', 'اختر عنصرًا لشرائه…'))
-        .addOptions(buyable.slice(0, 25).map(i => withEmoji(new StringSelectMenuOptionBuilder().setLabel(`${i.name} — ${num(i.price)}`.slice(0, 100)).setValue(i.id), i.emoji).setDescription(`${kindName(i.kind, lang, KIND).replace(/^\S+\s/, '')}: ${i.blurb}`.slice(0, 100)))),
+      new StringSelectMenuBuilder().setCustomId(`shop:pick:${userId}`).setPlaceholder(T('Choose an item to see it and buy it…', 'اختر عنصرًا لتشاهده وتشتريه…'))
+        .addOptions(buyable.slice(0, 25).map(i => withEmoji(new StringSelectMenuOptionBuilder().setLabel(`${nameOf(i, lang)} — ${num(i.price)}`.slice(0, 100)).setValue(i.id), i.emoji).setDescription(`${kindName(i.kind, lang, KIND).replace(/^\S+\s/, '')}: ${blurbOf(i, lang)}`.slice(0, 100)))),
     ));
   } else embed.setFooter({ text: T('You own everything in this shop! 🎉', 'تملك كل شيء في هذا المتجر! 🎉') });
   components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`shop:home:${userId}`).setLabel(T('Back', 'رجوع')).setEmoji('⬅️').setStyle(ButtonStyle.Secondary)));
-  return { content: note, embeds: [embed], components, allowedMentions: { parse: [] } };
+  return { content: note, embeds: [embed], components, ...picture, allowedMentions: { parse: [] } };
 }
 
 // ── 🎨 Cosmetics (permanent) ─────────────────────────────────────────────────
@@ -123,22 +133,23 @@ async function cosmeticsPage(userId, note = '', lang = null) {
   const owned = new Set(await seasonal.ownedIds(userId));
   const bal = await shopManager.getBalance(userId);
   const embed = new EmbedBuilder().setColor(0x9B59B6).setTitle(T('🎨 Cosmetics', '🎨 التجميل'))
-    .setDescription(T(`💰 Your coins: **${num(bal)}**\nAlways on sale, and yours **forever**. Equip them in **/profile → Customize** (frames: **Avatar & frame**).\n🎁 Want to treat a friend? Use **/gift buy**.`,
-      `💰 عملاتك: **${num(bal)}**\nمعروضة دائمًا، وتبقى لك **للأبد**. استخدمها من **/profile ← تخصيص** (الإطارات: **الصورة والإطار**).\n🎁 تريد إهداء صديق؟ استخدم **/gift buy**.`));
-  for (const kind of Object.keys(COS_KIND)) {
+    .setDescription(T(`💰 Your coins: **${num(bal)}**\nYours **forever**. Choose an item to see it on your card first.\n🎁 For a friend: **/gift buy**`,
+      `💰 عملاتك: **${num(bal)}**\nتبقى لك **للأبد**. اختر عنصرًا لتشاهده على بطاقتك أولًا.\n🎁 لإهداء صديق: **/gift buy**`));
+  const picture = withPicture(embed, await preview.gallery(cosmetics.CATALOG, owned, lang), 'shop.webp');
+  if (!picture.files.length) for (const kind of Object.keys(COS_KIND)) {      // no picture: list everything as text
     const items = cosmetics.CATALOG.filter(i => i.kind === kind);
-    if (items.length) embed.addFields({ name: kindName(kind, lang, COS_KIND), value: items.map(i => `${owned.has(i.id) ? '✅ ' : i.emoji + ' '}**${i.name}** — ${owned.has(i.id) ? T('owned', 'مملوك') : num(i.price) + T(' coins', ' عملة')}\n-# ${i.blurb}`).join('\n').slice(0, 1024) });
+    if (items.length) embed.addFields({ name: kindName(kind, lang, COS_KIND), value: items.map(i => `${owned.has(i.id) ? '✅ ' : i.emoji + ' '}**${nameOf(i, lang)}** — ${owned.has(i.id) ? T('owned', 'مملوك') : num(i.price) + T(' coins', ' عملة')}\n-# ${blurbOf(i, lang)}`).join('\n').slice(0, 1024) });
   }
   const buyable = cosmetics.CATALOG.filter(i => !owned.has(i.id));
   const components = [];
   if (buyable.length) {
     components.push(new ActionRowBuilder().addComponents(
-      new StringSelectMenuBuilder().setCustomId(`shop:cpick:${userId}`).setPlaceholder(T('Choose an item to buy…', 'اختر عنصرًا لشرائه…'))
-        .addOptions(buyable.slice(0, 25).map(i => new StringSelectMenuOptionBuilder().setLabel(`${i.name} — ${num(i.price)}`.slice(0, 100)).setValue(i.id).setEmoji(i.emoji).setDescription(`${kindName(i.kind, lang, COS_KIND).replace(/^\S+\s/, '')}: ${i.blurb}`.slice(0, 100)))),
+      new StringSelectMenuBuilder().setCustomId(`shop:cpick:${userId}`).setPlaceholder(T('Choose an item to see it and buy it…', 'اختر عنصرًا لتشاهده وتشتريه…'))
+        .addOptions(buyable.slice(0, 25).map(i => new StringSelectMenuOptionBuilder().setLabel(`${nameOf(i, lang)} — ${num(i.price)}`.slice(0, 100)).setValue(i.id).setEmoji(i.emoji).setDescription(`${kindName(i.kind, lang, COS_KIND).replace(/^\S+\s/, '')}: ${blurbOf(i, lang)}`.slice(0, 100)))),
     ));
   } else embed.setFooter({ text: T('You own every cosmetic! 🎉', 'تملك كل عناصر التجميل! 🎉') });
   components.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`shop:home:${userId}`).setLabel(T('Back', 'رجوع')).setEmoji('⬅️').setStyle(ButtonStyle.Secondary)));
-  return { content: note, embeds: [embed], components, allowedMentions: { parse: [] } };
+  return { content: note, embeds: [embed], components, ...picture, allowedMentions: { parse: [] } };
 }
 
 /** Buys a permanent cosmetic. Coins are taken atomically first and handed back if the insert fails. */
@@ -147,12 +158,12 @@ async function buyCosmetic(userId, itemId, now = Date.now()) {
   const item = cosmetics.catalogItem(itemId);
   if (!item) return { ok: false, error: '❌ That item does not exist.' };
   return dbx.exclusive(`shop:${userId}`, async () => {
-    if ((await seasonal.ownedIds(userId)).includes(item.id)) return { ok: false, error: `✅ You already own **${item.name}**.` };
+    if ((await seasonal.ownedIds(userId)).includes(item.id)) return { ok: false, item, error: `✅ You already own **${item.name}**.` };
     const paid = await shopManager.spendCoins(userId, item.price);
-    if (!paid) return { ok: false, error: `❌ You need **${num(item.price)}** coins for **${item.name}**. You have **${num(await shopManager.getBalance(userId))}**.` };
+    if (!paid) return { ok: false, item, error: `❌ You need **${num(item.price)}** coins for **${item.name}**. You have **${num(await shopManager.getBalance(userId))}**.` };
     try {
       const r = await dbx.run('INSERT OR IGNORE INTO shop_purchases (userId, itemId, shopId, price, boughtAt) VALUES (?, ?, ?, ?, ?)', [userId, item.id, 'cosmetics', item.price, now]);
-      if (!r.changes) { await shopManager.updateBalance(userId, item.price); return { ok: false, error: `✅ You already own **${item.name}**.` }; }
+      if (!r.changes) { await shopManager.updateBalance(userId, item.price); return { ok: false, item, error: `✅ You already own **${item.name}**.` }; }
     } catch (err) {
       console.error('[Shop] cosmetic purchase failed, refunding:', err);
       await shopManager.updateBalance(userId, item.price);
@@ -162,14 +173,15 @@ async function buyCosmetic(userId, itemId, now = Date.now()) {
   });
 }
 
-function confirmPage(userId, item, bal, buyAction = 'buy', backAction = 'ss', lang = null) {
+/** One item before paying. `picture` = how it looks on this member (ui/shopPreview.js), or null. */
+function confirmPage(userId, item, bal, buyAction = 'buy', backAction = 'ss', lang = null, picture = null) {
   lang = L(userId, lang); const T = i18n.T(lang);
   const can = bal >= item.price;
-  const embed = new EmbedBuilder().setColor(can ? 0x57F287 : 0xED4245).setTitle(`${em(item.emoji)}${item.name}`.trim())
-    .setDescription(T(`${item.blurb}\n\n**Price:** ${num(item.price)} coins\n**Your coins:** ${num(bal)}${can ? '' : '\n\n❌ You do not have enough coins.'}`,
-      `${item.blurb}\n\n**السعر:** ${num(item.price)} عملة\n**عملاتك:** ${num(bal)}${can ? '' : '\n\n❌ ليس لديك عملات كافية.'}`));
+  const embed = new EmbedBuilder().setColor(can ? 0x57F287 : 0xED4245).setTitle(`${em(item.emoji)}${nameOf(item, lang)}`.trim())
+    .setDescription(T(`${blurbOf(item, lang)}\n**Price:** ${num(item.price)} coins · **Your coins:** ${num(bal)}${can ? '' : '\n❌ You do not have enough coins.'}`,
+      `${blurbOf(item, lang)}\n**السعر:** ${num(item.price)} عملة · **عملاتك:** ${num(bal)}${can ? '' : '\n❌ ليس لديك عملات كافية.'}`));
   return {
-    content: '', embeds: [embed], allowedMentions: { parse: [] },
+    content: '', embeds: [embed], ...withPicture(embed, picture, 'item.webp'), allowedMentions: { parse: [] },
     components: [new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`shop:${buyAction}:${userId}:${item.id}`).setLabel(T(`Buy for ${num(item.price)}`, `شراء بـ ${num(item.price)}`)).setStyle(ButtonStyle.Success).setDisabled(!can),
       new ButtonBuilder().setCustomId(`shop:${backAction}:${userId}`).setLabel(T('Cancel', 'إلغاء')).setStyle(ButtonStyle.Secondary),
@@ -180,13 +192,22 @@ function confirmPage(userId, item, bal, buyAction = 'buy', backAction = 'ss', la
 const HOW_TO_USE_AR = { title: 'يظهر الآن بجانب اسمك — اختر الألقاب المعروضة من **/profile ← تخصيص**.', theme: 'استخدمه من **/profile ← تخصيص ← الثيم**.', background: 'استخدمها من **/profile ← تخصيص ← الخلفية**.', extra: 'ضعه على بطاقتك من **/profile ← تخصيص ← الملصق**.', frame: 'استخدمه من **/profile ← تخصيص ← الصورة والإطار**.' };
 const HOW_TO_USE = { title: 'It now shows next to your name — pick which titles to display in **/profile → Customize**.', theme: 'Equip it in **/profile → Customize → Theme**.', background: 'Equip it in **/profile → Customize → Background**.', extra: 'Wear it on your card in **/profile → Customize → Sticker**.', frame: 'Equip it in **/profile → Customize → Avatar & frame**.' };
 
+/** The item drawn on this member's own card or avatar. Never throws: null = no picture. */
+async function previewFor(interaction, item, lang) {
+  try {
+    const customize = require('../ui/customize'), who = customize.whoIs(interaction), userId = interaction.user.id;
+    const [avatar, data, prefs] = await Promise.all([customize.avatarFor(who.avatarUrl), require('./engine/views').profileData(userId), require('../ui/prefs').get(userId)]);
+    return await preview.item(item, { who: { name: who.name, avatar }, data, prefs, lang });
+  } catch (err) { console.error('[Shop] item preview failed:', err.message); return null; }
+}
+
 /** Handles every "shop:" interaction. Returns true when it was ours. Never throws. */
 async function handle(interaction) {
   const id = String(interaction.customId || '');
   if (!id.startsWith('shop:')) return false;
   const [, action, ownerId, itemId] = id.split(':');
   const lang = i18n.of(interaction); const T = i18n.T(lang);
-  const bought = (item) => T(`✅ You bought **${item.name}**! ${HOW_TO_USE[item.kind]}`, `✅ اشتريت **${item.name}**! ${HOW_TO_USE_AR[item.kind] || ''}`);
+  const bought = (item) => T(`✅ You bought **${nameOf(item, lang)}**! ${HOW_TO_USE[item.kind]}`, `✅ اشتريت **${nameOf(item, lang)}**! ${HOW_TO_USE_AR[item.kind] || ''}`);
   try {
     if (interaction.user.id !== ownerId) { await interaction.reply({ content: T('❌ This is not your menu — use **/buy**.', '❌ هذه ليست قائمتك — استخدم **/buy**.'), flags: EPHEMERAL }); return true; }
     if (action === 'role') { await interaction.showModal(roleModal(lang)); return true; }      // a form must be the immediate response
@@ -198,24 +219,24 @@ async function handle(interaction) {
       const s = seasonal.current();
       const item = s && s.items.find(i => i.id === interaction.values[0]);
       if (!item || seasonal.phase(Date.now(), s) !== 'open') return void await interaction.editReply(await shopPage(ownerId, '🔒 The seasonal shop is closed.', Date.now(), lang)), true;
-      await interaction.editReply(confirmPage(ownerId, item, await shopManager.getBalance(ownerId), 'buy', 'ss', lang));
+      await interaction.editReply(confirmPage(ownerId, item, await shopManager.getBalance(ownerId), 'buy', 'ss', lang, await previewFor(interaction, item, lang)));
       return true;
     }
     if (action === 'cos') return void await interaction.editReply(await cosmeticsPage(ownerId, '', lang)), true;
     if (action === 'cpick') {
       const item = cosmetics.catalogItem(interaction.values[0]);
       if (!item) return void await interaction.editReply(await cosmeticsPage(ownerId, '❌ That item does not exist.', lang)), true;
-      await interaction.editReply(confirmPage(ownerId, item, await shopManager.getBalance(ownerId), 'cbuy', 'cos', lang));
+      await interaction.editReply(confirmPage(ownerId, item, await shopManager.getBalance(ownerId), 'cbuy', 'cos', lang, await previewFor(interaction, item, lang)));
       return true;
     }
     if (action === 'cbuy') {
       const r = await buyCosmetic(ownerId, itemId);
-      await interaction.editReply(await cosmeticsPage(ownerId, r.ok ? bought(r.item) : r.error, lang));
+      await interaction.editReply(await cosmeticsPage(ownerId, r.ok ? bought(r.item) : localise(r.error, r.item, lang), lang));
       return true;
     }
     if (action === 'buy') {
       const r = await seasonal.buy(ownerId, itemId);
-      const note = r.ok ? bought(r.item) : r.error;
+      const note = r.ok ? bought(r.item) : localise(r.error, r.item, lang);
       await interaction.editReply(await shopPage(ownerId, note, Date.now(), lang));
       return true;
     }

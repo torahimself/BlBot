@@ -21,6 +21,7 @@ const backgrounds = require('./backgrounds');
 const seasonal = require('../economy/seasonalShop');
 const icons = require('./icons');
 const cosmetics = require('./cosmetics');
+const shopText = require('../economy/shopText');
 // .setEmoji() that quietly skips BlBot's own pictures when they are not uploaded as Discord emoji
 const withEmoji = (opt, e) => { const c = icons.component(e); return c ? opt.setEmoji(c) : opt; };
 
@@ -61,10 +62,10 @@ async function panel(userId, interaction, page = 'main') {
   // Permanent cosmetics (shop id "cos_…", /buy → Cosmetics) are always listed, locked until bought.
   const isCos = (id) => /^cos_/.test(String(id || ''));
   const themeOpts = themes.THEMES.filter(t => !t.shop || owned.includes(t.shop) || shopOpen || isCos(t.shop)).slice(0, 25);
-  const themeMenu = new StringSelectMenuBuilder().setCustomId(`ui:th:${userId}`).setPlaceholder(`${T('Theme', 'الثيم')}: ${theme.label}`)
+  const themeMenu = new StringSelectMenuBuilder().setCustomId(`ui:th:${userId}`).setPlaceholder(`${T('Theme', 'الثيم')}: ${shopText.labelOf(theme, lang)}`)
     .addOptions(themeOpts.map(t => {
       const locked = t.shop && !owned.includes(t.shop);
-      const o = withEmoji(new StringSelectMenuOptionBuilder().setLabel(t.label).setValue(t.id).setDefault(t.id === prefs.theme), locked ? '🔒' : t.emoji);
+      const o = withEmoji(new StringSelectMenuOptionBuilder().setLabel(shopText.labelOf(t, lang)).setValue(t.id).setDefault(t.id === prefs.theme), locked ? '🔒' : t.emoji);
       return locked ? o.setDescription(isCos(t.shop) ? T('Cosmetics shop — buy it with /buy', 'متجر التجميل — اشترِه من /buy') : T('Seasonal shop — buy it with /buy', 'المتجر الموسمي — اشترِه من /buy')) : o;
     }));
 
@@ -90,11 +91,11 @@ async function panel(userId, interaction, page = 'main') {
   const bgOpts = [new StringSelectMenuOptionBuilder().setLabel(T('Theme default', 'افتراضي الثيم')).setValue('theme').setEmoji('🎨').setDescription(T('The plain theme background', 'خلفية الثيم العادية')).setDefault(!prefs.bg)];
   for (const b of backgrounds.all().filter(b => !(b.unlock && b.unlock.shop) || owned.includes(b.unlock.shop) || shopOpen || isCos(b.unlock.shop)).slice(0, 24)) {
     const open = backgrounds.isUnlocked(b, ctx);
-    bgOpts.push(withEmoji(new StringSelectMenuOptionBuilder().setLabel(b.label.slice(0, 100)).setValue(b.id), open ? b.emoji : '🔒')
-      .setDescription((open ? (b.unlock ? T('Unlocked · ', 'مفتوحة · ') : '') + backgrounds.describe(b) : T('Unlock: ', 'لفتحها: ') + backgrounds.describe(b)).slice(0, 100)).setDefault(b.id === prefs.bg));
+    bgOpts.push(withEmoji(new StringSelectMenuOptionBuilder().setLabel(shopText.labelOf(b, lang).slice(0, 100)).setValue(b.id), open ? b.emoji : '🔒')
+      .setDescription((open ? (b.unlock ? T('Unlocked · ', 'مفتوحة · ') : '') + backgrounds.describe(b, lang) : T('Unlock: ', 'لفتحها: ') + backgrounds.describe(b, lang)).slice(0, 100)).setDefault(b.id === prefs.bg));
   }
   const curBg = prefs.bg && backgrounds.byId(prefs.bg);
-  const bgMenu = new StringSelectMenuBuilder().setCustomId(`ui:bg:${userId}`).setPlaceholder(`${T('Background', 'الخلفية')}: ${curBg ? curBg.label : T('theme default', 'افتراضي الثيم')}`).addOptions(bgOpts);
+  const bgMenu = new StringSelectMenuBuilder().setCustomId(`ui:bg:${userId}`).setPlaceholder(`${T('Background', 'الخلفية')}: ${curBg ? shopText.labelOf(curBg, lang) : T('theme default', 'افتراضي الثيم')}`).addOptions(bgOpts);
 
   const shape = themes.byId(themes.SHAPES, prefs.shape), layout = themes.byId(themes.LAYOUTS, prefs.layout);
   // Stickers (seasonal-shop extras): the button opens the Stickers page (which sticker in which spot, and how big).
@@ -112,7 +113,7 @@ async function panel(userId, interaction, page = 'main') {
     const spotLabel = (sp) => (lang === 'ar' && SPOT_AR[sp.id]) || sp.label, sizeLabel = (z) => (lang === 'ar' && SIZE_AR[z.id]) || z.label;
     const spot = themes.STICKER_SPOTS.find(sp => sp.id === String(page).split(':')[1]) || themes.STICKER_SPOTS[0];
     const st = prefs.stickers || {};
-    const nameOf = (id) => { const it = stickers.find(x => x.id === id) || (seasonal.itemById(id) || {}).item; return it ? it.name : null; };
+    const nameOf = (id) => { const it = stickers.find(x => x.id === id) || (seasonal.itemById(id) || {}).item; return it ? shopText.nameOf(it, lang) : null; };
     const spotMenu = new StringSelectMenuBuilder().setCustomId(`ui:sp:${userId}`).setPlaceholder(`${T('Spot', 'المكان')}: ${spotLabel(spot)}`)
       .addOptions(themes.STICKER_SPOTS.map(sp => new StringSelectMenuOptionBuilder().setLabel(spotLabel(sp)).setValue(sp.id)
         .setDescription(st[sp.id] ? `${T('Has', 'فيه')}: ${nameOf(st[sp.id]) || T('a sticker', 'ملصق')}` : T('Empty', 'فارغ')).setDefault(sp.id === spot.id)));
@@ -122,7 +123,7 @@ async function panel(userId, interaction, page = 'main') {
     if (stickers.length) {
       stickerMenu.addOptions([
         new StringSelectMenuOptionBuilder().setLabel(T('Nothing here', 'لا شيء هنا')).setValue('none').setEmoji('⭕').setDefault(!here),
-        ...stickers.slice(0, 24).map(x => withEmoji(new StringSelectMenuOptionBuilder().setLabel(x.name).setValue(x.id).setDefault(x.id === here), x.emoji)),
+        ...stickers.slice(0, 24).map(x => withEmoji(new StringSelectMenuOptionBuilder().setLabel(shopText.nameOf(x, lang)).setValue(x.id).setDefault(x.id === here), x.emoji)),
       ]);
     } else stickerMenu.addOptions(new StringSelectMenuOptionBuilder().setLabel(T('No stickers yet', 'لا توجد ملصقات بعد')).setValue('none')).setDisabled(true);
     const size = themes.STICKER_SIZES.find(z => z.id === st.size) || themes.STICKER_SIZES[1];
@@ -142,11 +143,11 @@ async function panel(userId, interaction, page = 'main') {
   if (page === 'avatar') {
     const frameCtx = { level: ctx.level, shopItems: owned };
     const curFrame = prefs.frame && cosmetics.frameById(prefs.frame);
-    const frameMenu = new StringSelectMenuBuilder().setCustomId(`ui:fr:${userId}`).setPlaceholder(`${T('Frame', 'الإطار')}: ${curFrame ? curFrame.label : T('none', 'لا يوجد')}`)
+    const frameMenu = new StringSelectMenuBuilder().setCustomId(`ui:fr:${userId}`).setPlaceholder(`${T('Frame', 'الإطار')}: ${curFrame ? shopText.labelOf(curFrame, lang) : T('none', 'لا يوجد')}`)
       .addOptions([
         new StringSelectMenuOptionBuilder().setLabel(T('No frame', 'بدون إطار')).setValue('none').setEmoji('⭕').setDefault(!curFrame),
-        ...cosmetics.FRAMES.map(f => { const open = cosmetics.frameUnlocked(f, frameCtx); return new StringSelectMenuOptionBuilder().setLabel(f.label).setValue(f.id).setEmoji(open ? f.emoji : '🔒')
-          .setDescription((open ? T('Unlocked', 'مفتوح') : T('Unlock: ', 'لفتحه: ') + cosmetics.describeFrame(f)).slice(0, 100)).setDefault(!!curFrame && curFrame.id === f.id); }),
+        ...cosmetics.FRAMES.map(f => { const open = cosmetics.frameUnlocked(f, frameCtx); return new StringSelectMenuOptionBuilder().setLabel(shopText.labelOf(f, lang)).setValue(f.id).setEmoji(open ? f.emoji : '🔒')
+          .setDescription((open ? T('Unlocked', 'مفتوح') : T('Unlock: ', 'لفتحه: ') + cosmetics.describeFrame(f, lang)).slice(0, 100)).setDefault(!!curFrame && curFrame.id === f.id); }),
       ]);
     const shapeMenu = new StringSelectMenuBuilder().setCustomId(`ui:sh:${userId}`).setPlaceholder(`${T('Avatar shape', 'شكل الصورة')}: ${shape.label}`)
       .addOptions(themes.SHAPES.map(x => new StringSelectMenuOptionBuilder().setLabel(x.label).setValue(x.id).setDefault(x.id === shape.id)));
@@ -201,7 +202,7 @@ async function handle(interaction) {
   const parts = id.split(':');
   const kind = parts[1];
   const ownerId = parts[parts.length - 1];
-  const i18n = require('../i18n.js'); const T = i18n.T(i18n.of(interaction));
+  const i18n = require('../i18n.js'); const lang = i18n.of(interaction), T = i18n.T(lang);
   const deny = () => interaction.reply({ content: T('❌ This is not your card — use **/profile** and press Customize on your own.', '❌ هذه ليست بطاقتك — استخدم **/profile** واضغط تخصيص على بطاقتك.'), flags: EPHEMERAL }).catch(() => {});
   try {
     if (interaction.user.id !== ownerId) { await deny(); return true; }
@@ -247,7 +248,7 @@ async function handle(interaction) {
       const v = interaction.values[0];
       if (kind === 'th') {
         const th = themes.byId(themes.THEMES, v);
-        if (th && th.shop && !(await seasonal.ownedIds(ownerId)).includes(th.shop)) lockedNote = /^cos_/.test(th.shop) ? T(`🔒 **${th.label}** is in the Cosmetics shop — buy it with **/buy → Cosmetics**.`, `🔒 **${th.label}** موجود في متجر التجميل — اشترِه من **/buy ← التجميل**.`) : T(`🔒 **${th.label}** is a seasonal-shop colour — buy it with **/buy** while the shop is open.`, `🔒 **${th.label}** لون من المتجر الموسمي — اشترِه من **/buy** أثناء فتح المتجر.`);
+        if (th && th.shop && !(await seasonal.ownedIds(ownerId)).includes(th.shop)) lockedNote = /^cos_/.test(th.shop) ? T(`🔒 **${shopText.labelOf(th, lang)}** is in the Cosmetics shop — buy it with **/buy → Cosmetics**.`, `🔒 **${shopText.labelOf(th, lang)}** موجود في متجر التجميل — اشترِه من **/buy ← التجميل**.`) : T(`🔒 **${shopText.labelOf(th, lang)}** is a seasonal-shop colour — buy it with **/buy** while the shop is open.`, `🔒 **${shopText.labelOf(th, lang)}** لون من المتجر الموسمي — اشترِه من **/buy** أثناء فتح المتجر.`);
         else await prefsStore.set(ownerId, { theme: v });
       }
       else if (kind === 'ac') await prefsStore.set(ownerId, { accent: v === 'theme' ? null : (themes.ACCENTS.find(a => a.id === v) || {}).hex });
@@ -271,7 +272,7 @@ async function handle(interaction) {
           const data = await views.profileData(ownerId);
           const fctx = { level: (data.extra && data.extra.level && data.extra.level.level) || 0, shopItems: await seasonal.ownedIds(ownerId) };
           if (f && cosmetics.frameUnlocked(f, fctx)) await prefsStore.set(ownerId, { frame: v });
-          else lockedNote = T(`🔒 **${f ? f.label : 'That frame'}** is locked — ${f ? cosmetics.describeFrame(f) : ''}.`, `🔒 **${f ? f.label : 'هذا الإطار'}** مقفل — ${f ? cosmetics.describeFrame(f) : ''}.`);
+          else lockedNote = T(`🔒 **${f ? shopText.labelOf(f, lang) : 'That frame'}** is locked — ${f ? cosmetics.describeFrame(f, lang) : ''}.`, `🔒 **${f ? shopText.labelOf(f, lang) : 'هذا الإطار'}** مقفل — ${f ? cosmetics.describeFrame(f, lang) : ''}.`);
         }
       }
       else if (kind === 'ch') await prefsStore.set(ownerId, { chips: interaction.values.filter(x => x !== 'none'), featured: null });
@@ -282,7 +283,7 @@ async function handle(interaction) {
           const data = await views.profileData(ownerId);
           const ctx = { bestStreak: (data.extra && data.extra.streak && data.extra.streak.best) || 0, level: (data.extra && data.extra.level && data.extra.level.level) || 0, titleIds: data.titles.map(t => t.titleId), shopItems: await seasonal.ownedIds(ownerId) };
           if (b && backgrounds.isUnlocked(b, ctx)) await prefsStore.set(ownerId, { bg: v });
-          else lockedNote = T(`🔒 **${b ? b.label : 'That background'}** is locked — unlock it with: ${b ? backgrounds.describe(b) : '—'}.`, `🔒 **${b ? b.label : 'هذه الخلفية'}** مقفلة — طريقة فتحها: ${b ? backgrounds.describe(b) : '—'}.`);
+          else lockedNote = T(`🔒 **${b ? shopText.labelOf(b, lang) : 'That background'}** is locked — unlock it with: ${b ? backgrounds.describe(b, lang) : '—'}.`, `🔒 **${b ? shopText.labelOf(b, lang) : 'هذه الخلفية'}** مقفلة — طريقة فتحها: ${b ? backgrounds.describe(b, lang) : '—'}.`);
         }
       }
     } else if (kind === 'b') {
@@ -311,4 +312,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { handle, panel, whoIs };
+module.exports = { handle, panel, whoIs, avatarFor };

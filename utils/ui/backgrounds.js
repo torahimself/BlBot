@@ -199,14 +199,25 @@ function isUnlocked(bg, ctx) {
   if (u.shop && !(ctx.shopItems || []).includes(u.shop)) return false;
   return true;
 }
-function describe(bg) {
+function describe(bg, lang = 'en') {
   const u = bg && bg.unlock;
+  if (lang === 'ar') return describeAr(u);
   if (!u) return 'Free';
   const parts = [];
   if (u.streak) parts.push(`${u.streak}-day streak`);
   if (u.level) parts.push(`level ${u.level}`);
   if (u.shop) parts.push(/^cos_/.test(u.shop) ? 'buy it in /buy → Cosmetics' : 'buy it in the seasonal shop (/buy)');
   if (u.title) parts.push(u.title.startsWith('gb_') ? 'win a party game' : u.title.startsWith('event_christmas') ? 'a Christmas event title' : u.title.startsWith('event_') ? 'an event title' : 'a special title');
+  return parts.join(' + ');
+}
+
+function describeAr(u) {
+  if (!u) return 'مجانية';
+  const parts = [];
+  if (u.streak) parts.push(`سلسلة ${u.streak} يوم`);
+  if (u.level) parts.push(`المستوى ${u.level}`);
+  if (u.shop) parts.push(/^cos_/.test(u.shop) ? 'اشترِها من /buy ← التجميل' : 'اشترِها من المتجر الموسمي (/buy)');
+  if (u.title) parts.push(u.title.startsWith('gb_') ? 'الفوز بلعبة جماعية' : u.title.startsWith('event_christmas') ? 'لقب من فعالية الكريسماس' : u.title.startsWith('event_') ? 'لقب من فعالية' : 'لقب خاص');
   return parts.join(' + ');
 }
 

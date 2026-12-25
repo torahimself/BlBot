@@ -203,6 +203,8 @@ const settings = {
   // ── Seasonal shop (/buy → Seasonal shop) ───────────────────────────────────
   // A time-limited shop. It opens at startAt, closes by itself after durationDays, and what members bought
   // is theirs for good (titles are saved in the database; themes / backgrounds stay unlocked for their owners).
+  // startAt 'event:<id>' without durationDays: the shop follows that event exactly, from its start to its end.
+  // nameAr / blurbAr are shown to members whose language is Arabic (titles keep one name, the one on the card).
   // For the next season (Christmas …) copy the block, give it a new id + dates and point `current` at it.
   // Item `kind`: 'title' (shows next to the name), 'theme' (card colours — defined in utils/ui/themes.js with the
   // same id in `shop`), 'background' (picture behind the card — defined in utils/ui/backgrounds.js with unlock {shop: id}).
@@ -220,18 +222,18 @@ const settings = {
         announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
         items: [
           // titles
-          { id: 'title_leaf',    kind: 'title', price: 4000,  name: 'Leaf Wanderer',    emoji: 'ico:leafwalk', blurb: 'For those who walk the autumn paths.' },
-          { id: 'title_moon',    kind: 'title', price: 8000,  name: 'Harvest Moon',     emoji: 'ico:harvest', blurb: 'Glow bright over the whole server.' },
-          { id: 'title_ember',   kind: 'title', price: 15000, name: 'Ember Keeper',     emoji: 'ico:emberkeep', blurb: 'Keeper of the last warm fire of the year.' },
-          { id: 'title_sov',     kind: 'title', price: 35000, name: 'Autumn Sovereign', emoji: 'ico:sovereign', blurb: 'The rarest title of the season.' },
+          { id: 'title_leaf',    kind: 'title', price: 4000,  name: 'Leaf Wanderer',    emoji: 'ico:leafwalk', blurb: 'For those who walk the autumn paths.', blurbAr: 'لمن يمشون في دروب الخريف.' },
+          { id: 'title_moon',    kind: 'title', price: 8000,  name: 'Harvest Moon',     emoji: 'ico:harvest', blurb: 'Glow bright over the whole server.', blurbAr: 'توهّج فوق السيرفر كله.' },
+          { id: 'title_ember',   kind: 'title', price: 15000, name: 'Ember Keeper',     emoji: 'ico:emberkeep', blurb: 'Keeper of the last warm fire of the year.', blurbAr: 'حارس آخر نار دافئة في السنة.' },
+          { id: 'title_sov',     kind: 'title', price: 35000, name: 'Autumn Sovereign', emoji: 'ico:sovereign', blurb: 'The rarest title of the season.', blurbAr: 'أندر لقب في الموسم.' },
           // card colours
-          { id: 'theme_amber',   kind: 'theme', price: 6000,  name: 'Tarnished Copper',  emoji: 'ico:s_copper',  blurb: 'Oxidised copper green meeting warm metal — scaled like a dragon.' },
-          { id: 'theme_maple',   kind: 'theme', price: 6000,  name: 'Blood Moon Ink',    emoji: 'ico:s_ink',     blurb: 'Black ink, cracked glass, one red glow.' },
-          { id: 'theme_plum',    kind: 'theme', price: 9000,  name: 'Oil Slick',         emoji: 'ico:s_slick',   blurb: 'Rippling petrol rainbow on a dark pool.' },
-          { id: 'theme_mist',    kind: 'theme', price: 9000,  name: 'Paper Lantern',     emoji: 'ico:s_lantern', blurb: 'A warm paper-and-ink light card drawn like a contour map.' },
+          { id: 'theme_amber',   kind: 'theme', price: 6000,  name: 'Tarnished Copper',  emoji: 'ico:s_copper',  blurb: 'Oxidised copper green meeting warm metal — scaled like a dragon.', nameAr: 'نحاس عتيق', blurbAr: 'أخضر النحاس المؤكسد مع معدن دافئ، بحراشف كالتنين.' },
+          { id: 'theme_maple',   kind: 'theme', price: 6000,  name: 'Blood Moon Ink',    emoji: 'ico:s_ink',     blurb: 'Black ink, cracked glass, one red glow.', nameAr: 'حبر القمر الدموي', blurbAr: 'حبر أسود وزجاج متشقق ووهج أحمر واحد.' },
+          { id: 'theme_plum',    kind: 'theme', price: 9000,  name: 'Oil Slick',         emoji: 'ico:s_slick',   blurb: 'Rippling petrol rainbow on a dark pool.', nameAr: 'بقعة زيت', blurbAr: 'ألوان قوس قزح متموجة على بركة داكنة.' },
+          { id: 'theme_mist',    kind: 'theme', price: 9000,  name: 'Paper Lantern',     emoji: 'ico:s_lantern', blurb: 'A warm paper-and-ink light card drawn like a contour map.', nameAr: 'فانوس ورقي', blurbAr: 'بطاقة فاتحة دافئة من ورق وحبر، مرسومة كخريطة تضاريس.' },
           // card backgrounds
-          { id: 'bg_leaves',     kind: 'background', price: 12000, name: 'Leaf Skeletons', emoji: 'ico:s_veins', blurb: 'Glowing leaf-vein networks under dark water.' },
-          { id: 'bg_harvest',    kind: 'background', price: 18000, name: 'Sacrificial Star', emoji: 'ico:s_eclipse', blurb: 'An eclipse over burning wheat fields.' },
+          { id: 'bg_leaves',     kind: 'background', price: 12000, name: 'Leaf Skeletons', emoji: 'ico:s_veins', blurb: 'Glowing leaf-vein networks under dark water.', nameAr: 'هياكل الأوراق', blurbAr: 'عروق أوراق متوهجة تحت ماء داكن.' },
+          { id: 'bg_harvest',    kind: 'background', price: 18000, name: 'Sacrificial Star', emoji: 'ico:s_eclipse', blurb: 'An eclipse over burning wheat fields.', nameAr: 'نجم الحصاد', blurbAr: 'كسوف فوق حقول قمح مشتعلة.' },
         ],
       },
       'winter-2026': {
@@ -239,27 +241,25 @@ const settings = {
         name: 'Christmas Shop',
         nameAr: 'متجر الكريسماس',
         emoji: 'ico:xm_shop',
-        // Opens with the Christmas event and stays open 3 days after it ends, so members can spend the coins the
-        // event pays out.
-        // Opens together with the Christmas event (which staff start by hand with /eventstart).
+        // Opens and closes together with the Christmas event (which staff start by hand with /eventstart).
+        // To keep it open longer than the event, add durationDays: <days from the event's start>.
         startAt: 'event:christmas-2026',
-        durationDays: 11,                         // stays open 3 days after the 8-day event
         announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
         items: [
           // card colours
-          { id: 'xm_theme_cane',   kind: 'theme', price: 6000,  name: 'Candy Cane',     emoji: 'ico:xm_th1', blurb: 'Red and white stripes, sweet as peppermint.' },
-          { id: 'xm_theme_cocoa',  kind: 'theme', price: 6000,  name: 'Hot Cocoa',      emoji: 'ico:xm_th2', blurb: 'Warm chocolate brown with marshmallow cream.' },
-          { id: 'xm_theme_bauble', kind: 'theme', price: 9000,  name: 'Frosted Bauble', emoji: 'ico:xm_th3', blurb: 'Icy blue glass with a silver frost.' },
-          { id: 'xm_theme_pine',   kind: 'theme', price: 9000,  name: 'Snowy Pine',     emoji: 'ico:xm_th4', blurb: 'Deep evergreen dusted with fresh snow.' },
+          { id: 'xm_theme_cane',   kind: 'theme', price: 6000,  name: 'Candy Cane',     emoji: 'ico:xm_th1', blurb: 'Red and white stripes, sweet as peppermint.', nameAr: 'عصا الحلوى', blurbAr: 'خطوط حمراء وبيضاء بحلاوة النعناع.' },
+          { id: 'xm_theme_cocoa',  kind: 'theme', price: 6000,  name: 'Hot Cocoa',      emoji: 'ico:xm_th2', blurb: 'Warm chocolate brown with marshmallow cream.', nameAr: 'كاكاو ساخن', blurbAr: 'بني شوكولاتة دافئ مع كريمة المارشميلو.' },
+          { id: 'xm_theme_bauble', kind: 'theme', price: 9000,  name: 'Frosted Bauble', emoji: 'ico:xm_th3', blurb: 'Icy blue glass with a silver frost.', nameAr: 'كرة زينة متجمدة', blurbAr: 'زجاج أزرق جليدي بلمسة صقيع فضية.' },
+          { id: 'xm_theme_pine',   kind: 'theme', price: 9000,  name: 'Snowy Pine',     emoji: 'ico:xm_th4', blurb: 'Deep evergreen dusted with fresh snow.', nameAr: 'صنوبر مثلج', blurbAr: 'أخضر صنوبري داكن يكسوه ثلج ناعم.' },
           // card backgrounds
           // (pictures: assests/backgrounds/xm_pixel_snowfall.png and xm_neon_snowflakes.jpg; delete a line to drop one)
-          { id: 'xm_bg_pixelsnow', kind: 'background', price: 15000, name: 'Pixel Snowfall',  emoji: 'ico:xm_snow', blurb: 'Pixel snow drifting down a twilight-blue sky.' },
-          { id: 'xm_bg_neonsnow',  kind: 'background', price: 15000, name: 'Neon Snowflakes', emoji: 'ico:xm_snow', blurb: 'Glowing blue and pink snowflakes in the dark.' },
+          { id: 'xm_bg_pixelsnow', kind: 'background', price: 15000, name: 'Pixel Snowfall',  emoji: 'ico:xm_snow', blurb: 'Pixel snow drifting down a twilight-blue sky.', nameAr: 'ثلج البكسل', blurbAr: 'ثلج بكسل يتساقط في سماء زرقاء وقت الغروب.' },
+          { id: 'xm_bg_neonsnow',  kind: 'background', price: 15000, name: 'Neon Snowflakes', emoji: 'ico:xm_snow', blurb: 'Glowing blue and pink snowflakes in the dark.', nameAr: 'ثلج النيون', blurbAr: 'ندف ثلج زرقاء ووردية متوهجة في الظلام.' },
           // card stickers (extras): wear one on your profile picture
-          { id: 'xm_x_hat',        kind: 'extra', price: 5000,  name: 'Festive Hat',       emoji: 'ico:xm_hat',     blurb: 'A red-and-white hat that sits on your avatar.' },
-          { id: 'xm_x_gift',       kind: 'extra', price: 4000,  name: 'Gift Box',          emoji: 'ico:xm_gift',    blurb: 'A wrapped present next to your avatar.' },
-          { id: 'xm_x_snow',       kind: 'extra', price: 3000,  name: 'Snowflake',         emoji: 'ico:xm_snow',    blurb: 'A sparkling snowflake next to your avatar.' },
-          { id: 'xm_x_pudding',    kind: 'extra', price: 4000,  name: 'Christmas Pudding', emoji: 'ico:xm_pudding', blurb: 'A plum pudding with holly, next to your avatar.' },
+          { id: 'xm_x_hat',        kind: 'extra', price: 5000,  name: 'Festive Hat',       emoji: 'ico:xm_hat',     blurb: 'A red-and-white hat that sits on your avatar.', nameAr: 'قبعة احتفالية', blurbAr: 'قبعة حمراء وبيضاء تجلس على صورتك.' },
+          { id: 'xm_x_gift',       kind: 'extra', price: 4000,  name: 'Gift Box',          emoji: 'ico:xm_gift',    blurb: 'A wrapped present next to your avatar.', nameAr: 'صندوق هدية', blurbAr: 'هدية مغلّفة بجانب صورتك.' },
+          { id: 'xm_x_snow',       kind: 'extra', price: 3000,  name: 'Snowflake',         emoji: 'ico:xm_snow',    blurb: 'A sparkling snowflake next to your avatar.', nameAr: 'ندفة ثلج', blurbAr: 'ندفة ثلج لامعة بجانب صورتك.' },
+          { id: 'xm_x_pudding',    kind: 'extra', price: 4000,  name: 'Christmas Pudding', emoji: 'ico:xm_pudding', blurb: 'A plum pudding with holly, next to your avatar.', nameAr: 'بودينغ الكريسماس', blurbAr: 'بودينغ بالبرقوق وورق البهشية بجانب صورتك.' },
         ],
       },
     },
