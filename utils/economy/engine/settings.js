@@ -242,7 +242,7 @@ const settings = {
         // event pays out.
         // Opens together with the Christmas event (which staff start by hand with /eventstart).
         startAt: 'event:christmas-2026',
-        durationDays: 10,                         // stays open 3 days after the 7-day event
+        durationDays: 11,                         // stays open 3 days after the 8-day event
         announceChannelId: null,                  // optional: a channel that gets "the shop is open / closed"
         items: [
           // card colours
@@ -328,10 +328,10 @@ const settings = {
         color: 0xC0392B,                           // embed colour (Halloween used orange)
         // The event's points. Halloween's were Candy 🍬.
         unit: { name: 'Cookies', nameAr: 'كوكيز', emoji: '🍪' },
-        // Postponed: it waits until staff run /eventstart, then runs 7 days from that moment.
+        // Postponed: it waits until staff run /eventstart, then runs 8 days from that moment.
         // (A date like '2026-12-15T00:00:00+03:00' here starts it on a schedule instead.)
         startAt: 'manual',                         // postponed: staff start it with /eventstart (it then runs durationDays)
-        durationDays: 7,
+        durationDays: 8,
         progressChannelId: null,
         announceChannelId: null,
         // The first member to reach the maximum (100 Cookies) gets a shout-out here AND the one-of-a-kind title below.

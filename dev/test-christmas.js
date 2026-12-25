@@ -58,9 +58,9 @@ const SHOP_END = shop.windowOf(ws).endAt;
     assert.deepStrictEqual(WAITING, { phase: 'upcoming', shop: 'upcoming', known: false, shopKnown: false });
     assert(fs.existsSync(path.join(root, 'commands/admin/eventstart.js')));
   });
-  await t('dates: event 15 → 22 Dec, shop opens with it and stays open 3 more days', () => {
+  await t('dates: event 15 → 23 Dec (8 days), shop opens with it and stays open 3 more days', () => {
     assert.strictEqual(new Date(START).toISOString(), '2026-12-14T21:00:00.000Z');
-    assert.strictEqual(new Date(END).toISOString(), '2026-12-21T21:00:00.000Z');
+    assert.strictEqual(new Date(END).toISOString(), '2026-12-22T21:00:00.000Z');
     assert.strictEqual(shop.windowOf(ws).startAt, START); assert.strictEqual(SHOP_END - END, 3 * 86400000);
     assert.strictEqual(events.phase(START - 1), 'upcoming'); assert.strictEqual(events.phase(START), 'active'); assert.strictEqual(events.phase(END), 'ended');
   });
