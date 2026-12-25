@@ -48,7 +48,7 @@ function msg(channel, content, { userId = 'u1', bot = false, id } = {}) {
   const other = chan('111');
   await t('all 6 IDs watched', () => {
     const ids = pf.watchedChannelIds(guild);
-    for (const id of ['1562287693533290586', '1583317887307874346', '1583521266101395638', '1583521285374345288', '1583521063550197870', '1583521087197810828']) assert.ok(ids.has(id), id);
+    for (const id of ['1562287693533290586', '1584483195301265498', '1583521266101395638', '1583521285374345288', '1583521063550197870', '1583521087197810828']) assert.ok(ids.has(id), id);
   });
   await t('follows a rotated daily chat and a rotated forum', () => {
     fs.writeFileSync(process.env.BL_DAILY_ROTATION_FILE, JSON.stringify({ channelId: 'NEWDAILY' }));

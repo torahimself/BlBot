@@ -55,6 +55,8 @@ const AR = {
   '/warn reason': 'سبب التحذير',
   '/warn evidence': 'اختياري: دليل على التحذير',
   '/rotation-status': 'حالة تدوير القنوات ومعلومات البوت',
+  '/rotation-status set_channel': 'للمشرفين: الشات الذي يُدوَّر يوميًا',
+  '/rotation-status rotate_now': 'للمشرفين: انسخ الشات واحذفه الآن',
   '/counter-status': 'غرف الوسائط: المسح القادم وأكثر الناشرين',
   '/counter-status preview': 'أرسل الترتيب الحالي بالخاص (بدون تصفير)',
 

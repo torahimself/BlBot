@@ -9,14 +9,12 @@ module.exports = {
   // and the old one is deleted.
   rotation: {
     serverId: "1357219315820269578",
-    // Only used if the chat can't be found at all: a new one is made from this
-    // template channel, in this category.
-    templateChannelId: "1357388121704239134",
-    categoryId: "1357382666378280970",
     // The chat's ID today. The bot follows each new copy by its ID (saved in
     // data/daily_rotation.json) and keeps whatever name the chat has, so you can
-    // rename it in Discord. The name below is only used if the chat can't be found by ID.
-    currentChannelId: "1583317887307874346",
+    // rename it in Discord. If you ever make the chat again by hand, run
+    // /rotation-status set_channel:#chat (or put its new ID here).
+    // The name below is only used if the chat can't be found by ID.
+    currentChannelId: "1584483195301265498",
     targetChannelName: "roleplay",
     rotationInterval: 24 * 60 * 60 * 1000,
   },

@@ -12,13 +12,26 @@ function saveChannelId(id) {
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   fs.writeFileSync(STATE_FILE, JSON.stringify({ channelId: id, updatedAt: new Date().toISOString() }, null, 2));
 }
-/** The daily chat as it is now: by saved ID, then the ID in config, then by name. */
+/** Lower case, letters and digits only, so "🎭．Roleplay" matches "roleplay". */
+const plain = (name) => String(name || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The daily chat as it is now: by the saved ID (set by the bot or /rotation-status set_channel), then the ID in config, then by name. */
 function getCurrentChannel(guild) {
   for (const id of [savedChannelId(), config.rotation.currentChannelId]) {
-    const ch = id && guild.channels.cache.get(id);
+    const ch = id && guild.channels.cache.get(String(id));
     if (ch) return ch;
   }
-  return guild.channels.cache.find((ch) => ch.name === config.rotation.targetChannelName) || null;
+  const want = plain(config.rotation.targetChannelName);
+  const text = guild.channels.cache.filter((ch) => ch.type === ChannelType.GuildText);
+  const exact = text.filter((ch) => ch.name === config.rotation.targetChannelName);
+  if (exact.size === 1) return exact.first();
+  const close = text.filter((ch) => want && plain(ch.name) === want);
+  return close.size === 1 ? close.first() : null;
+}
+
+/** Points the rotation at a chat (used by /rotation-status set_channel). */
+function setCurrentChannel(id) {
+  saveChannelId(String(id));
 }
 
 let rotationInterval;
@@ -78,24 +91,22 @@ async function rotateChannel(client) {
     }
 
     // The chat is duplicated as it is now (name, category, place, topic,
-    // permissions, slowmode, NSFW), then the old one is deleted. If it can't be
-    // found at all, a new one is made from the template channel instead.
+    // permissions, slowmode, NSFW), then the old one is deleted.
     const oldChannel = getCurrentChannel(guild);
-    const source = oldChannel || guild.channels.cache.get(config.rotation.templateChannelId);
-    if (!source) {
-      console.log("❌ Daily chat not found, and no template channel either");
+    if (!oldChannel) {
+      console.error(`❌ Daily rotation skipped: the chat wasn't found (ID ${config.rotation.currentChannelId}, saved ID ${savedChannelId() || 'none'}, name "${config.rotation.targetChannelName}"). Run /rotation-status set_channel:#chat to point the bot at it.`);
       return;
     }
-    if (!oldChannel) console.log("⚠️ Daily chat not found: making a new one from the template channel");
+    const source = oldChannel;
 
-    const parentId = oldChannel ? oldChannel.parentId : config.rotation.categoryId;
+    const parentId = oldChannel.parentId;
     // Order of the category before, so the copy goes back to the same place.
     const siblings = [...guild.channels.cache
       .filter((ch) => ch.parentId === parentId && ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice && ch.type !== ChannelType.GuildCategory)
       .values()]
       .sort((a, b) => a.rawPosition - b.rawPosition || (a.id < b.id ? -1 : 1));
 
-    const channelName = oldChannel ? oldChannel.name : config.rotation.targetChannelName;
+    const channelName = oldChannel.name;
     console.log(`📋 Duplicating #${channelName}${oldChannel ? ` (${oldChannel.id})` : ''}`);
     const newChannel = await guild.channels.create({
       name: channelName,
@@ -179,6 +190,7 @@ function setLastRotationTime(time) {
 
 module.exports = {
   getCurrentChannel,
+  setCurrentChannel,
   scheduleNextRotation,
   startRotationCycle,
   rotateChannel,

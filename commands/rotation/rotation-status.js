@@ -1,11 +1,13 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, ChannelType } = require('discord.js');
 const config = require('../../config.js');
 const rotationSystem = require('../../utils/rotationSystem');
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('rotation-status')
-        .setDescription('Check channel rotation status and bot information'),
+        .setDescription('Check channel rotation status and bot information')
+        .addChannelOption(o => o.setName('set_channel').setDescription('Admin: the chat to rotate daily (if it was made again by hand)').addChannelTypes(ChannelType.GuildText))
+        .addBooleanOption(o => o.setName('rotate_now').setDescription('Admin: duplicate and delete the chat right now')),
 
     async execute(interaction) {
         try {
@@ -15,6 +17,25 @@ module.exports = {
             if (!guild) {
                 console.log('❌ Guild not found');
                 return await interaction.editReply('❌ Server not found!');
+            }
+
+            const setChannel = interaction.options.getChannel('set_channel');
+            const rotateNow = interaction.options.getBoolean('rotate_now');
+            const notes = [];
+            if ((setChannel || rotateNow) && !interaction.member.permissions.has('Administrator')) {
+                return await interaction.editReply('❌ Only admins can use set_channel or rotate_now.');
+            }
+            if (setChannel) {
+                rotationSystem.setCurrentChannel(setChannel.id);
+                notes.push(`✅ The daily rotation now uses <#${setChannel.id}>.`);
+            }
+            if (rotateNow) {
+                const before = rotationSystem.getCurrentChannel(guild);
+                await rotationSystem.rotateChannel(interaction.client);
+                const after = rotationSystem.getCurrentChannel(guild);
+                notes.push(before && after && after.id !== before.id
+                    ? `✅ Rotated: <#${after.id}> replaced the old chat.`
+                    : '❌ The rotation did not go through. The bot needs Manage Channels in that category; the console has the details.');
             }
 
             const currentChannel = rotationSystem.getCurrentChannel(guild);
@@ -48,11 +69,7 @@ module.exports = {
                         inline: true,
                     },
                     { name: "Category", value: currentChannel && currentChannel.parentId ? `<#${currentChannel.parentId}>` : "N/A", inline: true },
-                    {
-                        name: "Template",
-                        value: `<#${config.rotation.templateChannelId}>`,
-                        inline: true,
-                    },
+                    { name: "Chat", value: currentChannel ? `<#${currentChannel.id}>` : "Not found ❌ (use set_channel)", inline: true },
                     {
                         name: "Current Position",
                         value: currentChannel ? `Position ${currentChannel.position}` : "N/A",
@@ -69,7 +86,7 @@ module.exports = {
                 footer: { text: `Bot ID: ${interaction.client.user.id}` }
             };
 
-            await interaction.editReply({ embeds: [statusEmbed] });
+            await interaction.editReply({ content: notes.join('\n') || undefined, embeds: [statusEmbed] });
             console.log('✅ Rotation-status command completed successfully');
 
         } catch (error) {

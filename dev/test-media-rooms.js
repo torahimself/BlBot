@@ -217,7 +217,6 @@ const D = (s) => new Date(s);
     const g = makeGuild();
     const R = config.rotation;
     const RP_CAT = '900000000000000777';
-    g.add({ id: R.templateChannelId, name: 'template', type: ChannelType.GuildText, parentId: R.categoryId, topic: 'old template', messages: { fetch: msgs([]) } });
     g.add({ id: 'A1', name: 'above', type: ChannelType.GuildText, parentId: RP_CAT, rawPosition: 0, messages: { fetch: msgs([]) } });
     const chat = g.add({ id: R.currentChannelId, name: 'roleplay', type: ChannelType.GuildText, parentId: RP_CAT, rawPosition: 1, topic: 'rp rules', messages: { fetch: msgs([msg('C', { files: 1, at: new Date() })]) } });
     chat.rateLimitPerUser = 5;
@@ -242,6 +241,23 @@ const D = (s) => new Date(s);
     await rotation.rotateChannel(c);
     assert.strictEqual(g.creates[1].name, 'roleplay-2');
     assert.deepStrictEqual(g.deletes, [R.currentChannelId, fresh.id]);
+  });
+
+  await t('daily rotation: finds the chat by its current ID, or by a decorated name; skips (no new chat) if it is missing', async () => {
+    const R = config.rotation;
+    assert.strictEqual(R.currentChannelId, '1584483195301265498');
+    let g = makeGuild();
+    g.add({ id: '1584483195301265498', name: 'ʀᴏʟᴇᴘʟᴀʏ', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    assert.strictEqual(rotation.getCurrentChannel(g).id, '1584483195301265498');
+    g = makeGuild();
+    g.add({ id: 'X1', name: '🎭．Roleplay', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    assert.strictEqual(rotation.getCurrentChannel(g).id, 'X1');
+    g = makeGuild();
+    g.add({ id: 'X2', name: 'general', type: ChannelType.GuildText, messages: { fetch: msgs([]) } });
+    await rotation.rotateChannel(client(g));
+    assert.strictEqual(g.creates.length, 0);
+    rotation.setCurrentChannel('X2');
+    assert.strictEqual(rotation.getCurrentChannel(g).id, 'X2');
   });
 
   await t('daily rotation: if the old chat cannot be deleted, the copy is removed', async () => {
