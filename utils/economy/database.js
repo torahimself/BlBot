@@ -169,8 +169,8 @@ db.serialize(() => {
         )
     `);
 
-    // Weekly NET betting result per user (wins minus losses), one table per weekly
-    // limit: solo games (against the bot) and group games (against other members).
+    // Weekly betting per user: net = wins minus losses, wagered = coins bet in
+    // finished games. One table per weekly limit: solo games (against the bot) and group games (against other members).
     // The old bet_net table mixed both, so it is no longer used.
     for (const table of ['bet_net_solo', 'bet_net_group']) {
         db.run(`
@@ -178,9 +178,14 @@ db.serialize(() => {
                 userId TEXT,
                 week TEXT,
                 net INTEGER DEFAULT 0,
+                wagered INTEGER DEFAULT 0,
                 PRIMARY KEY (userId, week)
             )
         `);
+        // Migration for databases created before `wagered` existed.
+        db.run(`ALTER TABLE ${table} ADD COLUMN wagered INTEGER DEFAULT 0`, (err) => {
+            if (err && !/duplicate column/i.test(err.message)) console.error(`Error adding ${table}.wagered column:`, err.message);
+        });
     }
 
     db.run(`

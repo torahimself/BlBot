@@ -1,5 +1,5 @@
-const { getBalance, spendCoins } = require('../../economy/shopManager.js');
-const { isBet, canBet, settleBet, capRefusal } = require('../../economy/stakes.js');
+const { getBalance } = require('../../economy/shopManager.js');
+const { isBet, soloBet } = require('../../economy/stakes.js');
 
 const i18n = require('../../i18n.js');
 const GAME_CHANNELS = require('../../gameChannels.js');
@@ -16,19 +16,6 @@ module.exports = {
     const bet = interaction.options.getInteger('bet') || 0; // 0 = free game
     const guess = interaction.options.getInteger('guess');
 
-    if (isBet(bet)) {
-      const cap = await canBet([userId], bet, 'house');
-      if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang, 'house'));
-
-      // Take the bet up front, atomically. (Checking the balance first and
-      // deducting afterwards let two quick rolls spend the same coins.)
-      const paid = await spendCoins(userId, bet);
-      if (!paid) {
-        const balance = await getBalance(userId);
-        return interaction.editReply(T(`❌ You only have ${balance} coins. You cannot bet ${bet}.`, `❌ لديك ${balance} عملة فقط، لا يمكنك المراهنة بـ ${bet}.`));
-      }
-    }
-
     // Roll 1-4 for a 25% win chance
     const roll = Math.floor(Math.random() * 4) + 1;
     const isWin = guess === roll;
@@ -38,13 +25,9 @@ module.exports = {
         `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — ${isWin ? 'فزت! 🎉' : 'حظًا أوفر المرة القادمة.'}\n*(لعبة مجانية — بدون عملات.)*`));
     }
 
-    // Win pays 3× profit (stake back + 3× bet). The weekly net-profit cap may trim it.
-    const res = await settleBet({
-      kind: 'house',
-      stakes: { [userId]: bet },
-      payouts: isWin ? { [userId]: bet * 4 } : {},
-      lang,
-    });
+    // Win pays 3× profit (stake back + 3× bet). The weekly limit may refuse the bet or trim the win.
+    const res = await soloBet({ userId, bet, payout: isWin ? bet * 4 : 0, lang });
+    if (res.refused) return interaction.editReply(res.refused);
     const newBalance = await getBalance(userId);
     if (isWin) {
       const won = (res.nets[userId] || 0);

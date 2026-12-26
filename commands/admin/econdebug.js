@@ -56,12 +56,14 @@ module.exports = {
       const capText = (c) => (Number.isFinite(c) ? '/' + fmt.num(c) : ' (no limit)');
       const user = interaction.options.getUser('member');
       const id = user.id;
-      const [bal, tot, usage, netSolo, netGroup, pots, act, dropsWeek, titles, ev] = await Promise.all([
+      const [bal, tot, usage, netSolo, netGroup, usedSolo, usedGroup, pots, act, dropsWeek, titles, ev] = await Promise.all([
         dbx.get('SELECT balance FROM users WHERE userId = ?', [id]),
         dbx.get('SELECT chars, voiceMinutes FROM act_totals WHERE userId = ?', [id]),
         activity.weeklyUsage(id, now),
         betting.weeklyNet(id, now, 'house'),
         betting.weeklyNet(id, now, 'pot'),
+        betting.weeklyUsed(id, now, 'house'),
+        betting.weeklyUsed(id, now, 'pot'),
         boosts.inventory(id),
         boosts.activeBoosts(id, now),
         dbx.get('SELECT count FROM drop_weekly WHERE userId = ? AND week = ?', [id, time.weekStartKey(now)]),
@@ -77,7 +79,8 @@ module.exports = {
           { name: 'Week (Sun→Sat Riyadh)', value:
             `Typing ${fmt.num(usage.text.weekCoins)}/${fmt.num(usage.text.weeklyCap)} · 30d ${fmt.num(usage.text.rollCoins)}/${fmt.num(usage.text.rollingCap)}\n` +
             `Voice ${fmt.num(usage.voice.weekCoins)}/${fmt.num(usage.voice.weeklyCap)} · 30d ${fmt.num(usage.voice.rollCoins)}/${fmt.num(usage.voice.rollingCap)}\n` +
-            `Solo net ${fmt.num(netSolo)}${capText(settings.betting.weeklySoloProfitCap)} · Multiplayer net ${fmt.num(netGroup)}${capText(settings.betting.weeklyGroupProfitCap)}\n` +
+            `Solo bets ${fmt.num(usedSolo)}${capText(settings.betting.weeklySoloCap)} (net ${fmt.num(netSolo)})\n` +
+            `Multiplayer bets ${fmt.num(usedGroup)}${capText(settings.betting.weeklyGroupCap)} (net ${fmt.num(netGroup)})\n` +
             `Drops this week ${dropsWeek ? dropsWeek.count : 0}/${settings.drops.maxPerWeek}\n` +
             `Resets ${fmt.tsRel(usage.resetAt)}` },
           { name: 'Potions', value: pots.length ? pots.map(p => `${p.type} ${p.hours}h`).join(', ') : 'none', inline: true },

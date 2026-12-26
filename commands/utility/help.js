@@ -68,7 +68,7 @@ function sections(lang) {
         [ar ? `${s}عملة @عضو · ${s}ارقام @عضو · ${s}بلاك @عضو` : `\`${s}coinflip @member\` · \`${s}numbers @member\` · \`${s}blackjack @member\``, T('Challenge another member.', 'تحدَّ عضوًا آخر.')],
         [ar ? `${s}الناجين · ${s}روسية · ${s}بطاطا` : `\`${s}lms\` · \`${s}russian\` · \`${s}potato\``, T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
       ],
-      note: T(`Add a bet at the end, like \`${s}dice 3 500\`, or leave it out to play for free.\nWeekly profit limit: ${fmt.num(bet.weeklySoloProfitCap)} in solo games (dice and red/black roulette) and ${fmt.num(bet.weeklyGroupProfitCap)} against other members.`, `أضف الرهان في النهاية، مثل ${s}نرد 3 500، أو اتركه لتلعب مجانًا.\nحد الأرباح الأسبوعي: ${fmt.num(bet.weeklySoloProfitCap)} في الألعاب الفردية (النرد وروليت أحمر وأسود) و${fmt.num(bet.weeklyGroupProfitCap)} ضد الأعضاء.`),
+      note: T(`Add a bet at the end, like \`${s}dice 3 500\`, or leave it out to play for free.\nWeekly betting limit: ${fmt.num(bet.weeklySoloCap)} in solo games (dice and red/black roulette) and ${fmt.num(bet.weeklyGroupCap)} against other members.`, `أضف الرهان في النهاية، مثل ${s}نرد 3 500، أو اتركه لتلعب مجانًا.\nحد الرهان الأسبوعي: ${fmt.num(bet.weeklySoloCap)} في الألعاب الفردية (النرد وروليت أحمر وأسود) و${fmt.num(bet.weeklyGroupCap)} ضد الأعضاء.`),
     },
     {
       id: 'profile', emoji: '🪪', name: T('Profile & inventory', 'الملف والحقيبة'),

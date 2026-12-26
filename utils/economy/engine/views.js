@@ -168,15 +168,15 @@ function groupPotions(rows, type) {
 
 /** Everything the inventory screen shows (also drawn as a picture by utils/ui/inventoryCard.js). */
 async function inventoryState(userId, now = Date.now()) {
-  const [bal, potions, active, usage, netSolo, netGroup] = await Promise.all([
+  const [bal, potions, active, usage, usedSolo, usedGroup] = await Promise.all([
     dbx.get('SELECT balance FROM users WHERE userId = ?', [userId]),
     boosts.inventory(userId),
     boosts.activeBoosts(userId, now),
     activity.weeklyUsage(userId, now),
-    betting.weeklyNet(userId, now, 'house'),
-    betting.weeklyNet(userId, now, 'pot'),
+    betting.weeklyUsed(userId, now, 'house'),
+    betting.weeklyUsed(userId, now, 'pot'),
   ]);
-  return { balance: bal ? bal.balance : 0, potions, active, usage, netSolo, netGroup, now };
+  return { balance: bal ? bal.balance : 0, potions, active, usage, usedSolo, usedGroup, now };
 }
 
 /**
@@ -205,12 +205,12 @@ async function inventoryPayload(userId, { now = Date.now(), notice = '', user = 
       }).join('\n')
     : T('*No boost is running.*', '*لا يوجد تعزيز فعّال.*');
 
-  const betLine = (net, cap) => `**${fmt.num(Math.max(0, net))}**${Number.isFinite(cap) ? ' / ' + fmt.num(cap) : ''} ${T('coins', 'عملة')}`;
+  const betLine = (used, cap) => `**${fmt.num(used)}**${Number.isFinite(cap) ? ' / ' + fmt.num(cap) : ''} ${T('coins', 'عملة')}`;
   const weekly = [
     `⌨️ ${T('Typing', 'الكتابة')}: **${fmt.num(usage.text.weekCoins)}** / ${fmt.num(usage.text.weeklyCap)} ${T('coins', 'عملة')}`,
     `🎧 ${T('Voice', 'الصوت')}: **${fmt.num(usage.voice.weekCoins)}** / ${fmt.num(usage.voice.weeklyCap)} ${T('coins', 'عملة')}`,
-    `🎲 ${T('Solo game profit', 'أرباح الألعاب الفردية')}: ${betLine(st.netSolo, settings.betting.weeklySoloProfitCap)}`,
-    `⚔️ ${T('Multiplayer profit', 'أرباح الألعاب الجماعية')}: ${betLine(st.netGroup, settings.betting.weeklyGroupProfitCap)}`,
+    `🎲 ${T('Solo game bets', 'رهانات الألعاب الفردية')}: ${betLine(st.usedSolo, settings.betting.weeklySoloCap)}`,
+    `⚔️ ${T('Multiplayer bets', 'رهانات الألعاب الجماعية')}: ${betLine(st.usedGroup, settings.betting.weeklyGroupCap)}`,
     `🔄 ${T('Resets', 'يتجدد')} ${fmt.tsRel(usage.resetAt)}`,
   ].join('\n');
 

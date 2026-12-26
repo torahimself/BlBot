@@ -33,8 +33,8 @@ function model(st) {
   const week = [
     { icon: '⌨️', label: 'Typing coins', value: u.text.weekCoins, cap: u.text.weeklyCap },
     { icon: '🎧', label: 'Voice coins', value: u.voice.weekCoins, cap: u.voice.weeklyCap },
-    { icon: '🎲', label: 'Solo games', value: Math.max(0, st.netSolo), cap: settings.betting.weeklySoloProfitCap },
-    { icon: '⚔️', label: 'Multiplayer', value: Math.max(0, st.netGroup), cap: settings.betting.weeklyGroupProfitCap },
+    { icon: '🎲', label: 'Solo bets', value: st.usedSolo, cap: settings.betting.weeklySoloCap },
+    { icon: '⚔️', label: 'Group bets', value: st.usedGroup, cap: settings.betting.weeklyGroupCap },
   ];
   return { coins: st.balance, potionRows, week, resetIn: leftText(u.resetAt - st.now), multiplier: settings.potions.multiplier };
 }
@@ -46,7 +46,7 @@ async function render({ name, avatar, state, prefs, lang, format }) {
   const hm = (t) => ar ? String(t).replace(/(\d+)h/g, '$1س').replace(/(\d+)m/g, '$1د').replace(/(\d+)d/g, '$1ي') : t;
   const m = model(state);
   if (ar) { const AR = { text: 'معزز الكتابة', voice: 'معزز الصوت' }; for (const p of m.potionRows) p.label = AR[p.type] || p.label;
-    m.week[0].label = 'عملات الكتابة'; m.week[1].label = 'عملات الصوت'; m.week[2].label = 'ألعاب فردية'; m.week[3].label = 'ألعاب جماعية'; }
+    m.week[0].label = 'عملات الكتابة'; m.week[1].label = 'عملات الصوت'; m.week[2].label = 'رهان فردي'; m.week[3].label = 'رهان جماعي'; }
   const theme = themes.themeOf(prefs.theme);
   const accent = themes.accentOf(prefs);
   const art = prefs.bg && backgrounds.byId(prefs.bg);

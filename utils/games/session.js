@@ -125,7 +125,7 @@ class Session {
     try {
       if (this.bet > 0) {
         const cap = await stakes.canBet([userId], this.bet);
-        if (!cap.ok) return { ok: false, error: stakes.capRefusal(userId, false, i18n.of(userId)).replace(/^❌\s*/, '').replace(/\*\*/g, '') };
+        if (!cap.ok) return { ok: false, error: stakes.capRefusal(cap, false, i18n.of(userId)).replace(/^❌\s*/, '').replace(/\*\*/g, '') };
         if (!(await spendCoins(userId, this.bet))) {
           const bal = await getBalance(userId);
           return { ok: false, error: U(`You only have ${bal} coins and the bet is ${this.bet}.`, `رصيدك ${bal} فقط، والرهان ${this.bet}.`) };

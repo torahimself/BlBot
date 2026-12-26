@@ -3,11 +3,12 @@
 //
 // A game's `amount` / `betAmount` is 0 when it is played for free. Every coin
 // movement in the games goes through here, so a free game can never touch a
-// balance, and real bets are settled by engine/betting.js (no tax, weekly NET
-// profit limits, one for solo games and one for games against members).
+// balance, and real bets are settled by engine/betting.js (no tax, weekly
+// limits, one for solo games and one for games against members).
 
-const { updateBalance, spendCoins } = require('./shopManager.js');
+const { getBalance, updateBalance, spendCoins } = require('./shopManager.js');
 const betting = require('./engine/betting.js');
+const dbx = require('./engine/dbx.js');
 const fmt = require('./engine/format.js');
 
 const isBet = (amount) => Number.isFinite(amount) && amount > 0;
@@ -37,12 +38,12 @@ async function refundStakes(ids, amount) {
   }
 }
 
-// Is anyone already at the weekly net-profit cap? → { ok:false, userId } (they
-// can still play for free). kind: 'house' = solo game, 'pot' = against members.
-// Free game → ok.
+// May everyone here still bet `amount` this week? → { ok:false, userId, left } if
+// not (they can still play for free). kind: 'house' = solo game, 'pot' = against
+// members. Free game → ok.
 async function canBet(ids, amount, kind = 'pot') {
   if (!isBet(amount)) return { ok: true };
-  return betting.checkCanBet(ids, Date.now(), kind);
+  return betting.checkCanBet(ids, Date.now(), kind, amount);
 }
 
 // Pays out a finished BET game. stakes/payouts are { userId: coins } (payout is
@@ -64,12 +65,37 @@ const betLabel = (amount, lang = 'en') => (lang === 'ar'
   ? (isBet(amount) ? `الرهان: **${amount}** عملة لكل لاعب` : 'لعبة مجانية — بدون رهان')
   : (isBet(amount) ? `Bet: **${amount}** coins/player` : 'Free game — no bet'));
 
-const capRefusal = (userId, who, lang = 'en', kind = 'pot') => {
+// Why a bet was refused. `check` is what canBet returned; `other` = the member
+// over the limit is not the one reading this.
+const capRefusal = (check, other, lang = 'en', kind = 'pot') => {
+  const { userId, left } = check;
   const cap = fmt.num(betting.cap(kind)), solo = kind === 'house';
-  return lang === 'ar'
-    ? `❌ ${who ? `<@${userId}> وصل` : 'وصلت'} إلى الحد الأسبوعي لأرباح ${solo ? 'الألعاب الفردية' : 'الألعاب الجماعية'} (**${cap}** عملة)، ويتجدد يوم الأحد. ${who ? 'العبوا' : 'تستطيع اللعب'} مجانًا بترك الرهان فارغًا.`
-    : `❌ ${who ? `<@${userId}> has` : 'You have'} reached the weekly profit limit for ${solo ? 'solo' : 'multiplayer'} games (**${cap}** coins). It resets on Sunday. ` +
-      `${who ? 'Play' : 'You can still play'} for free by leaving the bet empty.`;
+  if (lang === 'ar') {
+    const games = solo ? 'الألعاب الفردية' : 'الألعاب الجماعية';
+    if (left > 0) return `❌ الرهان أكبر من المتبقي ${other ? `لـ <@${userId}>` : 'لك'} هذا الأسبوع في ${games}: **${fmt.num(left)}** من **${cap}** عملة. يتجدد الحد يوم الأحد.`;
+    return `❌ ${other ? `<@${userId}> وصل` : 'وصلت'} إلى الحد الأسبوعي للرهان في ${games} (**${cap}** عملة)، ويتجدد يوم الأحد. ${other ? 'العبوا' : 'تستطيع اللعب'} مجانًا بترك الرهان فارغًا.`;
+  }
+  const games = solo ? 'solo' : 'multiplayer';
+  if (left > 0) return `❌ That bet is too big. ${other ? `<@${userId}> has` : 'You have'} **${fmt.num(left)}** of the weekly **${cap}** coins left to bet in ${games} games. The limit resets on Sunday.`;
+  return `❌ ${other ? `<@${userId}> has` : 'You have'} reached the weekly betting limit for ${games} games (**${cap}** coins). It resets on Sunday. ` +
+    `${other ? 'Play' : 'You can still play'} for free by leaving the bet empty.`;
 };
 
-module.exports = { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel, capRefusal };
+// One whole solo bet against the bot: weekly check, stake, payout. `payout` is the
+// gross amount the game pays (0 = lost). A member's solo bets run one at a time, so
+// several commands sent at once can't all pass the weekly check before the first
+// one is counted. → { refused: text } or the settleBet result.
+function soloBet({ userId, bet, payout, lang = 'en' }) {
+  return dbx.exclusive('solo:' + userId, async () => {
+    const check = await canBet([userId], bet, 'house');
+    if (!check.ok) return { refused: capRefusal(check, false, lang, 'house') };
+    // Atomic: only succeeds if the member can afford it right now.
+    if (!(await spendCoins(userId, bet))) {
+      const balance = await getBalance(userId);
+      return { refused: lang === 'ar' ? `❌ لديك ${balance} عملة فقط، لا يمكنك المراهنة بـ ${bet}.` : `❌ You only have ${balance} coins. You cannot bet ${bet}.` };
+    }
+    return settleBet({ kind: 'house', stakes: { [userId]: bet }, payouts: payout > 0 ? { [userId]: payout } : {}, lang });
+  });
+}
+
+module.exports = { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel, capRefusal, soloBet };

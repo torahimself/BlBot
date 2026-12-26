@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
-const { getBalance, spendCoins } = require('../../economy/shopManager.js');
-const { isBet, canBet, settleBet, capRefusal } = require('../../economy/stakes.js');
+const { getBalance } = require('../../economy/shopManager.js');
+const { isBet, soloBet } = require('../../economy/stakes.js');
 const i18n = require('../../i18n.js');
 const GAME_CHANNELS = require('../../gameChannels.js');
 const allowedChannels = GAME_CHANNELS.IDS;
@@ -30,18 +30,6 @@ module.exports = {
         const color = interaction.options.getString('color');
         const bet = interaction.options.getInteger('bet') || 0; // 0 = free game
 
-        if (isBet(bet)) {
-            const cap = await canBet([userId], bet, 'house');
-            if (!cap.ok) return interaction.editReply(capRefusal(userId, false, lang, 'house'));
-
-            // Take the bet up front, atomically (no check-then-deduct gap).
-            const paid = await spendCoins(userId, bet);
-            if (!paid) {
-                const balance = await getBalance(userId);
-                return interaction.editReply(T(`❌ You only have ${balance} coins. You cannot bet ${bet}.`, `❌ لديك ${balance} عملة فقط، لا يمكنك المراهنة بـ ${bet}.`));
-            }
-        }
-
         const isWin = Math.random() < 0.5;
         const landed = isWin ? color : (color === 'red' ? 'black' : 'red');
         const icon = landed === 'red' ? '🔴' : '⚫';
@@ -54,12 +42,8 @@ module.exports = {
             text = T(`The ball landed on ${icon} **${pocket}** — ${isWin ? 'you won! 🎉' : 'better luck next time.'}\n*(Free game — no coins at stake.)*`,
                 `وقعت الكرة على ${icon} **${pocket}** — ${isWin ? 'فزت! 🎉' : 'حظًا أوفر المرة القادمة.'}\n*(لعبة مجانية — بدون عملات.)*`);
         } else {
-            const res = await settleBet({
-                kind: 'house',
-                stakes: { [userId]: bet },
-                payouts: isWin ? { [userId]: bet * 2 } : {},
-                lang,
-            });
+            const res = await soloBet({ userId, bet, payout: isWin ? bet * 2 : 0, lang });
+            if (res.refused) return interaction.editReply(res.refused);
             const newBalance = await getBalance(userId);
             text = isWin
                 ? T(`The ball landed on ${icon} **${pocket}** and you won **${res.nets[userId] || 0}** coins!${res.note}`, `وقعت الكرة على ${icon} **${pocket}** وربحت **${res.nets[userId] || 0}** عملة!${res.note}`)

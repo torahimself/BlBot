@@ -49,7 +49,7 @@ async function startDuel(interaction, { type, prefix, extra = {}, text, setup })
     const targetBalance = await getBalance(target.id);
     if (bet > targetBalance) return interaction.editReply({ content: T(`❌ <@${target.id}> only has ${targetBalance} coins.`, `❌ لدى <@${target.id}> ${targetBalance} عملة فقط.`), allowedMentions: { parse: [] } });
     const cap = await canBet([initiator.id, target.id], bet);
-    if (!cap.ok) return interaction.editReply({ content: capRefusal(cap.userId, cap.userId !== initiator.id, lang), allowedMentions: { parse: [] } });
+    if (!cap.ok) return interaction.editReply({ content: capRefusal(cap, cap.userId !== initiator.id, lang), allowedMentions: { parse: [] } });
   }
 
   const duel = createDuel(type, initiator.id, target.id, bet, extra);

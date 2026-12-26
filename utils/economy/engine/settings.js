@@ -116,11 +116,11 @@ const settings = {
 
   // ── Betting ───────────────────────────────────────────────────────────────
   betting: {
-    // Max NET profit a member can make from bets per week. Net = winnings
-    // minus losses, so losing first gives room to win it back. The two limits
-    // are counted separately. null = NO limit.
-    weeklySoloProfitCap: 15000,    // games against the bot: .dice and .roulette red/black
-    weeklyGroupProfitCap: 50000,   // games against other members: duels, group games, party games (geo, flags …)
+    // The most a member may bet per week, and also the most profit they may make.
+    // Every finished bet counts, won or lost. A bet bigger than what is left is
+    // refused. The two limits are counted separately. null = NO limit.
+    weeklySoloCap: 15000,    // games against the bot: .dice and .roulette red/black
+    weeklyGroupCap: 50000,   // games against other members: duels, group games, party games (geo, flags …)
   },
 
   // ── Milestones (10 tiers per track) ───────────────────────────────────────

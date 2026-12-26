@@ -41,7 +41,7 @@ async function startLobby(interaction, { type, buttonId, buttonLabel, buttonStyl
 
   if (isBet(bet)) {
     const cap = await canBet([hostId], bet);
-    if (!cap.ok) return interaction.editReply(capRefusal(hostId, false, lang));
+    if (!cap.ok) return interaction.editReply(capRefusal(cap, false, lang));
   }
   if (!(await takeStakes([hostId], bet)).ok) {
     const balance = await getBalance(hostId);

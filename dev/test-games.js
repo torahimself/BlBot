@@ -3,7 +3,7 @@
 //   node dev/test-games.js
 process.env.BL_ECONOMY_DB = ':memory:';
 process.env.BL_DEFAULT_LANG = 'en';   // these tests read the English texts
-Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloCap: 10000, weeklyGroupCap: 10000 }); // round numbers for the cap tests
 const assert = require('assert');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -109,16 +109,17 @@ async function playCoinflip(w, bet, rnd) {
     assert.strictEqual(await netOf('A'), 500); assert.strictEqual(await netOf('B'), -500);
   });
 
-  await t('weekly cap clamps pot prize and refunds the excess to the loser', async () => {
-    const w = world(); await reset('A', 'B'); await setNet('A', 9800);
-    const m = await playCoinflip(w, 1000, 0.1); // A would win 1000 profit, room 200
-    assert.strictEqual(await bal('A'), 10200); assert.strictEqual(await bal('B'), 9800);
-    assert.strictEqual(await bal('A') + await bal('B'), 20000, 'coins conserved');
-    assert.strictEqual(await netOf('A'), 10000);
-    assert(/limit/.test(m.content), m.content);
+  await t('a duel bigger than what either player has left this week is refused', async () => {
+    for (const who of ['A', 'B']) {
+      const w = world(); await reset('A', 'B'); await setNet(who, 9800);
+      const it = slash(w, 'A', { user: 'B', bet: 1000 });
+      await cmd('coinflip').execute(it);
+      assert(/200/.test(it.text()) && /multiplayer/.test(it.text()), it.text()); assert.strictEqual(duelManager.duels.size, 0);
+      await playCoinflip(world(), 200, 0.1);    // exactly what is left is fine
+    }
   });
 
-  await t('net (not gross) tracking: a loss makes room to win it back', async () => {
+  await t('at the limit every bet is refused, lost bets count too', async () => {
     const w = world(); await reset('A', 'B'); await setNet('A', 10000);
     const refused = slash(w, 'A', { user: 'B', bet: 100 });
     await cmd('coinflip').execute(refused);
@@ -126,6 +127,13 @@ async function playCoinflip(w, bet, rnd) {
     await setNet('A', 9000);                    // room of 1000
     await playCoinflip(w, 600, 0.1);
     assert.strictEqual(await netOf('A'), 9600);
+    await reset('A', 'B');
+    await playCoinflip(w, 10000, 0.9);          // A loses the whole weekly limit
+    await setBal('A', 5000); await setBal('B', 50000);
+    for (const [u, v] of [['A', 'B'], ['B', 'A']]) {
+      const it = slash(w, u, { user: v, bet: 100 });
+      await cmd('coinflip').execute(it); assert(/limit/.test(it.text()), it.text());
+    }
   });
 
   await t('a player at the cap can still play FREE', async () => {
@@ -203,18 +211,28 @@ async function playCoinflip(w, bet, rnd) {
     it = slash(w, 'A', { guess: 1, bet: 100 });
     await withRandom([0.9], () => cmd('dice').execute(it));
     assert.strictEqual(await bal('A'), 10200); assert.strictEqual(await netOf('A', 'house'), 200);
-    await setNet('A', 9900, 'house');
+    it = slash(w, 'A', { guess: 2, bet: 9900 });              // 200 bet so far → 9800 left
+    await cmd('dice').execute(it);
+    assert(/9,800/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 10200);
+    await setNet('A', 8900, 'house');
     it = slash(w, 'A', { guess: 2, bet: 1000 });
-    await withRandom([0.3], () => cmd('dice').execute(it));   // profit 3000, room 100
+    await withRandom([0.3], () => cmd('dice').execute(it));   // profit 3000, room 1100
     assert.strictEqual(await netOf('A', 'house'), 10000);
-    assert.strictEqual(await bal('A'), 10200 - 1000 + 1000 + 100);
+    assert.strictEqual(await bal('A'), 10200 + 1100);
     it = slash(w, 'A', { guess: 2, bet: 10 });
     await cmd('dice').execute(it);                            // at cap → refused, nothing taken
-    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 10300);
+    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 11300);
     it = slash(w, 'A', { color: 'red', bet: 10 });
     await cmd('roulette').execute(it);                        // same limit covers roulette
-    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 10300);
+    assert(/limit for solo games/.test(it.text()), it.text()); assert.strictEqual(await bal('A'), 11300);
     await playCoinflip(world(), 100, 0.1);                    // members' games have their own limit
+  });
+
+  await t('solo: many bets at once cannot pass the weekly limit together', async () => {
+    const w = world(); await reset('A'); await setBal('A', 100000);
+    await withRandom([], () => Promise.all(Array.from({ length: 12 }, () => cmd('dice').execute(slash(w, 'A', { guess: 1, bet: 2000 })))));
+    assert.strictEqual(await bal('A'), 90000);                // 5 × 2000 lost, the other 7 refused
+    assert.strictEqual(await betting.betLeft('A', Date.now(), 'house'), 0);
   });
 
   await t('roulette: free no coins; bet win/lose; insufficient funds refused', async () => {

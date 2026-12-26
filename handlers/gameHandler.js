@@ -2,7 +2,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBui
 const { getDuel, deleteDuel, setDuelTimeout } = require('../utils/economy/duelManager.js');
 const { getGame, deleteGame, doRRTurn, payWinner, refundGame, winText, noteText, potText, MAX_PLAYERS } = require('../utils/economy/gameManager.js');
 const { getBalance } = require('../utils/economy/shopManager.js');
-const { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel } = require('../utils/economy/stakes.js');
+const { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel, capRefusal } = require('../utils/economy/stakes.js');
 const i18n = require('../utils/i18n.js');
 const { lobbyText } = require('../utils/economy/lobbyStart.js');
 // Public messages follow the language of whoever started the duel/game; private replies the clicker's.
@@ -71,7 +71,7 @@ async function handleLobbyJoin(interaction, gameId) {
   try {
     if (isBet(game.betAmount)) {
       const cap = await canBet([uid], game.betAmount);
-      if (!cap.ok) return interaction.reply({ content: U('❌ You reached the weekly profit limit for multiplayer games, so you can only join free games until it resets.', '❌ وصلت إلى الحد الأسبوعي لأرباح الألعاب الجماعية، لذلك يمكنك الانضمام للألعاب المجانية فقط حتى يُعاد ضبطه.'), flags: 64 });
+      if (!cap.ok) return interaction.reply({ content: capRefusal(cap, false, i18n.of(interaction)), flags: 64 });
     }
     const taken = await takeStakes([uid], game.betAmount);
     if (!taken.ok) return interaction.reply({ content: U(`❌ You need **${game.betAmount}** coins to join.`, `❌ تحتاج **${game.betAmount}** عملة للانضمام.`), flags: 64 });

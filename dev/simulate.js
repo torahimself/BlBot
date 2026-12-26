@@ -18,7 +18,7 @@
 // Change numbers in utils/economy/engine/settings.js and run again.
 
 process.env.BL_ECONOMY_DB = ':memory:';
-Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloCap: 10000, weeklyGroupCap: 10000 }); // round numbers for the cap tests
 const path = require('path');
 const E = (f) => require(path.join(__dirname, '..', 'utils', 'economy', 'engine', f));
 
@@ -335,7 +335,7 @@ async function main() {
   log('\n[7] BETTING (hostile gambler: 400 coin-flip duels a week at 5,000 each, wins every one)');
   {
     const g = nextId('gambler_'), loser = nextId('victim_');
-    const cap = settings.betting.weeklyGroupProfitCap;
+    const cap = settings.betting.weeklyGroupCap;
     let paid = 0, conserved = true;
     for (let i = 0; i < 400; i++) {
       const now = START + i * 60000;
@@ -345,7 +345,7 @@ async function main() {
     }
     const net = await betting.weeklyNet(g, START);
     log(`  net profit after 400 wins: ${num(net)} (cap ${num(cap)}) → ${net <= cap ? '✅ capped' : '❌ OVER CAP'} · coins conserved in every duel: ${conserved ? '✅' : '❌'}`);
-    // Lose then win: net, not gross.
+    // Lose then win.
     const h = nextId('gambler_');
     await betting.settle({ kind: 'house', stakes: { [h]: 1000 }, payouts: {}, now: START });
     let wins = 0;
@@ -354,7 +354,7 @@ async function main() {
       wins++;
     }
     const net2 = await betting.weeklyNet(h, START, 'house');
-    log(`  house game: 1 loss (−1,000) then ${wins} dice wins → net ${num(net2)} (cap ${num(cap)}) → ${net2 <= cap ? '✅' : '❌'}; next week headroom ${num(await betting.headroom(h, START + 8 * DAY, 'house'))}`);
+    log(`  house game: 1 loss (−1,000) then ${wins} dice wins → net ${num(net2)} (cap ${num(cap)}) → ${net2 <= cap ? '✅' : '❌'}; next week can bet ${num(await betting.betLeft(h, START + 8 * DAY, 'house'))}`);
   }
 
   // 8 ───────────────────────────────────────────────────────────────────────

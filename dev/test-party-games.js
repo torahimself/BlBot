@@ -2,7 +2,7 @@
 // Arabic party games — tests with mocked Discord objects, in-memory DB.
 //   node dev/test-party-games.js
 process.env.BL_ECONOMY_DB = ':memory:';
-Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloCap: 10000, weeklyGroupCap: 10000 }); // round numbers for the cap tests
 const assert = require('assert');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -186,12 +186,13 @@ async function lobby(def, host, bet, ch) {
     assert.strictEqual(await bal('C'), 10000 - 101);
   });
   await t('weekly profit cap trims the prize and conserves coins', async () => {
-    await resetPlayers('A', 'B');
+    await resetPlayers('A', 'B', 'C');
     await dbx.run('INSERT INTO bet_net_group (userId, week, net) VALUES (?, ?, 9900) ON CONFLICT(userId, week) DO UPDATE SET net = 9900', ['A', require(path.join(root, 'utils/economy/engine/time.js')).weekStartKey(Date.now())]);
     const ch = mkChannel();
-    const s = await lobby(fakeGame(() => ['A']), 'A', 1000, ch);
-    await click('B', s, 'join'); cfg.lobby.autoStartMs = 20; s.checkAutoStart(); await sleep(200);
-    assert.strictEqual(await bal('A') + await bal('B'), 20000, 'conserved');
+    const s = await lobby(fakeGame(() => ['A']), 'A', 100, ch);
+    await click('B', s, 'join'); await click('C', s, 'join'); cfg.lobby.autoStartMs = 20; s.checkAutoStart(); await sleep(200);
+    assert.strictEqual(await bal('A'), 10100, 'won 200, room for 100');
+    assert.strictEqual(await bal('A') + await bal('B') + await bal('C'), 30000, 'conserved');
     assert.strictEqual(await betting.weeklyNet('A'), 10000);
   });
   await t('player at the cap cannot join a bet game (can still play free)', async () => {

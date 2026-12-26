@@ -5,7 +5,7 @@
 
 process.env.BL_ECONOMY_DB = ':memory:';
 const LIVE_CAPS = { ...require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting };
-Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloProfitCap: 10000, weeklyGroupProfitCap: 10000 }); // round numbers for the cap tests
+Object.assign(require(require('path').join(__dirname, '..', 'utils/economy/engine/settings.js')).betting, { weeklySoloCap: 10000, weeklyGroupCap: 10000 }); // round numbers for the cap tests
 const path = require('path');
 const E = (f) => require(path.join(__dirname, '..', 'utils', 'economy', 'engine', f));
 
@@ -362,7 +362,7 @@ async function main() {
   // ───────────────────────────────────────────────────────────────────────
   section('Betting: net weekly profit cap');
   {
-    const cap = settings.betting.weeklyGroupProfitCap;
+    const cap = settings.betting.weeklyGroupCap;
     const a = newUser(); const b = newUser();
     // Pot game, a wins 500 from b.
     let r = await betting.settle({ kind: 'pot', stakes: { [a]: 500, [b]: 500 }, payouts: { [a]: 1000 }, now: SUN });
@@ -375,14 +375,14 @@ async function main() {
     eq(await betting.weeklyNet(a, SUN), cap, 'winner net is clamped to the weekly cap');
     ok(r.capped.includes(a), 'capped player reported');
     eq(r.payouts[a] + r.payouts[b], 40000, 'pot game conserves coins (cut goes back to the loser)');
-    eq(await betting.headroom(a, SUN), 0, 'no headroom left');
+    eq(await betting.betLeft(a, SUN), 0, 'nothing left to bet');
     const can = await betting.checkCanBet([a], SUN);
     ok(!can.ok && can.userId === a, 'capped player cannot place a new bet');
 
-    // Net not gross: losing creates room.
+    // Losing lowers the net profit, but the coins bet stay counted.
     r = await betting.settle({ kind: 'pot', stakes: { [a]: 3000, [b]: 3000 }, payouts: { [b]: 6000 }, now: SUN + 2000 });
     eq(await betting.weeklyNet(a, SUN), cap - 3000, 'a loss lowers net');
-    eq(await betting.headroom(a, SUN), 3000, 'headroom reopens after a loss');
+    eq(await betting.betLeft(a, SUN), 0, 'a loss does not open the limit again');
 
     // House game: excess simply not paid.
     const h = newUser();
@@ -392,14 +392,24 @@ async function main() {
     await betting.settle({ kind: 'house', stakes: { [h]: 1000 }, payouts: { [h]: 4000 }, now: SUN + 2 });
     r = await betting.settle({ kind: 'house', stakes: { [h]: 1000 }, payouts: { [h]: 4000 }, now: SUN + 3 });
     ok((await betting.weeklyNet(h, SUN, 'house')) <= cap, 'house wins can never push net over the cap');
-    eq(await betting.headroom(h, SUN + 8 * DAY, 'house'), cap, 'cap resets next week');
+    eq(await betting.betLeft(h, SUN + 8 * DAY, 'house'), cap, 'cap resets next week');
+
+    // The size of the bet counts, won or lost; ties don't.
+    const q = newUser(), q2 = newUser();
+    ok(!(await betting.checkCanBet([q], SUN, 'house', cap + 1)).ok, 'one bet over the whole weekly limit is refused');
+    await betting.settle({ kind: 'house', stakes: { [q]: 6000 }, payouts: {}, now: SUN });
+    eq(await betting.betLeft(q, SUN, 'house'), cap - 6000, 'a lost bet uses up the limit');
+    ok(!(await betting.checkCanBet([q], SUN, 'house', cap - 5999)).ok, 'a bet over what is left is refused');
+    ok((await betting.checkCanBet([q], SUN, 'house', cap - 6000)).ok, 'a bet of exactly what is left is accepted');
+    await betting.settle({ kind: 'pot', stakes: { [q]: 700, [q2]: 700 }, payouts: { [q]: 700, [q2]: 700 }, now: SUN });
+    eq(await betting.betLeft(q, SUN, 'pot'), cap, 'a tie does not use up the limit');
 
     // The solo and group limits are separate.
     ok(!(await betting.checkCanBet([h], SUN, 'house')).ok, 'at the solo limit: no more solo bets');
     ok((await betting.checkCanBet([h], SUN, 'pot')).ok, 'at the solo limit: bets against members still allowed');
     eq(await betting.weeklyNet(h, SUN, 'pot'), 0, 'solo wins do not count toward the group limit');
-    eq(LIVE_CAPS.weeklySoloProfitCap, 15000, 'live solo limit is 15,000');
-    eq(LIVE_CAPS.weeklyGroupProfitCap, 50000, 'live group limit is 50,000');
+    eq(LIVE_CAPS.weeklySoloCap, 15000, 'live solo limit is 15,000');
+    eq(LIVE_CAPS.weeklyGroupCap, 50000, 'live group limit is 50,000');
   }
 
   // ───────────────────────────────────────────────────────────────────────
