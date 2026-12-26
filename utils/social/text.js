@@ -18,6 +18,8 @@ const TEXT = {
   // Link reposts
   sharedBy:       (userId) => `<@${userId}>`,            // shown on top of a repost
   couldNotEmbed:  (platform) => `Couldn't embed this ${platform} link:`,
+  itemsMissing:   (n, total) => `${n} of ${total} photos/videos couldn't be sent. Open the link to see everything.`,
+  maybeIncomplete: 'This post may have more photos. Open the link to see everything.',
   slideshowAlt:   (n) => `Photo slideshow (${n} photos)`,
   platform: { twitter: 'X', tiktok: 'TikTok', instagram: 'Instagram' },
 };

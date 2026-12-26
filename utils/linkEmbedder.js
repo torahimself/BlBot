@@ -17,6 +17,7 @@ const { AttachmentBuilder, PermissionFlagsBits, MessageFlags, TextDisplayBuilder
 const { fetchJson, resolveUrl, downloadFile } = require('./social/net.js');
 const media = require('./social/media.js');
 const ig = require('./social/instagram.js');
+const apify = require('./social/apify.js');
 const cookieAlert = require('./cookieAlert.js');
 const { fetchTweet } = require('./social/fxtwitter.js');
 const { buildTweetCard, prepareMedia } = require('./social/tweetCard.js');
@@ -75,10 +76,23 @@ const IG_COOKIES_FILES = [
   path.join(__dirname, '../data/instagram_cookies_2.txt'),
 ];
 let igTurn = 0;
-function igCookieFiles() { return IG_COOKIES_FILES.filter((f) => fs.existsSync(f)); } // re-checked each time: no restart needed after uploading
+// With Apify set up the owner's Instagram login is never used, not even as a backup.
+function igCookieFiles() { return apify.enabled() ? [] : IG_COOKIES_FILES.filter((f) => fs.existsSync(f)); } // re-checked each time: no restart needed after uploading
 
 let workingPython = null;
-function runYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
+// yt-dlp saves its cookies back over the file it was given, and drops the login when Instagram refuses it.
+// It therefore gets a throwaway copy, so the uploaded file is never changed.
+async function runYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
+  if (!cookiesFile) return execYtDlp(url, outputPath, { maxBytes });
+  const copy = media.tmpPath('txt');
+  try {
+    fs.copyFileSync(cookiesFile, copy);
+    fs.chmodSync(copy, 0o600);
+    return await execYtDlp(url, outputPath, { cookiesFile: copy, maxBytes });
+  } finally { media.rm(copy); }
+}
+
+function execYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
   const args = [
     '-m', 'yt_dlp', url,
     '-o', outputPath,
@@ -167,11 +181,24 @@ async function buildSlideshow(info, maxBytes, tmp) {
   return { kind: 'photos', files: picked, slides: files.length };
 }
 
-// Instagram post, reel or carousel through Instagram's web API (works for photos too, which yt-dlp can't do).
-// Returns a downloadShortVideo result, or throws.
-async function instagramViaApi(url, maxBytes, tmp) {
-  const cookies = igCookieFiles();
-  const post = await ig.fetchPost(url, cookies);
+const MAX_FILES = 10;                  // Discord's limit for one message
+const MESSAGE_ROOM = 256 * 1024;       // space kept free for the rest of the message
+
+// Splits files into messages of at most 10 files and maxBytes together, keeping the post's order.
+function splitFiles(files, maxBytes) {
+  const groups = [];
+  let size = 0;
+  for (const f of files) {
+    const s = fs.statSync(f).size;
+    const last = groups[groups.length - 1];
+    if (last && last.length < MAX_FILES && size + s <= maxBytes - MESSAGE_ROOM) { last.push(f); size += s; } else { groups.push([f]); size = s; }
+  }
+  return groups;
+}
+
+// Downloads every photo and video of a fetched Instagram post. Returns a downloadShortVideo result, or throws.
+// `missing` counts what couldn't be sent, so the repost can say so.
+async function downloadPost(post, maxBytes, tmp) {
   const info = { uploader: post.username, title: post.caption };
 
   if (post.items.length === 1 && post.items[0].type === 'video') {
@@ -180,18 +207,44 @@ async function instagramViaApi(url, maxBytes, tmp) {
     return { kind: 'video', file: out, info };
   }
 
-  // Photos / carousel: up to 10 items that fit in one message together.
   const files = [];
-  let total = 0;
-  for (const item of post.items.slice(0, 10)) {
-    const p = media.tmpPath(item.type === 'video' ? 'mp4' : 'jpg'); tmp.push(p);
-    try { await ig.download(item, p, maxBytes); } catch (err) { console.warn(`[LinkEmbed] instagram item skipped: ${err.message}`); continue; }
-    const size = fs.statSync(p).size;
-    if (total + size > maxBytes - 256 * 1024) continue;
-    total += size; files.push(p);
+  for (const item of post.items) {
+    let p = media.tmpPath(item.type === 'video' ? 'mp4' : 'jpg'); tmp.push(p);
+    try {
+      await ig.download(item, p, item.type === 'video' ? maxBytes * 3 : maxBytes - MESSAGE_ROOM);
+      if (fs.statSync(p).size > maxBytes - MESSAGE_ROOM) {
+        p = await media.shrinkToFit(p, maxBytes - MESSAGE_ROOM);
+        if (!p) throw new Error('video is too big and could not be shrunk');
+        tmp.push(p);
+      }
+      files.push(p);
+    } catch (err) { console.warn(`[LinkEmbed] instagram item skipped: ${err.message}`); }
   }
   if (!files.length) throw new Error('could not download any photo from the post');
-  return { kind: 'photos', files, slides: post.items.length, post: true, info };
+  return { kind: 'photos', files, slides: post.items.length, post: true, missing: post.items.length - files.length, partial: !!post.partial, info };
+}
+
+// Instagram post, reel or carousel through Instagram's web API (works for photos too, which yt-dlp can't do).
+async function instagramViaApi(url, maxBytes, tmp) {
+  return downloadPost(await ig.fetchPost(url, igCookieFiles()), maxBytes, tmp);
+}
+
+// The same through Apify, without anyone's login. Returns null when it fails, after telling the owner if
+// it's something only they can fix (monthly limit reached, bad token).
+async function instagramViaApify(url, maxBytes, tmp) {
+  let post;
+  try {
+    post = await apify.fetchPost(url);
+  } catch (err) {
+    console.warn(`[LinkEmbed] apify failed (${String(err.message).slice(0, 300)}) — trying Instagram without a login`);
+    if (err.kind) cookieAlert.alert(err.kind, err.message);
+    return null;
+  }
+  cookieAlert.ok('apify_limit'); cookieAlert.ok('apify_token');
+  try { return await downloadPost(post, maxBytes, tmp); } catch (err) {
+    console.warn(`[LinkEmbed] apify post could not be downloaded (${err.message}) — trying Instagram without a login`);
+    return null;
+  }
 }
 
 // Downloads a TikTok/Instagram post. Returns { kind: 'video'|'photos', file|files, info }.
@@ -206,20 +259,24 @@ async function downloadShortVideo(det, maxBytes, tmp) {
   }
 
   if (det.platform === 'instagram') {
+    if (apify.enabled()) {
+      const viaApify = await instagramViaApify(url, maxBytes, tmp);
+      if (viaApify) return viaApify;
+    }
     const viaApi = await instagramViaApi(url, maxBytes, tmp).catch((err) => {
       console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 1500)}) — trying yt-dlp`);
       // Every cookie file was refused or has no login in it: tell the owner once.
-      if (/no sessionid|login_required|answered 40[13]|Missing data\/instagram_cookies/i.test(err.message)) cookieAlert.alert('instagram', String(err.message).slice(0, 300));
+      if (!apify.enabled() && /no sessionid|login_required|answered 40[13]|Missing data\/instagram_cookies/i.test(err.message)) cookieAlert.alert('instagram', String(err.message).slice(0, 300));
       return null;
     });
-    if (viaApi) cookieAlert.ok('instagram');
+    if (viaApi && !viaApi.partial) cookieAlert.ok('instagram');
     if (viaApi) return viaApi;
   }
 
   const out = media.tmpPath('mp4'); tmp.push(out);
   try {
     let info;
-    if (det.platform === 'instagram') {
+    if (det.platform === 'instagram' && !apify.enabled()) {
       const cookies = igCookieFiles();
       if (!cookies.length) throw new Error('Missing data/instagram_cookies.txt — upload your Instagram cookies via Pebble File Manager');
       const first = cookies[igTurn++ % cookies.length];
@@ -269,7 +326,7 @@ function joinContent(prelude, tail) {
 }
 
 // ── Build one repost ──────────────────────────────────────────────────────────
-// Returns a function(prelude) → message payload, or null when it can't embed.
+// Returns a function(prelude) → message payload (or a list of them, sent in order), or null when it can't embed.
 async function prepare(det, guild, tmp, cleanups) {
   const maxBytes = media.uploadLimit(guild);
 
@@ -316,19 +373,23 @@ async function prepare(det, guild, tmp, cleanups) {
     });
   }
 
-  // Photos (slideshow without ffmpeg): a V2 gallery keeps them together.
-  const names = result.files.map((f, i) => `${sp}${result.post ? 'post' : 'slide'}_${i + 1}${path.extname(f) || '.jpg'}`);
-  return (prelude) => {
-    const gallery = new MediaGalleryBuilder().addItems(...names.map((n) => new MediaGalleryItemBuilder().setURL(`attachment://${n}`).setSpoiler(!!det.spoiler)));
+  // Photos (slideshow without ffmpeg): V2 galleries keep them together. A big post takes several messages.
+  const groups = splitFiles(result.files, maxBytes);
+  const note = result.missing ? TEXT.itemsMissing(result.missing, result.slides) : (result.partial ? TEXT.maybeIncomplete : '');
+  let n = 0;
+  const pages = groups.map((files) => files.map((f) => ({ file: f, name: `${sp}${result.post ? 'post' : 'slide'}_${++n}${path.extname(f) || '.jpg'}` })));
+  return (prelude) => pages.map((page, i) => {
+    const head = [prelude, (result.post ? source : `${source} · ${TEXT.slideshowAlt(result.slides)}`), note && `-# ${note}`];
+    const text = i === 0 ? head.filter(Boolean).join('\n') : `-# ${i + 1}/${pages.length}`;
     return {
       flags: MessageFlags.IsComponentsV2,
       components: [
-        new TextDisplayBuilder().setContent([prelude, (result.post ? source : `${source} · ${TEXT.slideshowAlt(result.slides)}`)].filter(Boolean).join('\n')),
-        gallery,
+        new TextDisplayBuilder().setContent(text),
+        new MediaGalleryBuilder().addItems(...page.map(({ name }) => new MediaGalleryItemBuilder().setURL(`attachment://${name}`).setSpoiler(!!det.spoiler))),
       ],
-      files: result.files.map((f, i) => new AttachmentBuilder(f, { name: names[i] })),
+      files: page.map(({ file, name }) => new AttachmentBuilder(file, { name })),
     };
-  };
+  });
 }
 
 // ── Who gets pinged ───────────────────────────────────────────────────────────
@@ -411,7 +472,7 @@ async function handleLinkEmbed(message) {
     for (const [i, { det, build }] of ready.entries()) {
       // First repost carries the member's words + pings and keeps the reply;
       // the rest only say who shared them (no second ping).
-      const payload = build(i === 0 ? prelude : TEXT.sharedBy(message.author.id));
+      const [payload, ...more] = [].concat(build(i === 0 ? prelude : TEXT.sharedBy(message.author.id)));
       const opts = {
         ...payload,
         allowedMentions: i === 0 ? allowed : { parse: [] },
@@ -419,6 +480,7 @@ async function handleLinkEmbed(message) {
       };
       try {
         await message.channel.send(opts);
+        for (const next of more) await message.channel.send({ ...next, allowedMentions: { parse: [] } });
         console.log(`[LinkEmbed] ✅ ${det.platform} sent for ${message.author.username}`);
       } catch (err) {
         console.error(`[LinkEmbed] ❌ ${det.platform} send failed: ${err.message}`);
@@ -438,4 +500,4 @@ async function handleLinkEmbed(message) {
 }
 
 module.exports = {
-  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi } };
+  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi, downloadShortVideo, prepare, runYtDlp } };

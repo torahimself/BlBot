@@ -345,6 +345,95 @@ t('Instagram: a photo carousel becomes a gallery, a single video becomes a video
   }
 });
 
+// Runs fn with Apify switched on, Instagram and the owner's DMs replaced by stand-ins. `answer` is Apify's reply.
+const apify = require(path.join(root, 'utils/social/apify.js'));
+const cookieAlert = require(path.join(root, 'utils/cookieAlert.js'));
+async function withApify(answer, fn) {
+  const orig = { fetchPost: ig.fetchPost, download: ig.download, request: ig.request };
+  const origAlert = { alert: cookieAlert.alert, ok: cookieAlert.ok };
+  const seen = { alerts: [], cookies: null, request: null };
+  const tmp = [];
+  process.env.APIFY_TOKEN = 'test-token';
+  ig.request = async (url, opts) => { seen.request = { url, ...opts }; return answer; };
+  ig.fetchPost = async (url, cookies) => { seen.cookies = cookies; return { username: 'someone', items: [{ type: 'photo', url: 'first' }], partial: true }; };
+  ig.download = async (item, dest) => { if (item.url === 'broken') throw new Error('HTTP 403'); fs.writeFileSync(dest, Buffer.alloc(item.size || 1000)); };
+  cookieAlert.alert = async (kind) => { seen.alerts.push(kind); };
+  cookieAlert.ok = () => {};
+  try { await fn(seen, tmp); } finally {
+    Object.assign(ig, orig); Object.assign(cookieAlert, origAlert);
+    delete process.env.APIFY_TOKEN;
+    media.rm(...tmp);
+  }
+}
+const igDet = { platform: 'instagram', url: 'https://www.instagram.com/p/C9abcDEF123/?igsh=x' };
+const carousel = (n) => ({ type: 'Sidecar', ownerUsername: 'someone', childPosts: Array.from({ length: n }, (_, i) => (i === 1 ? { type: 'Video', displayUrl: `t${i}`, videoUrl: `v${i}` } : { type: 'Image', displayUrl: `p${i}` })) });
+const textOf = (payload) => payload.components[0].toJSON().content;
+
+t('Apify: a 20-item carousel is sent whole, in order, 10 per message', () => withApify({ status: 201, json: [carousel(20)] }, async (seen, tmp) => {
+  const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hello');
+  assert.deepStrictEqual(pages.map((p) => p.files.length), [10, 10]);
+  assert.deepStrictEqual(pages.flatMap((p) => p.files.map((f) => f.name)).slice(0, 3), ['post_1.jpg', 'post_2.mp4', 'post_3.jpg']);
+  assert(textOf(pages[0]).startsWith('hello') && !/couldn't|may have/.test(textOf(pages[0])));
+  assert.strictEqual(seen.request.headers.Authorization, 'Bearer test-token');
+  assert(!seen.request.url.includes('test-token'));
+  assert.deepStrictEqual(JSON.parse(seen.request.body).directUrls, ['https://www.instagram.com/p/C9abcDEF123/']);
+  assert.strictEqual(seen.cookies, null);
+}));
+t('Apify: items that do not fit together go to the next message, failed ones are mentioned', () => withApify({ status: 201, json: [carousel(4)] }, async (seen, tmp) => {
+  const dl = ig.download;
+  ig.download = (item, dest) => dl(item.url === 'p3' ? { url: 'broken' } : { ...item, size: 4 * 1024 * 1024 }, dest);
+  const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hi');
+  assert.deepStrictEqual(pages.map((p) => p.files.length), [2, 1]);
+  assert(/1 of 4 photos\/videos couldn't be sent/.test(textOf(pages[0])));
+}));
+t('Apify: a reel is one video', () => withApify({ status: 201, json: [{ type: 'Video', displayUrl: 't', videoUrl: 'v', ownerUsername: 'someone' }] }, async (seen, tmp) => {
+  assert.strictEqual((await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp)).kind, 'video');
+}));
+for (const [what, status, error, alerts] of [
+  ['monthly limit', 403, { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' }, ['apify_limit']],
+  ['not enough usage left', 402, { type: 'not-enough-usage-to-run-paid-actor', message: 'By launching this job you will exceed your remaining usage' }, ['apify_limit']],
+  ['bad token', 401, { type: 'user-or-token-not-found', message: 'User was not found or authentication token is not valid' }, ['apify_token']],
+  ['a passing problem', 429, { type: 'rate-limit-exceeded', message: 'Too many requests' }, []],
+]) {
+  t(`Apify: ${what} → ${alerts[0] || 'no'} alert, falls back without cookies and says the post may be incomplete`, () => withApify({ status, json: { error } }, async (seen, tmp) => {
+    const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hi');
+    assert.deepStrictEqual(seen.alerts, alerts);
+    assert.deepStrictEqual(seen.cookies, []);
+    assert(/may have more photos/.test(textOf(pages[0])));
+  }));
+}
+t('Apify alerts: one DM to the owner, not repeated while the limit lasts, sent again after it worked', async () => {
+  const store = path.join(root, 'data/cookie_alerts.json');
+  const before = fs.existsSync(store) ? fs.readFileSync(store) : null;
+  const sent = [];
+  cookieAlert.setClient({ users: { fetch: async (id) => ({ send: async (text) => sent.push({ id, text }) }) } });
+  try {
+    cookieAlert.ok('apify_limit');
+    const day = 24 * 60 * 60 * 1000, now = Date.now();
+    await cookieAlert.alert('apify_limit', 'x', now);
+    await cookieAlert.alert('apify_limit', 'x', now + day);
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].id, cookieAlert.ALERT_USER_ID);
+    assert(/monthly Apify limit/.test(sent[0].text) && !/cookies/.test(sent[0].text));
+    cookieAlert.ok('apify_limit');
+    await cookieAlert.alert('apify_limit', 'x', now + day);
+    assert.strictEqual(sent.length, 2);
+  } finally { if (before) fs.writeFileSync(store, before); else fs.rmSync(store, { force: true }); }
+});
+t('yt-dlp gets a copy of the cookie file, so it cannot overwrite the uploaded one', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fakepy-'));
+  const cookies = path.join(bin, 'c.txt'), PATH = process.env.PATH;
+  fs.writeFileSync(cookies, 'original');
+  fs.writeFileSync(path.join(bin, 'python3'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --cookies ] && { cat "$2" > "$0.saw"; echo changed > "$2"; echo "$2" > "$0.path"; }; shift; done\necho "{}"\n', { mode: 0o755 });
+  process.env.PATH = `${bin}:${PATH}`;
+  try {
+    await E.runYtDlp('https://example.com', path.join(bin, 'out.mp4'), { cookiesFile: cookies });
+    assert.strictEqual(fs.readFileSync(path.join(bin, 'python3.saw'), 'utf8'), 'original');
+    assert.strictEqual(fs.readFileSync(cookies, 'utf8'), 'original');
+    assert(!fs.existsSync(fs.readFileSync(path.join(bin, 'python3.path'), 'utf8').trim()));
+  } finally { process.env.PATH = PATH; fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
 t('[ffmpeg] shrinkToFit brings a big video under the limit', async () => {
   if (!haveFfmpeg) return;
   const src = path.join(dir, 'noisy.mp4');

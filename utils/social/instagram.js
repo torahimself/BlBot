@@ -147,7 +147,8 @@ async function viaEmbedPage(code) {
   }
   if (!items.length) throw new Error('embed page had no photo');
   const user = /class="UsernameText"[^>]*>([^<]+)</.exec(html);
-  return { username: user ? user[1].trim() : undefined, caption: undefined, items };
+  // The page may show only the first photo, so a single photo can't be trusted to be the whole post.
+  return { username: user ? user[1].trim() : undefined, caption: undefined, items, partial: items.length === 1 };
 }
 
 /**
@@ -185,4 +186,4 @@ function download(item, destPath, maxBytes) {
   return downloadFile(item.url, destPath, { referer: 'https://www.instagram.com/', maxBytes, timeoutMs: 60000 });
 }
 
-module.exports = { fetchPost, download, shortcodeOf, mediaIdOf, cookieHeader, _parse: { viaGraphql, viaMediaApi, viaEmbedPage, request } };
+module.exports = { fetchPost, download, shortcodeOf, mediaIdOf, cookieHeader, request, _parse: { viaGraphql, viaMediaApi, viaEmbedPage, request } };
