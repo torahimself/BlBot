@@ -1,4 +1,5 @@
-const { isBet, settleBet, refundStakes } = require('./stakes.js');
+const { isBet, settleBet, refundStakes, clearLedger } = require('./stakes.js');
+const { credit } = require('../games/credit.js');
 const i18n = require('../i18n.js');
 const TG = (game) => i18n.T((game && game.lang) || i18n.DEFAULT);   // a group game speaks its host's language
 
@@ -32,6 +33,8 @@ function createGame(type, hostId, betAmount) {
   games.set(id, game);
   return game;
 }
+
+const ledgerOf = (game) => `g:${game.id}`;       // where this game's stakes are written down (stakes.js)
 
 function getGame(id) { return games.get(id); }
 
@@ -68,6 +71,8 @@ async function payWinner(game, winnerId, pot) {
     for (const pid of list) stakes[pid] = game.betAmount;
     const res = await settleBet({ kind: 'pot', stakes, payouts: { [winnerId]: pot }, lang: game.lang });
     res.prize = res.free ? 0 : (res.payouts[winnerId] || 0);
+    if (!res.free) await clearLedger(ledgerOf(game));
+    res.note = (res.note || '') + await credit({ ids: list, winners: [winnerId], lang: game.lang });
     return res;
   } catch (err) {
     game.paidOut = false; // nothing was paid — let refundGame hand the stakes back
@@ -92,7 +97,7 @@ async function refundGame(game, client, note) {
   if (!game.paidOut) {
     game.paidOut = true;
     const list = game.allPlayers && game.allPlayers.length ? game.allPlayers : game.players;
-    await refundStakes(list, game.betAmount);
+    await refundStakes(list, game.betAmount, ledgerOf(game));
     const channel = client && client.channels && client.channels.cache.get(game.channelId);
     if (channel) {
       const T = TG(game);
@@ -189,6 +194,7 @@ async function doRRTurn(game, client, extraLine = null) {
       rows.push(new ActionRowBuilder().addComponents(...buttons.slice(i, i + 5)));
     }
 
+    if (!games.has(game.id) || game.paidOut) return;      // stopped while the names were loading
     const T = TG(game);
     const survivors = game.rrActive.map(p => `<@${p}>`).join(', ');
     const lines = [
@@ -200,7 +206,8 @@ async function doRRTurn(game, client, extraLine = null) {
     lines.push(T(`<@${game.rrShooter}> — pick who to shoot! *(1 bullet in 6 — 15s to decide)*`, `<@${game.rrShooter}> — اختر من تطلق عليه! *(رصاصة من 6 — لديك 15 ثانية)*`));
 
     const msg = await channel.messages.fetch(game.messageId).catch(() => null);
-    if (msg) await msg.edit({ content: lines.join('\n'), components: rows, allowedMentions: { users: [game.rrShooter] } });
+    if (msg) await msg.edit({ content: lines.join('\n'), components: rows, allowedMentions: { users: [game.rrShooter] } })
+      .catch((err) => console.error('[Games] Russian Roulette message edit failed:', err.message));
 
     // 15 second AFK timeout — auto-eliminate the shooter if they don't act
     if (game.rrTurnTimeout) clearTimeout(game.rrTurnTimeout);
@@ -246,7 +253,7 @@ async function startRussianRoulette(game, client) {
 }
 
 module.exports = {
-  TG,
+  TG, ledgerOf,
   createGame, getGame, deleteGame, isInGame,
   runLMS, startRussianRoulette, doRRTurn,
   payWinner, refundGame, winText, noteText, potText,

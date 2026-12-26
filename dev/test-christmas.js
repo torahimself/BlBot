@@ -137,7 +137,7 @@ const SHOP_END = shop.windowOf(ws).endAt;
     } finally { Date.now = realNow; }
   });
   await t('at the end, qualified members get every reached tier (cumulative) and the Winter Night background unlocks', async () => {
-    const realN = notify.notifyDeveloper; notify.notifyDeveloper = async () => true;
+    const realN = notify.dm, dms = []; notify.dm = async (_c, id, p) => { dms.push([id, p.embeds[0].data]); return true; };
     try {
       for (let i = 0; i < 500; i++) await setPoints('m' + i, 3600, 240, 8);  // 500 × 100 = 50,000 → Gold
       await setPoints('low', 120, 0, 0);                                     // 1 Cookie: not qualified
@@ -147,9 +147,11 @@ const SHOP_END = shop.windowOf(ws).endAt;
       assert.deepStrictEqual(got, ['event_christmas2026_bronze', 'event_christmas2026_gold', 'event_christmas2026_silver']);
       assert.strictEqual((await dbx.all("SELECT * FROM titles WHERE userId = 'low'")).length, 0, 'unqualified gets nothing');
       assert.strictEqual(await getBalance('m1'), 9500 + 15000 + 30000);
+      assert.strictEqual(dms.length, 1, 'one DM in total'); assert.strictEqual(dms[0][0], '1498610562819690616');
+      assert(/has ended/.test(dms[0][1].title)); assert(/Christmas Shop/.test(dms[0][1].description));
       const night = backgrounds.byId('c_xm_night');
       assert(backgrounds.isUnlocked(night, { titleIds: got })); assert(!backgrounds.isUnlocked(night, { titleIds: ['event_halloween2026_gold'] }));
-    } finally { notify.notifyDeveloper = realN; }
+    } finally { notify.dm = realN; }
   });
 
   console.log('Winter Market');

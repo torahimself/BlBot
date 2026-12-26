@@ -431,6 +431,46 @@ function eventEmbed(s, lang = i18n.DEFAULT, { withImage = false } = {}) {
   return embed;
 }
 
+/** /event → "How it works": the whole event explained in steps. */
+function eventGuideEmbed(s, lang = i18n.DEFAULT) {
+  const T = Tl(lang);
+  const ev = s.ev, p = ev.points;
+  const u = events.unitOf(ev, lang), U = u.emoji, N = u.name;
+  const max = events.maxPoints(ev);
+  const when = s.phase === 'upcoming'
+    ? (events.startKnown(ev) ? T(`Starts ${fmt.tsRel(s.startAt)} and runs ${ev.durationDays} days.`, `تبدأ ${fmt.tsRel(s.startAt)} وتستمر ${ev.durationDays} أيام.`)
+      : T(`Starts soon and runs ${ev.durationDays} days.`, `تبدأ قريبًا وتستمر ${ev.durationDays} أيام.`))
+    : s.phase === 'active' ? T(`Ends ${fmt.tsRel(s.endAt)}.`, `تنتهي ${fmt.tsRel(s.endAt)}.`) : T('It has ended.', 'انتهت الفعالية.');
+
+  const embed = new EmbedBuilder().setColor(ev.color || 0xE67E22)
+    .setTitle(T(`${ev.emoji} ${eventName(ev, lang)}: how it works`, `${ev.emoji} ${eventName(ev, lang)}: طريقة اللعب`))
+    .setDescription(T(`Collect ${N} ${U} by being active. Get **${p.qualifyAt}** and you share in the rewards. ${when}`,
+      `اجمع ${N} ${U} بتفاعلك في السيرفر. إذا وصلت إلى **${p.qualifyAt}** تحصل على الجوائز. ${when}`) + '\n\u200b');
+
+  embed.addFields({ name: T('1. Collect', '1. اجمع'), inline: false, value: [
+    T(`🎧 **Voice:** 1 ${U} every ${p.voiceMinutesPerPoint} minutes, up to ${p.voiceMax}. You need someone else in the room, and don't deafen yourself.`,
+      `🎧 **الصوت:** 1 ${U} كل ${p.voiceMinutesPerPoint} دقائق، حتى ${p.voiceMax}. يجب أن يكون معك شخص آخر في الروم وألا تغلق سماعتك.`),
+    T(`⌨️ **Typing:** 1 ${U} every ${p.textCharsPerPoint} letters, up to ${p.textMax}. Spam and repeated messages don't count.`,
+      `⌨️ **الكتابة:** 1 ${U} كل ${p.textCharsPerPoint} حرف، حتى ${p.textMax}. السبام والرسائل المكررة لا تُحسب.`),
+    ...(p.gamesMax ? [T(`🎮 **Games:** ${p.pointsPerGame} ${U} for every game you finish, ${p.gamesPerDayMax} games a day, up to ${p.gamesMax}. **Playing alone counts too**, and you don't have to win. Type \`.العاب\` to see the games.`,
+      `🎮 **الألعاب:** ${p.pointsPerGame} ${U} عن كل لعبة تكملها، ${p.gamesPerDayMax} ألعاب في اليوم، حتى ${p.gamesMax}. **اللعب لوحدك يُحسب أيضًا**، ولا يشترط أن تفوز. اكتب \`.العاب\` لترى الألعاب.`)] : []),
+  ].join('\n') + '\n\u200b' });
+
+  embed.addFields({ name: T('2. Fill the server bar', '2. املأ شريط السيرفر'), inline: false, value:
+    T(`Everyone's ${N} are added together. The server unlocks:`, `يُجمع ${N} كل الأعضاء معًا، ويفتح السيرفر:`) + '\n' +
+    ev.tiers.map((t) => `${t.emoji} **${tierLabel(t, lang)}** ${T('at', 'عند')} ${fmt.num(t.target)} ${U}`).join('\n') + '\n\u200b' });
+
+  embed.addFields({ name: T('3. Get the rewards', '3. احصل على الجوائز'), inline: false, value:
+    T(`When the event ends, everyone with **${p.qualifyAt}+** ${U} is paid automatically. A higher level also gives the levels below it.`,
+      `عند انتهاء الفعالية تُدفع الجوائز تلقائيًا لكل من لديه **${p.qualifyAt}+** ${U}. المستوى الأعلى يعطي جوائز ما تحته أيضًا.`) + '\n' +
+    ev.tiers.map((t) => `${t.emoji} ${tierRewardText(t, lang)}`).join('\n') });
+
+  if (ev.firstTo100Title) embed.addFields({ name: T('⭐ Only one winner', '⭐ فائز واحد فقط'), inline: false, value:
+    T(`The first member to reach **${max}** ${U} gets the title ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**. Nobody else can ever have it.`,
+      `أول عضو يصل إلى **${max}** ${U} يحصل على لقب ${em(ev.firstTo100Title.emoji)}**${ev.firstTo100Title.name}**، ولن يحصل عليه أحد غيره.`) });
+  return embed;
+}
+
 /** /event leaderboard: the top members and the viewer's own place. */
 function eventTopEmbed(s, rows, mine, lang = i18n.DEFAULT) {
   const T = Tl(lang);
@@ -451,5 +491,5 @@ function eventTopEmbed(s, rows, mine, lang = i18n.DEFAULT) {
 module.exports = {
   profileData, profileEmbed, buildProfile,
   inventoryPayload, handleInventorySelect, inventoryState, groupPotions, earnedTiers,
-  eventEmbed, eventTopEmbed, communityEmbed, titleInfo, INV_PREFIX,
+  eventEmbed, eventGuideEmbed, eventTopEmbed, communityEmbed, titleInfo, INV_PREFIX,
 };

@@ -4,12 +4,13 @@ const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
 const { getBalance } = require('../../economy/shopManager.js');
 const { isBet, soloBet } = require('../../economy/stakes.js');
 const i18n = require('../../i18n.js');
+const { credit } = require('../credit.js');
 const GAME_CHANNELS = require('../../gameChannels.js');
 const allowedChannels = GAME_CHANNELS.IDS;
 
-// Pre-rendered spinning-wheel GIFs: assets/roulette/wheel_1.gif … wheel_36.gif
+// Pre-rendered spinning-wheel GIFs: assests/roulette/wheel_1.gif … wheel_36.gif
 // (odd pocket = red, even = black). Made by dev/make-roulette-gifs.py.
-const WHEEL_DIR = path.join(__dirname, '..', '..', '..', 'assets', 'roulette');
+const WHEEL_DIR = path.join(__dirname, '..', '..', '..', 'assests', 'roulette');
 const SPIN_MS = Number(process.env.BL_ROULETTE_SPIN_MS ?? 3200);   // about as long as the GIF spins
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,6 +51,8 @@ module.exports = {
                 : T(`The ball landed on ${icon} **${pocket}** and you lost **${bet}** coins.`, `وقعت الكرة على ${icon} **${pocket}** وخسرت **${bet}** عملة.`);
             balanceLine = T(`\nNew balance: ${newBalance} coins.`, `\nرصيدك الآن: ${newBalance} عملة.`);
         }
+
+        balanceLine += await credit({ ids: [userId], winners: isWin ? [userId] : [], lang, client: interaction.client });
 
         const gifPath = path.join(WHEEL_DIR, `wheel_${pocket}.gif`);
         const hasGif = fs.existsSync(gifPath);

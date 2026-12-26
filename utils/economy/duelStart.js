@@ -18,6 +18,10 @@ function busyElsewhere(userId) {
   return false;
 }
 
+/** The challenger's way out while the duel hasn't started (customId "<prefix>_cancel_<duelId>", handlers/gameHandler.js). */
+const cancelButton = (prefix, duel) => new ButtonBuilder().setCustomId(`${prefix}_cancel_${duel.id}`)
+  .setLabel(i18n.tr(duel.lang, 'Cancel', 'إلغاء')).setStyle(ButtonStyle.Secondary);
+
 /**
  * @param interaction  the command (utils/games/casino/index.js builds it from the chat message)
  * @param type         'coinflip' | 'numberduel' | 'blackjack'
@@ -59,6 +63,7 @@ async function startDuel(interaction, { type, prefix, extra = {}, text, setup })
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`${prefix}_accept_${duel.id}`).setLabel(T('Accept', 'قبول')).setStyle(ButtonStyle.Success),
     new ButtonBuilder().setCustomId(`${prefix}_decline_${duel.id}`).setLabel(T('Decline', 'رفض')).setStyle(ButtonStyle.Danger),
+    cancelButton(prefix, duel),
   );
   const betText = isBet(bet) ? T(`for **${bet}** coins`, `على **${bet}** عملة`) : T('(free game, no bet)', '(لعبة مجانية بدون رهان)');
   const expires = `<t:${Math.floor((Date.now() + 180000) / 1000)}:R>`;
@@ -84,4 +89,4 @@ async function startDuel(interaction, { type, prefix, extra = {}, text, setup })
   return duel;
 }
 
-module.exports = { startDuel, busyElsewhere };
+module.exports = { startDuel, cancelButton, busyElsewhere };

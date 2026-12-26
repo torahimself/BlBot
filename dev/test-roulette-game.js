@@ -10,6 +10,7 @@ const { execFileSync } = require('child_process');
 const root = path.join(__dirname, '..');
 const db = require(path.join(root, 'utils/economy/database.js'));
 const dbx = require(path.join(root, 'utils/economy/engine/dbx.js'));
+require(path.join(root, 'utils/economy/engine/quests.js')).onGame = async () => {};   // the daily quest's coins are not part of this test
 const { getBalance } = require(path.join(root, 'utils/economy/shopManager.js'));
 const cfg = require(path.join(root, 'utils/games/config.js'));
 const games = require(path.join(root, 'utils/games/index.js'));
@@ -482,7 +483,7 @@ async function newGame(host, others, bet, rngValues) {
     assert(!/<@/.test(desc) && !/🔴|🔵|🟢|أحمر|أزرق|أخضر/.test(desc), 'no user and no colour in the embed: ' + desc);
     assert(!m.components || !m.components.length, 'no buttons on the spinning message');
     assert(!ch.sent.some(x => /🔴|🔵|🟢|أحمر|أزرق|أخضر/.test(x.content || '')), 'colours are never mentioned');
-    const turnMsg = ch.sent.find(x => x.components && x.components.length);
+    const turnMsg = ch.sent.find(x => x.components && x.components.length && !/:stop$/.test(x.components[0].components[0].data.custom_id));
     assert(turnMsg && turnMsg !== m, 'the buttons live in a second message');
     assert.strictEqual(ch.sent.indexOf(turnMsg) > ch.sent.indexOf(m), true, 'sent after the wheel');
     assert(/^🎯 <@ra> — \*\*الدور عليك!\*\*/.test(turnMsg.content), 'the chosen player is mentioned here: ' + turnMsg.content);
@@ -498,7 +499,7 @@ async function newGame(host, others, bet, rngValues) {
     const { s, ch } = await newGame('ra', ['rb', 'rc', 'rd'], 0, [0, 0, 0, 0]);
     const run = s.start();
     await waitTurn(s);
-    const m = ch.sent.find(x => x.components && x.components.length);
+    const m = ch.sent.find(x => x.components && x.components.length && !/:stop$/.test(x.components[0].components[0].data.custom_id));
     await click('ra', s, 'rleave');
     await waitFor(() => m.components[0].components.every(c => c.data.disabled));
     await s.abort('done'); await run;

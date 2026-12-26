@@ -26,6 +26,7 @@ const drops = require('./drops');
 const milestones = require('./milestones');
 const events = require('./events');
 const night = require('./night');
+const quests = require('./quests');
 const { TextGate } = require('./textFilter');
 
 const gate = new TextGate();
@@ -121,6 +122,8 @@ async function creditLocked(userId, source, units, now, client, rng) {
     try { await events.checkFirstTo100(userId, now, client); }
     catch (err) { console.error('[Economy] first-to-100 check failed:', err); }
   }
+  try { await quests.add(userId, source === 'text' ? 'chars' : 'voice', credited, { now, client }); }
+  catch (err) { console.error('[Quest] progress failed:', err); }
   let granted = [];
   let drop = null;
   try { granted = await milestones.checkLocked(userId, source, total, { now, client }); }
@@ -186,11 +189,18 @@ async function weeklyUsage(userId, now = Date.now()) {
   return out;
 }
 
-// Housekeeping: daily buckets older than 35 days are no longer needed.
+// Housekeeping: daily buckets older than 35 days, old drops, and finished weeks and days of the weekly limits.
+// Balances, titles, potions, purchases and all staff records are never touched.
 async function pruneOld(now = Date.now()) {
   const cutoff = time.addDays(time.dayKey(now), -35);
   const r = await dbx.run('DELETE FROM act_daily WHERE day < ?', [cutoff]);
   await night.pruneOld(now);
+  await quests.pruneOld(now);
+  const week = time.weekStartKey(now);
+  await dbx.run('DELETE FROM drop_log WHERE at < ?', [time.startOfDayTs(week)]);
+  for (const table of ['drop_weekly', 'bet_net_solo', 'bet_net_group', 'trade_weekly']) {
+    await dbx.run(`DELETE FROM ${table} WHERE week < ?`, [week]).catch((err) => { if (!/no such table/.test(err.message)) throw err; });
+  }
   return r.changes;
 }
 

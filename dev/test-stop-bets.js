@@ -6,6 +6,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const db = require(path.join(root, 'utils/economy/database.js'));
 const dbx = require(path.join(root, 'utils/economy/engine/dbx.js'));
+require(path.join(root, 'utils/economy/engine/quests.js')).onGame = async () => {};   // the daily quest's coins are not part of this test
 const { getBalance } = require(path.join(root, 'utils/economy/shopManager.js'));
 const cfg = require(path.join(root, 'utils/games/config.js'));
 const games = require(path.join(root, 'utils/games/index.js'));
@@ -14,7 +15,7 @@ const gm = require(path.join(root, 'utils/economy/gameManager.js'));
 const dm = require(path.join(root, 'utils/economy/duelManager.js'));
 
 cfg.channels = [];
-cfg.eventCredit.minDurationMs = 1e9;
+
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let mid = 0, passed = 0, failed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '\n     ', e.message); } };
@@ -93,7 +94,7 @@ const SESSION_GAMES = [['كتابة', 2], ['حساب', 2], ['سلسلة', 2], ['
         g.channelId = ch.id; g.guildId = 'g';
         const m0 = await ch.send('lobby'); g.messageId = m0.id;
         const stakes = require(path.join(root, 'utils/economy/stakes.js'));
-        await stakes.takeStakes(['H'], BET); await stakes.takeStakes(['J'], BET); g.players.push('J');
+        await stakes.takeStakes(['H'], BET, gm.ledgerOf(g)); await stakes.takeStakes(['J'], BET, gm.ledgerOf(g)); g.players.push('J');
         if (type === 'lms') { g.allPlayers = [...g.players]; g.status = 'active'; }
         eq(await getBalance('H'), 5000 - BET, 'taken');
         await games.handleMessage(msg(ch, who === 'host' ? 'H' : 'MOD', '.توقف', { staff: who === 'staff' }));
@@ -105,8 +106,9 @@ const SESSION_GAMES = [['كتابة', 2], ['حساب', 2], ['سلسلة', 2], ['
   }
   await t('slash blackjack duel in progress: stop refunds both stakes', async () => {
     const ch = mkChannel();
-    await setBal('A', 5000 - BET); await setBal('B', 5000 - BET);
+    await setBal('A', 5000); await setBal('B', 5000);
     const d = dm.createDuel('blackjack', 'A', 'B', BET); d.channelId = ch.id; d.started = true; const m0 = await ch.send('bj'); d.messageId = m0.id;
+    await require(path.join(root, 'utils/economy/stakes.js')).takeStakes(['A', 'B'], BET, dm.ledgerOf(d));
     await games.handleMessage(msg(ch, 'MOD', '.توقف', { staff: true })); await sleep(50);
     eq(await getBalance('A'), 5000, 'A'); eq(await getBalance('B'), 5000, 'B'); eq(dm.duels.size, 0, 'duel gone');
   });

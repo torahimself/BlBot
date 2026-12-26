@@ -5,6 +5,7 @@ const {
   ModalBuilder, TextInputBuilder, TextInputStyle,
 } = require('discord.js');
 const config = require('../../config.js');
+const staff = require('../staffText.js');
 const {
   getActiveWarnings, getWarningById, isWarningActive,
   editWarning, removeWarning, sendLog, applyEvidenceToEmbed,
@@ -23,44 +24,31 @@ function hasAccess(member) {
 async function buildHistoryPayload(targetUser) {
   const active = await getActiveWarnings(targetUser.id);
 
-  const embed = new EmbedBuilder()
-    .setColor(0x3498DB)
-    .setTitle('User Warning History')
-    .setDescription(`**User:** <@${targetUser.id}>\n**User ID:** \`${targetUser.id}\`\n**Current Warnings:** \`${active.length}\``)
-    .setTimestamp();
-
+  const head = `**Member** · ${staff.who(targetUser.id)}\n**Active warnings** · ${active.length}`;
+  const title = '📋 Warning history';
   if (active.length === 0) {
-    embed.addFields({ name: 'No active warnings', value: 'This user has no active warnings.' });
-    return { embeds: [embed], components: [] };
+    return { embeds: [staff.card({ title, color: staff.COLORS.green, text: `${head}\n\nNo active warnings.` })], components: [] };
   }
 
   const sorted = active.sort((a, b) => b.issuedAt - a.issuedAt);
 
-  for (const w of sorted.slice(0, 24)) {
-    let evidenceText;
-    if (!w.evidenceUrl) {
-      evidenceText = 'No evidence provided.';
-    } else if (w.evidenceContentType && w.evidenceContentType.startsWith('image/')) {
-      // Discord embeds only support ONE inline image total, so with
-      // multiple warnings listed here we can't show them all — select this
-      // warning to see the image rendered directly.
-      evidenceText = '📷 Image evidence attached — select this warning to view it.';
-    } else {
-      evidenceText = `[${w.evidenceName || 'View file'}](${w.evidenceUrl})`;
-    }
-
-    embed.addFields({
-      name: `Warning #${w.warnNumberAtIssue} (ID ${w.id})`,
-      value:
-        `Reason: ${String(w.reason).length > 500 ? String(w.reason).slice(0, 499) + '…' : w.reason}\nIssued by: <@${w.issuedBy}>\nDate: <t:${Math.floor(w.issuedAt / 1000)}:d>\n` +
-        `Evidence: ${evidenceText}\n` +
-        `Punishment: ${w.punishmentType && w.punishmentType !== 'none' ? `${w.punishmentType}${w.punishmentReversed ? ' (reversed)' : ''}` : 'None'}`,
-      inline: false,
-    });
-  }
-  if (sorted.length > 24) {
-    embed.setFooter({ text: `Showing 24 of ${sorted.length} active warnings (most recent first).` });
-  }
+  const blocks = sorted.slice(0, 24).map(w => {
+    // Discord shows one picture per embed, so pictures open by choosing the warning.
+    const evidence = !w.evidenceUrl ? 'none'
+      : w.evidenceContentType && w.evidenceContentType.startsWith('image/') ? '📷 choose this warning below to see it'
+        : `[${w.evidenceName || 'View file'}](${w.evidenceUrl})`;
+    return [
+      `**⚠️ Warning #${w.warnNumberAtIssue}** · ID ${w.id} · <t:${Math.floor(w.issuedAt / 1000)}:d>`,
+      `> **Reason** · ${staff.clip(w.reason, 200).replace(/\s*\n\s*/g, ' ')}`,
+      `> **By** · <@${w.issuedBy}>`,
+      `> **Punishment** · ${w.punishmentType && w.punishmentType !== 'none' ? `${w.punishmentType}${w.punishmentReversed ? ' (undone)' : ''}` : 'none'}`,
+      `> **Evidence** · ${evidence}`,
+    ].join('\n');
+  });
+  let text = head, shown = 0;
+  for (const b of blocks) { if (text.length + b.length > 4000) break; text += `\n\n${b}`; shown++; }
+  const embed = staff.card({ title, color: staff.COLORS.blue, text,
+    footer: sorted.length > shown ? `Showing the newest ${shown} of ${sorted.length}. Choose any below.` : '' });
 
   const options = sorted.slice(0, 24).map(w => ({
     label: `Warning #${w.warnNumberAtIssue} — ID ${w.id}`,
@@ -84,10 +72,10 @@ function buildDetailPayload(targetUserId, warning) {
     .setColor(0x3498DB)
     .setTitle(`Warning #${warning.warnNumberAtIssue} (ID ${warning.id})`)
     .setDescription(
-      `**User:** <@${targetUserId}>\n**Reason:** ${warning.reason}\n**Issued by:** <@${warning.issuedBy}>\n` +
-      `**Date:** <t:${Math.floor(warning.issuedAt / 1000)}:f>\n**Status:** ${status}` +
+      `**Member** · ${staff.who(targetUserId)}\n**Reason** · ${warning.reason}\n**By** · <@${warning.issuedBy}>\n` +
+      `**Date** · <t:${Math.floor(warning.issuedAt / 1000)}:f>\n**Status** · ${status}` +
       (warning.punishmentType && warning.punishmentType !== 'none'
-        ? `\n**Punishment:** ${warning.punishmentType}${warning.punishmentReversed ? ' (reversed)' : ''}`
+        ? `\n**Punishment** · ${warning.punishmentType}${warning.punishmentReversed ? ' (undone)' : ''}`
         : '')
     )
     .setTimestamp();
@@ -243,8 +231,8 @@ async function handleModal(interaction) {
 
     if (reasonResult || dateResult) {
       const fields = [
-        { name: 'User', value: `<@${targetUserId}> (${targetUserId})`, inline: false },
-        { name: 'Edited by', value: `<@${interaction.user.id}> (${interaction.user.id})`, inline: false },
+        { name: 'Member', value: staff.who(targetUserId), inline: false },
+        { name: 'By', value: staff.who(interaction.user.id), inline: false },
         { name: 'Warning ID / #', value: `${warningId} (#${before.warnNumberAtIssue})`, inline: true },
       ];
       if (reasonResult) fields.push(

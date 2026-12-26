@@ -6,6 +6,7 @@ const { getRiyadhYearMonth, riyadhMonthStartUTC } = require('../../utils/dateHel
 const ts = (d) => `<t:${Math.floor(d.getTime() / 1000)}:F> (<t:${Math.floor(d.getTime() / 1000)}:R>)`;
 
 module.exports = {
+  pictures: false,
   data: new SlashCommandBuilder()
     .setName('counter-status')
     .setDescription('Media rooms: next wipes and this month\'s top posters')

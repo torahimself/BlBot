@@ -1,0 +1,345 @@
+# Scenarios for /daily. The format is explained in utils/economy/daily.js: first line = emoji, English | Arabic,
+# then five choices from BEST (2,000 coins) to WORST (50): English | Arabic | what happened | ما حدث
+
+🕳️ Deep in a dungeon, a thirsty man begs you for water. His boots are perfectly clean. | في أعماق زنزانة، رجل عطشان يرجوك أن تعطيه ماء. حذاؤه نظيف تمامًا.
+> Ask him how his boots stayed clean | اسأله كيف بقي حذاؤه نظيفًا | He panics and drops the treasury key. He was the thief! | ارتبك وأسقط مفتاح الخزنة. كان هو اللص!
+> Pour the water on the floor | اسكب الماء على الأرض | The water shows a hidden trapdoor with coins under it. | كشف الماء بابًا سريًا تحته عملات.
+> Walk past quietly | امشِ بهدوء | Nothing happens. You find a few coins near the exit. | لم يحدث شيء. وجدت بعض العملات قرب المخرج.
+> Give him your whole bottle | أعطه زجاجتك كلها | He drinks it, burps and disappears with your bottle. | شربها وتجشأ واختفى مع زجاجتك.
+> Sit down and share your story | اجلس واحكِ له قصتك | His friends robbed you during chapter two. | سرقك أصدقاؤه في منتصف القصة.
+
+🐉 A dragon sleeps on a pile of gold. One of its eyes is slightly open. | تنين نائم فوق كومة ذهب، وإحدى عينيه مفتوحة قليلًا.
+> Say good evening politely | قل له مساء الخير بأدب | Nobody ever greeted it before. It gives you a claw full of gold. | لم يسلّم عليه أحد من قبل، فأعطاك حفنة ذهب.
+> Start singing a lullaby | غنِّ له تهويدة | It falls asleep for real. You take a small bag. | نام فعلًا هذه المرة، وأخذت كيسًا صغيرًا.
+> Pretend to be a rock | تظاهر أنك صخرة | It sneezes on you. A few coins stick to your clothes. | عطس عليك والتصقت بعض العملات بملابسك.
+> Tiptoe to the gold | تسلل إلى الذهب | "I can see you," it says. You run with one coin. | قال: «أنا أراك». هربت بعملة واحدة.
+> Poke the closed eye | انكز العين المغلقة | Your eyebrows are gone now. | لم يعد لديك حواجب.
+
+🧙 A wizard offers you three identical boxes and says, "The empty one is the best." | ساحر يعرض عليك ثلاثة صناديق متشابهة ويقول: «الفارغ هو الأفضل».
+> Ask for the empty one | اطلب الصندوق الفارغ | It is a bottomless box. You sell it for a fortune. | كان صندوقًا بلا قاع، وبعته بثروة.
+> Shake all three first | هزّ الثلاثة أولًا | One rattles with silver. Good ears! | أحدها فيه فضة. سمعك ممتاز!
+> Take the middle one | خذ الأوسط | Socks. Warm ones, at least. | جوارب. على الأقل دافئة.
+> Take the heaviest one | خذ الأثقل | It was a box of rocks with a price tag for you. | كان مليئًا بالحجارة ودفعت ثمن التوصيل.
+> Take all three and run | خذ الثلاثة واهرب | The boxes run faster than you. | الصناديق تركض أسرع منك.
+
+🌉 A troll guards a bridge. "Pay me with something you can never get back." | غول يحرس جسرًا ويقول: «ادفع لي بشيء لا يمكنك استرجاعه أبدًا».
+> Give him a minute of your time | أعطه دقيقة من وقتك | He counts to sixty, claps and gives you his toll box. | عدّ إلى ستين وصفّق وأعطاك صندوق الرسوم.
+> Tell him a secret | أخبره بسر | He giggles and lets you pass with a tip. | ضحك وسمح لك بالمرور مع إكرامية.
+> Give him an old tooth | أعطه سنًا قديمًا | Gross, but he collects them. | مقرف، لكنه يجمعها.
+> Throw a coin into the river | ارمِ عملة في النهر | He dives for it and splashes you. | غطس خلفها وبلّلك.
+> Offer him your best friend | اعرض عليه أعز أصدقائك | Your friend was standing right behind you. | كان صديقك يقف خلفك تمامًا.
+
+🚪 Two doors. The guard says, "One leads to treasure. Behind the other, something very hungry." You smell fresh bread at the left door. | بابان. يقول الحارس: «أحدهما للكنز، وخلف الآخر شيء جائع جدًا». تشم رائحة خبز طازج عند الباب الأيسر.
+> Open the right door | افتح الباب الأيمن | The hungry thing was eating bread on the left. The treasure is yours! | الشيء الجائع كان يأكل الخبز في اليسار. الكنز لك!
+> Ask the guard to open one | اطلب من الحارس أن يفتح | He points at the safe door by accident and pays you to stay quiet. | أشار إلى الباب الآمن بالخطأ ودفع لك لتسكت.
+> Knock on both doors | اطرق البابين | One growls, one stays silent. You leave with a clue and some coins. | أحدهما زمجر. خرجت بمعلومة وبعض العملات.
+> Follow the bread smell | اتبع رائحة الخبز | The hungry thing doesn't like to share. | الشيء الجائع لا يحب المشاركة.
+> Open both at once | افتح البابين معًا | The hungry thing now has treasure too. | الشيء الجائع صار عنده كنز أيضًا.
+
+🐸 A frog says it is a cursed prince. It asks for one thing only. | ضفدع يقول إنه أمير مسحور، ويطلب شيئًا واحدًا فقط.
+> Ask which kingdom he rules | اسأله أي مملكة يحكم | He is so happy someone asked that he makes you a knight. | فرح لأن أحدًا سأله، فجعلك فارسًا.
+> Carry him to a pond | احمله إلى بركة | He shows you coins people threw in for wishes. | دلّك على عملات رماها الناس للأمنيات.
+> Give him a tiny hat | أعطه قبعة صغيرة | He looks great and pays you for the hat. | صار أنيقًا ودفع ثمن القبعة.
+> Ask for proof | اطلب دليلًا | He gets offended and hops away. | زعل وقفز بعيدًا.
+> Kiss the frog | قبّل الضفدع | It was just a frog. A frog with jokes. | كان مجرد ضفدع يحب المزاح.
+
+🏺 A sealed jar shakes on a shelf. The label says "DO NOT SHAKE". | جرة مغلقة تهتز على الرف، ومكتوب عليها «لا تهزها».
+> Hold it still with both hands | ثبّتها بيديك | The spirit inside finally sleeps and thanks you with gold. | نامت الروح بداخلها أخيرًا وشكرتك بالذهب.
+> Turn the label around | اقلب الملصق | The back says "Reward if found". Nice! | خلفه مكتوب «مكافأة لمن يجدها».
+> Leave it alone | اتركها | Wise and boring. | قرار حكيم وممل.
+> Shake it back | هزّها أنت أيضًا | You both get dizzy. It wins. | دختما معًا وفازت هي.
+> Open it to check | افتحها لتتأكد | Four hundred angry bees say hello. | أربعمئة نحلة غاضبة تسلّم عليك.
+
+🧌 A goblin sells a "genuine invisible sword" for a small price. | عفريت صغير يبيع «سيفًا خفيًا أصليًا» بسعر بسيط.
+> Pay him with invisible coins | ادفع له بعملات خفية | He respects the move and hires you as a partner. | احترم الحركة وجعلك شريكًا له.
+> Ask to test it on his table | اطلب تجربته على طاولته | The table falls in half. It was real! | انقسمت الطاولة. كان حقيقيًا!
+> Say you already own two | قل إن عندك اثنين | He buys one from you, confused. | اشترى منك واحدًا وهو محتار.
+> Buy it proudly | اشترِه بفخر | You drop it and never find it again. | وقع منك ولن تجده أبدًا.
+> Grab the blade to feel it | أمسك النصل لتتأكد | It was real. Ouch. | كان حقيقيًا. آه.
+
+🗿 A statue says, "I am lighter than a feather, but no one can hold me for ten minutes. What am I?" | تمثال يقول: «أخف من الريشة، لكن لا أحد يستطيع حبسي عشر دقائق. ما أنا؟»
+> Your breath | النَّفَس | Correct! The statue opens and gold rolls out. | صحيح! انفتح التمثال وخرج الذهب.
+> A shadow | الظل | Close enough to be poetic. Small prize. | إجابة شاعرية. جائزة صغيرة.
+> A bubble | فقاعة | It pops the idea, but likes it. | أعجبته الفكرة قليلًا.
+> A baby bird | عصفور صغير | The statue looks disappointed. | نظر إليك التمثال بخيبة أمل.
+> My wallet | محفظتي | Funny, but now it is even lighter. | مضحك، لكنها صارت أخف الآن.
+
+🏕️ Your campfire goes out. In the dark, someone asks, "May I sit?" You came alone. | انطفأت نارك، وفي الظلام سألك أحدهم: «هل أجلس؟» مع أنك وحدك.
+> "Sure, bring wood" | «تفضل، وأحضر حطبًا» | A lost merchant sits down with wood and pays for the company. | جلس تاجر تائه ومعه حطب ودفع لك على الصحبة.
+> Offer your blanket | اعرض عليه بطانيتك | A cold ghost leaves coins in the fold. | شبح بردان ترك عملات في طيّاتها.
+> Say nothing | لا تقل شيئًا | You both sit in silence. Strangely nice. | جلستما بصمت. كان لطيفًا بشكل غريب.
+> Ask "Who is it?" ten times | اسأل «من هناك؟» عشر مرات | "Forget it," says the voice. | قال الصوت: «خلاص، انسَ».
+> Run into the forest | اركض إلى الغابة | You met a tree. With your face. | قابلت شجرة. بوجهك.
+
+🍄 You find a circle of glowing mushrooms. In the middle lies a golden ring. | وجدت دائرة فطر مضيء، وفي وسطها خاتم ذهبي.
+> Throw your own coin in | ارمِ عملة من عندك | The fairies love a fair trade and push the ring out. | الجنيات يحببن التبادل العادل ودفعن لك الخاتم.
+> Use a long stick | استخدم عصا طويلة | You get the ring, but the stick now talks. | حصلت على الخاتم، لكن العصا صارت تتكلم.
+> Draw the scene and leave | ارسم المشهد وامشِ | Someone buys your drawing. | اشترى أحدهم رسمتك.
+> Step in carefully | ادخل بحذر | You danced for three days. Your feet hurt. | رقصت ثلاثة أيام وقدماك تؤلمانك.
+> Eat a mushroom | كُل حبة فطر | Colours have a taste now. A bad one. | صار للألوان طعم. طعم سيئ.
+
+🐺 A wolf blocks the road. It holds a letter in its mouth. | ذئب يقف في الطريق وفي فمه رسالة.
+> Hold out your hand | مدّ يدك | It's a mail wolf. The letter is for you, with money inside. | كان ذئب بريد، والرسالة لك وفيها نقود.
+> Bow to it | انحنِ له | It bows too and drops the stamp money. | انحنى أيضًا وأسقط ثمن الطابع.
+> Wait until it leaves | انتظر حتى يذهب | It leaves. You find a coin in its paw print. | ذهب، ووجدت عملة في أثره.
+> Throw a stick | ارمِ عصا | It looks at you: "Really?" | نظر إليك وكأنه يقول: «جد؟»
+> Howl louder than it | اعوِ أعلى منه | Now there are eleven wolves. | صاروا أحد عشر ذئبًا.
+
+🏰 The king asks, "What do you think of my new crown?" It is clearly a cooking pot. | الملك يسألك: «ما رأيك في تاجي الجديد؟» وهو قدر طبخ واضح.
+> "It will feed your people" | «سيُطعم شعبك» | He cries, opens a kitchen for the poor and rewards you. | تأثر وفتح مطبخًا للفقراء وكافأك.
+> "Where can I buy one?" | «من أين أشتري مثله؟» | He gives you his old pot. It is silver. | أعطاك قدره القديم. كان من الفضة.
+> "It shines, my king" | «إنه يلمع يا مولاي» | True. Polite. A small tip. | صحيح ومهذب. إكرامية صغيرة.
+> "It is a pot" | «هذا قدر» | Silence. So much silence. | صمت. صمت طويل جدًا.
+> Put a carrot in it | ضع فيه جزرة | You are now the royal soup. | أصبحت شوربة الملك.
+
+🪞 A mirror shows you, but your reflection is waving and you are not. | مرآة تُظهر صورتك، لكنها تلوّح لك وأنت لا تلوّح.
+> Wave back | لوّح لها أنت أيضًا | It was just being friendly. It hands you a purse through the glass. | كانت تسلّم فقط. ناولتك محفظة من الزجاج.
+> Play rock paper scissors | العب معها حجر ورقة مقص | A draw, forty times. It pays you to stop. | تعادل أربعين مرة، فدفعت لك لتتوقف.
+> Cover the mirror | غطِّ المرآة | It knocks for a while, then gives up. | طرقت قليلًا ثم استسلمت.
+> Ask who is real | اسألها من الحقيقي | Now you are not sure either. | لم تعد متأكدًا أنت أيضًا.
+> Break it | اكسرها | Now there are twelve of you, all angry. | صار هناك اثنا عشر منك، وكلهم غاضبون.
+
+🧊 A knight is frozen in ice, pointing to the north. A sign says "Free me?" | فارس متجمد في الجليد يشير إلى الشمال، ولوحة تقول: «هل تحررني؟»
+> Walk south | امشِ جنوبًا | He was pointing at the thing that froze him. South had the camp and its gold. | كان يشير إلى ما جمّده! في الجنوب وجدت المخيم وذهبه.
+> Light a small fire next to him | أشعل نارًا صغيرة بجانبه | He thaws slowly and shares his lunch money. | ذاب ببطء وقاسمك مصروفه.
+> Take the sign | خذ اللوحة | The wood sells for something. | بعت خشبها بمبلغ بسيط.
+> Hit the ice hard | اضرب الجليد بقوة | You free one finger. It points at you. | حررت إصبعًا واحدًا، وأشار إليك.
+> Follow his finger north | اتبع إصبعه شمالًا | Now there are two frozen people. | صار هناك شخصان متجمدان.
+
+🎣 You catch a talking fish. "Let me go and I will give you a wish." | اصطدت سمكة تتكلم: «اتركني وسأعطيك أمنية».
+> Let it go and ask for nothing | اتركها ولا تطلب شيئًا | Shocked, it comes back with a sunken chest. | انصدمت وعادت لك بصندوق غارق.
+> Ask for a net that is never empty | اطلب شبكة لا تفرغ | You sell fish until evening. | بعت السمك حتى المساء.
+> Ask it for directions | اسألها عن الطريق | It knows the river well. You save some time. | تعرف النهر جيدًا ووفرت عليك الوقت.
+> Ask for a million coins | اطلب مليون عملة | "I am a fish," it says. | قالت: «أنا سمكة».
+> Say you prefer lunch | قل إنك تفضل الغداء | It knows a shark. A close friend. | تعرف سمكة قرش. صديقة مقربة.
+
+📜 An old map shows an X exactly where you are standing. | خريطة قديمة عليها علامة X في مكان وقوفك تمامًا.
+> Look up | انظر إلى الأعلى | The bag hangs from the branch above you. Everyone always digs. | الكيس معلق على الغصن فوقك. الكل يحفر دائمًا.
+> Take one step and check again | تحرك خطوة وانظر ثانية | The X moves with you. You sell the magic map. | تحركت العلامة معك، فبعت الخريطة السحرية.
+> Dig with your hands | احفر بيديك | You find a coin and a worm. | وجدت عملة ودودة.
+> Turn the map over | اقلب الخريطة | It says "Tag, you're it". | مكتوب: «الدور عليك».
+> Jump to test the ground | اقفز لتختبر الأرض | The ground failed the test. | الأرض رسبت في الاختبار.
+
+🐐 A goat stands on the roof of an empty inn and stares at you. | عنزة تقف على سطح نُزل مهجور وتحدّق فيك.
+> Ask the goat for a room | اطلب منها غرفة | She is the owner. She gives you the key and the savings. | هي المالكة! أعطتك المفتاح والمدخرات.
+> Follow where she looks | اتبع نظرتها | There is a purse behind you. | كانت خلفك محفظة.
+> Sleep outside | نم في الخارج | Cold night, but free. | ليلة باردة لكنها مجانية.
+> Climb up to her | اصعد إليها | It is her roof. She explains this with her horns. | هذا سطحها، وشرحت لك ذلك بقرونها.
+> Call her your cousin | نادها يا بنت العم | She remembers insults. Forever. | هي لا تنسى الإهانات أبدًا.
+
+🔮 A woman who "knows everything" looks at your hand and faints. | امرأة تقول إنها «تعرف كل شيء» نظرت إلى يدك ثم أغمي عليها.
+> Read her own hand to her | اقرأ لها يدها أنت | You say "You will wake up." She does, and pays you. | قلت: «ستستيقظين». استيقظت ودفعت لك.
+> Wash your hands | اغسل يديك | It was yesterday's ink. She laughs and tips you. | كان حبر الأمس. ضحكت وأعطتك إكرامية.
+> Fan her with the menu | هوِّ عليها بالقائمة | She wakes up and gives you a discount. | استيقظت وأعطتك خصمًا.
+> Look at your hand too | انظر إلى يدك أنت أيضًا | You faint as well. Two people on the floor. | أغمي عليك أيضًا. شخصان على الأرض.
+> Sit in her chair and take clients | اجلس مكانها واستقبل الزبائن | You told a warrior he would lose. He lost his temper. | أخبرت محاربًا أنه سيخسر، فخسر أعصابه.
+
+🪙 Two coins lie on the road. One is gold and one is rusty. A child is watching you. | على الطريق عملتان، ذهبية وصدئة، وطفل يراقبك.
+> Give both to the child | أعطِ الطفل الاثنتين | He is the prince testing travellers. His father is very generous. | كان الأمير يختبر المسافرين، ووالده كريم جدًا.
+> Take the rusty one | خذ الصدئة | A collector has been looking for it for years. | جامع عملات يبحث عنها منذ سنوات.
+> Take the gold one | خذ الذهبية | It is a coin. It is fine. | عملة عادية. لا بأس.
+> Ask whose they are | اسأل لمن هما | "Mine," says everyone on the street. | «لي»، قال كل من في الشارع.
+> Take both and whistle | خذ الاثنتين وصفّر | They were glued. So are you now. | كانتا ملصوقتين. وأنت أيضًا الآن.
+
+🦉 An owl says, "The more you take, the more you leave behind." It waits. | بومة تقول: «كلما أخذت منها أكثر، تركت خلفك أكثر». وتنتظر إجابتك.
+> Footsteps | الخطوات | "Hoo is smart? You!" She drops a gold purse. | «صحيح!» وأسقطت لك محفظة ذهب.
+> Photos | الصور | Good modern answer. She gives you half points. | إجابة عصرية جيدة. نصف الدرجة.
+> Breaths | الأنفاس | She thinks for a while and nods a little. | فكرت قليلًا وهزت رأسها.
+> Homework | الواجبات | She understands your pain. No prize. | تفهم ألمك، لكن بلا جائزة.
+> Cookies | البسكويت | She checks her jar. Her jar is empty. She knows. | فحصت جرّتها فوجدتها فارغة. لقد عرفت.
+
+⚓ A ghost ship stops beside you. The captain needs a new crew member "for one short trip". | سفينة أشباح توقفت بجانبك، والقبطان يحتاج بحارًا «لرحلة قصيرة واحدة».
+> Ask how long "short" is | اسأله كم تعني «قصيرة» | "Only 300 years." He pays you well for noticing. | «300 سنة فقط». ودفع لك جيدًا لأنك انتبهت.
+> Offer to clean the deck instead | اعرض تنظيف السطح بدلًا من ذلك | You find coins between the boards. | وجدت عملات بين الألواح.
+> Wave goodbye | لوّح مودعًا | They wave too. Very polite ghosts. | لوّحوا أيضًا. أشباح مهذبة.
+> Ask for the Wi-Fi password | اطلب كلمة سر الواي فاي | "Boo," says the captain. The answer was "boo". | قال القبطان: «بووو». كانت هذه هي كلمة السر.
+> Jump aboard | اقفز على متنها | You fell through the ship. It is a ghost ship. | سقطت من خلالها. إنها سفينة أشباح.
+
+🕯️ You enter a cave with one match, a candle, a lamp and a fireplace. What do you light first? | دخلت كهفًا ومعك عود ثقاب واحد وشمعة ومصباح ومدفأة. ماذا تشعل أولًا؟
+> The match | عود الثقاب | Of course! The cave lights up and so does the gold. | طبعًا! أضاء الكهف ولمع الذهب.
+> The candle | الشمعة | Soft light, soft reward. | ضوء هادئ ومكافأة هادئة.
+> The lamp | المصباح | No oil inside. You find some change in it. | لا زيت فيه، لكن فيه بعض الفكة.
+> The fireplace | المدفأة | Warm! The bats don't agree. | دافئة! لكن الخفافيش لا توافق.
+> My phone | جوالي | Two percent battery. One percent. Dark. | البطارية اثنان بالمئة. واحد. ظلام.
+
+🧝 An elf shows you a tree and says, "Take only what the tree does not need." | قزم الغابة يريك شجرة ويقول: «خذ فقط ما لا تحتاجه الشجرة».
+> The fallen leaves | الأوراق المتساقطة | They turn into thin gold sheets in your hand. | تحولت في يدك إلى صفائح ذهب.
+> Its shadow, for a nap | ظلها لتنام فيه | You wake up rested, with coins from the elf. | استيقظت مرتاحًا وبجانبك عملات منه.
+> One apple | تفاحة واحدة | Tasty. The elf sighs. | لذيذة. تنهد القزم.
+> A straight branch | غصنًا مستقيمًا | It was the tree's favourite branch. | كان غصنها المفضل.
+> The squirrel | السنجاب | The squirrel was not free. Nor calm. | السنجاب ليس مجانيًا. ولا هادئًا.
+
+🍲 A witch gives you soup. "Guess the secret ingredient." It smells like nothing. | عجوز غامضة تعطيك شوربة وتقول: «خمّن المكوّن السري». ليس لها رائحة.
+> "There isn't one, it's hot water" | «لا يوجد، هذا ماء ساخن» | Finally someone honest! She gives you her cooking pot full of coins. | أخيرًا شخص صادق! أعطتك قدرها مليئًا بالعملات.
+> "Patience" | «الصبر» | She loves it and writes it down. Tip! | أعجبتها وكتبتها، مع إكرامية.
+> "Salt?" | «ملح؟» | "No, but good idea." | «لا، لكنها فكرة جيدة».
+> "Frog" | «ضفدع» | The frog in the corner is hurt. | الضفدع في الزاوية زعل.
+> Drink it all and burp | اشربها كلها وتجشأ | It was for washing the dishes. | كانت لغسيل الصحون.
+
+🎲 A skeleton invites you to a board game. The rules are in a language you can't read. | هيكل عظمي يدعوك إلى لعبة لوحية، وقوانينها بلغة لا تفهمها.
+> Copy every move he makes | قلّد كل حركة يفعلها | He plays against himself and loses. You win the pot! | صار يلعب ضد نفسه وخسر. الجائزة لك!
+> Say "checkmate" with confidence | قل «كش ملك» بثقة | He believes you. For a moment. | صدّقك للحظة.
+> Ask him to explain | اطلب منه الشرح | It takes four hours. You get snacks. | استغرق أربع ساعات، لكن مع تسالي.
+> Throw the dice far away | ارمِ النرد بعيدًا | It was his knee. | كانت ركبته.
+> Eat a game piece | كُل قطعة من اللعبة | You swallowed the king. The army is coming. | ابتلعت الملك، والجيش قادم.
+
+🐢 A turtle challenges you to a race. It already looks tired of winning. | سلحفاة تتحداك في سباق، ويبدو أنها ملّت من الفوز.
+> Ask what the prize is for second place | اسأل عن جائزة المركز الثاني | Second place gets the gold. She was tired of the trophy. | الثاني يأخذ الذهب. ملّت هي من الكؤوس.
+> Walk next to her and chat | امشِ معها وتحدثا | You both finish together and split the prize. | وصلتما معًا وتقاسمتما الجائزة.
+> Run at full speed | اركض بأقصى سرعة | You win a leaf. | فزت بورقة شجر.
+> Take a nap halfway | خذ غفوة في المنتصف | You know this story. | أنت تعرف هذه القصة.
+> Carry her and run | احملها واركض | She wins by a neck. | فازت بفارق رقبة.
+
+🛏️ A monster lives under your bed. Tonight it is crying. | وحش يعيش تحت سريرك، والليلة هو يبكي.
+> Ask what lives under ITS bed | اسأله ماذا يعيش تحت سريره | You both look. It's a chest of gold! | نظرتما معًا، فكان صندوق ذهب!
+> Give it your pillow | أعطه مخدتك | It gives you the coins you lost over the years. | أعاد لك العملات التي ضاعت منك طوال السنين.
+> Turn on the light | شغّل الضوء | It was a coat. Coats can cry? | كان معطفًا. هل تبكي المعاطف؟
+> Cry too | ابكِ معه | Now the neighbours are crying. | الآن الجيران يبكون أيضًا.
+> Tell it to be quiet | قل له اسكت | It moved to under your blanket. | انتقل إلى تحت بطانيتك.
+
+🏜️ In the desert you see an oasis. Your camel refuses to walk towards it. | في الصحراء ترى واحة، لكن جملك يرفض أن يمشي نحوها.
+> Trust the camel | ثق بالجمل | He walks to the real oasis, where a caravan rewards you. | مشى إلى الواحة الحقيقية حيث كافأتك قافلة.
+> Throw a stone at the oasis | ارمِ حجرًا نحو الواحة | No splash. Good thinking. You find an old coin nearby. | لا صوت ماء. تفكير جيد، ووجدت عملة قديمة.
+> Rest in the camel's shade | استرح في ظل الجمل | He judges you, but quietly. | ينظر إليك بحكم، لكن بصمت.
+> Drag the camel | اسحب الجمل | He is stronger, and now he is insulted. | هو أقوى منك، وقد زعل الآن.
+> Run to the water and dive | اركض إلى الماء واغطس | You dive into sand. Deeply. | غطست في الرمل بعمق.
+
+🎭 A masked man offers you his mask. "Wear it and nobody will know you." | رجل مقنّع يعرض عليك قناعه: «البسه ولن يعرفك أحد».
+> Ask who he is without it | اسأله من هو من دونه | He forgot. You remind him he's a rich man, and he pays you. | كان قد نسي! ذكّرته أنه غني فدفع لك.
+> Wear it at the market | البسه في السوق | Even your landlord doesn't know you. You save money. | حتى صاحب البيت لم يعرفك ووفرت مالك.
+> Trade it for your hat | بادله بقبعتك | Fair deal. | صفقة عادلة.
+> Hang it on the wall | علّقه على الجدار | It blinks at night. | يرمش في الليل.
+> Wear it to a family dinner | البسه في عشاء العائلة | Nobody knew you. Nobody fed you. | لم يعرفك أحد، ولم يطعمك أحد.
+
+🐝 A bee queen wants a gift that is "sweeter than honey". | ملكة النحل تريد هدية «أحلى من العسل».
+> A kind word | كلمة طيبة | "Nobody ever says thanks." She fills your bag with honey gold. | «لا أحد يشكرنا أبدًا». وملأت كيسك.
+> Flower seeds | بذور زهور | A thoughtful investment. She's pleased. | استثمار ذكي. أعجبها.
+> A mango | مانجو | Sticky but sweet. | لزجة لكنها حلوة.
+> More honey | عسل آخر | "From WHOM?" | «من عند مَن؟»
+> A hug | عناق | You hugged nine thousand stingers. | عانقت تسعة آلاف إبرة.
+
+⛏️ In a mine, the walls whisper "left, left, left". The tunnel only goes right. | في منجم، الجدران تهمس: «يسار، يسار، يسار». لكن النفق يتجه يمينًا فقط.
+> Push the left wall | ادفع الجدار الأيسر | It opens. The whisper was a trapped miner with a gold vein! | انفتح! كان الهمس لعامل محاصر وعنده عِرق ذهب.
+> Whisper back | اهمس له أيضًا | You make a friend and get a tip. | كسبت صديقًا وإكرامية.
+> Go right | اذهب يمينًا | A normal tunnel with normal coal. | نفق عادي وفحم عادي.
+> Dig down | احفر للأسفل | You're now in the tunnel below. Same tunnel. | وصلت إلى نفق آخر. نفس النفق.
+> Shout "RIGHT!" | اصرخ «يمين!» | The mine disagrees and shakes. | المنجم لا يوافقك واهتز.
+
+🧳 A stranger asks you to watch his suitcase for five minutes. It is ticking. | غريب يطلب منك أن تنتبه لحقيبته خمس دقائق. الحقيبة تتكتك.
+> Check the time on it | انظر كم الساعة فيها | It's full of clocks. The clockmaker returns and rewards you. | مليئة بالساعات! عاد صانعها وكافأك.
+> Tap along to the rhythm | دقّ على الإيقاع | A crowd gathers and throws coins. | تجمّع الناس ورموا لك عملات.
+> Watch it from far away | راقبها من بعيد | Safe. He gives you a small tip. | آمن. أعطاك إكرامية بسيطة.
+> Give it to another stranger | أعطها لغريب آخر | Now two strangers are looking for you. | الآن يبحث عنك غريبان.
+> Throw it in the river | ارمها في النهر | You owe a man forty clocks. | صرت مدينًا لرجل بأربعين ساعة.
+
+🌋 A volcano spirit is bored. "Give me something I have never seen." | روح البركان تشعر بالملل: «أعطني شيئًا لم أره من قبل».
+> An ice cube | مكعب ثلج | It melts in a second. The spirit is amazed and pays in rubies. | ذاب في ثانية. انبهرت ودفعت لك بالياقوت.
+> A mirror | مرآة | "Is that me? I'm gorgeous." | «هل هذه أنا؟ أنا جميلة».
+> A joke | نكتة | It rumbles. That was laughter. | اهتزت الأرض. كان ذلك ضحكًا.
+> A candle | شمعة | "Seriously?" says the volcano. | قال البركان: «بجد؟»
+> Your homework | واجباتك | It burned before you finished talking. So did your sleeve. | احترق قبل أن تكمل كلامك، ومعه كمّك.
+
+🐈 A black cat sits on a throne in an empty castle. | قطة سوداء تجلس على عرش في قلعة خالية.
+> Bow, then open a can of tuna | انحنِ ثم افتح علبة تونة | You are now the royal minister. The pay is excellent. | أصبحت وزيرًا، والراتب ممتاز.
+> Sit on the floor and ignore her | اجلس على الأرض وتجاهلها | She comes to you. That is how cats work. | جاءت إليك بنفسها. هكذا القطط.
+> Pet her once and stop | امسح عليها مرة وتوقف | Correct amount of petting. | هذا هو المقدار الصحيح.
+> Ask where the king is | اسألها أين الملك | She looks at her very full bowl. | نظرت إلى صحنها الممتلئ جدًا.
+> Move her off the throne | أنزلها عن العرش | You have no idea what you've started. | لا تعرف ماذا بدأت.
+
+🎁 A gift lies at your door. The tag says "From you". | هدية عند بابك مكتوب عليها «منك».
+> Write a thank-you note and leave it | اكتب رسالة شكر واتركها | Future you is touched and sends a bigger one. | تأثر أنت المستقبلي وأرسل هدية أكبر.
+> Open it tomorrow | افتحها غدًا | Overnight it had babies. Small gifts! | أنجبت هدايا صغيرة في الليل!
+> Open it now | افتحها الآن | Socks. You know yourself well. | جوارب. أنت تعرف نفسك جيدًا.
+> Give it to a neighbour | أعطها لجارك | He gets rich and waves at you. | صار غنيًا وهو يلوّح لك.
+> Return it to sender | أعدها إلى المرسل | It hits you in the head. | أصابتك في رأسك.
+
+🗝️ You find a key with a note: "It opens everything except what you want." | وجدت مفتاحًا ومعه ورقة: «يفتح كل شيء إلا ما تريده».
+> Want nothing, then try the vault | لا ترد شيئًا، ثم جرّب الخزنة | You trick the key. The vault opens! | خدعت المفتاح وانفتحت الخزنة!
+> Say you want it to stay closed | قل إنك تريدها مغلقة | It opens a small box out of spite. | فتح لك صندوقًا صغيرًا عنادًا.
+> Sell the key | بع المفتاح | The buyer wanted a key. It works. | المشتري كان يريد مفتاحًا فقط.
+> Try your own front door | جرّب باب بيتك | You sleep outside tonight. | ستنام في الخارج الليلة.
+> Try the lion's cage | جرّب قفص الأسد | You didn't want that. So it opened. | لم تكن تريد ذلك، لذلك انفتح.
+
+🐙 An octopus wants to arm wrestle. It asks, "Which arm?" | أخطبوط يريد مصارعة أذرع ويسألك: «أي ذراع؟»
+> "The one holding the treasure" | «الذراع التي تمسك الكنز» | It lets go of the treasure to wrestle. You just take it. | ترك الكنز ليصارعك، فأخذته ببساطة.
+> "Your weakest one" | «أضعف واحدة» | You win one out of eight. That counts. | فزت على واحدة من ثمان. تُحسب.
+> "Mine or yours?" | «ذراعي أم ذراعك؟» | It gets confused and gives up. | احتار واستسلم.
+> "All of them" | «كلها» | You lose eight times at once. | خسرت ثماني مرات معًا.
+> Tickle it | دغدغه | Ink. Everywhere. | حبر في كل مكان.
+
+🚶 At a crossroads, a liar and an honest man both say, "Don't go left." | عند مفترق طرق، كذاب وصادق يقولان معًا: «لا تذهب يسارًا».
+> Ask them why they agree | اسألهما لماذا يتفقان | They've never agreed before! They celebrate and share their gold. | لم يتفقا من قبل! احتفلا وقاسماك الذهب.
+> Turn around and go home | ارجع إلى البيت | You find a coin on the way back. Clever. | وجدت مبلغًا في طريق العودة. ذكي.
+> Go right | اذهب يمينًا | A long, dull road with a small inn. | طريق طويل ممل فيه نُزل صغير.
+> Go left | اذهب يسارًا | One of them did warn you honestly. | أحدهما نصحك بصدق.
+> Call them both liars | قل إنهما كذابان | The honest one cries. The liar says he's fine. | بكى الصادق، وقال الكذاب إنه بخير.
+
+🧞 A genie says, "Three wishes, but the first two are already used. By you." | مارد المصباح يقول: «ثلاث أمنيات، لكنك استخدمت اثنتين منها بالفعل».
+> Ask what the first two were | اسأله ما كانت الأولى والثانية | "Riches, then to forget it." The riches are in the cellar! | «ثروة، ثم أن تنسى». الثروة في القبو!
+> Wish him a good day | تمنَّ له يومًا سعيدًا | He tips you. Genies rarely get that. | أعطاك إكرامية. نادرًا ما يسمع هذا.
+> Wish for a sandwich | تمنَّ شطيرة | It's a really good sandwich. | كانت شطيرة ممتازة.
+> Wish for three more | تمنَّ ثلاثًا أخرى | He shows you page forty of the rules. | أراك الصفحة الأربعين من القوانين.
+> Rub the lamp harder | افرك المصباح أقوى | "Stop that," he says, and polishes you. | قال: «توقف»، وبدأ يفركك أنت.
+
+🪵 A lumberjack drops his axe in a lake. A lady rises with a golden axe: "Is this yours?" She looks at you. | سقط فأس حطاب في بحيرة، فخرجت سيدة بفأس ذهبي وسألتك أنت: «هل هذا لك؟»
+> "No, it's his, and his was iron" | «لا، له هو، وكان فأسه من حديد» | She gives him his axe and you the golden one. | أعطته فأسه وأعطتك الذهبي.
+> "I don't own an axe" | «ليس عندي فأس» | She gives you a small one to start with. | أعطتك فأسًا صغيرًا لتبدأ.
+> "Can you swim well?" | «هل تجيدين السباحة؟» | She does. She shows off and throws you a coin. | نعم، واستعرضت أمامك ورمت لك عملة.
+> "It is ours" | «هو لنا» | "Who is WE?" asks the lumberjack. | سأل الحطاب: «من نحن؟»
+> "Yes, and the silver one" | «نعم، والفضي أيضًا» | She keeps the axe and your shoes. | أخذت الفأس وحذاءك.
+
+🏪 A shop sells only one thing: a closed curtain. "Look behind it for a price," says the owner. | متجر يبيع شيئًا واحدًا: ستارة مغلقة. يقول صاحبه: «ادفع لترى ما خلفها».
+> Buy the curtain, not the look | اشترِ الستارة نفسها | Behind it was his savings. The curtain and view are yours now. | كانت خلفها مدخراته، وصارت لك مع الستارة.
+> Ask the last customer | اسأل آخر زبون | He tells you for free: a mirror. You save money. | أخبرك مجانًا: مرآة. وفرت مالك.
+> Say you work here | قل إنك تعمل هنا | You get a small salary by accident. | حصلت على راتب صغير بالخطأ.
+> Pay and look | ادفع وانظر | Another curtain. | ستارة أخرى.
+> Peek from the side | اختلس النظر من الجانب | The curtain slaps you. | صفعتك الستارة.
+
+🐧 A penguin in a suit gives you a business card. It's blank. | بطريق يلبس بدلة يعطيك بطاقة عمل فارغة.
+> Give him a blank one too | أعطه بطاقة فارغة أيضًا | The deal is done. You now own half of the fish company. | تمت الصفقة! صرت تملك نصف شركة السمك.
+> Hold it near a flame | قرّبها من لهب | Invisible ink: a discount code. | حبر سري: كود خصم.
+> Put it in your pocket | ضعها في جيبك | He nods. Professional. | هز رأسه. احترافي.
+> Ask if he's lost | اسأله إن كان ضائعًا | He looks at his very expensive watch. | نظر إلى ساعته الغالية جدًا.
+> Fold it into a boat | اصنع منها قاربًا | That card was a cheque. | كانت البطاقة شيكًا.
+
+🌕 At full moon your neighbour turns into a werewolf. He looks embarrassed. | عند اكتمال القمر تحوّل جارك إلى مستذئب، ويبدو محرجًا.
+> Compliment his fur | امدح فروه | He is so relieved. He pays your rent this month. | ارتاح كثيرًا ودفع إيجارك هذا الشهر.
+> Act like nothing happened | تصرف كأن شيئًا لم يحدث | He appreciates it. Cookies the next day. | قدّر ذلك وأرسل لك بسكويتًا.
+> Lend him a comb | أعره مشطًا | It will never be the same comb. | لن يعود المشط كما كان.
+> Ask if he can fetch | اسأله إن كان يُحضر العصا | He can. He won't. | يستطيع، لكنه لن يفعل.
+> Take a selfie with flash | خذ سيلفي بالفلاش | Your phone was delicious. | كان جوالك لذيذًا.
+
+🧮 A merchant says, "What gets bigger the more you take away from it?" | تاجر يسألك: «ما الشيء الذي يكبر كلما أخذت منه؟»
+> A hole | الحفرة | Correct! He gives you his best chest. | صحيح! أعطاك أفضل صندوق عنده.
+> Debt | الدَّين | He laughs because it hurts. Decent prize. | ضحك من الألم. جائزة جيدة.
+> Hunger | الجوع | He gives you a biscuit and some change. | أعطاك بسكويتة وبعض الفكة.
+> A cake | الكعكة | You don't know how cake works. | لا تعرف كيف تعمل الكعكة.
+> My problems | مشاكلي | He charges you for therapy. | حاسبك على جلسة علاج.
+
+🦴 A dog digs up a huge bone and drops it at your feet. The ground starts to shake. | كلب أخرج عظمة ضخمة ووضعها أمامك، ثم بدأت الأرض تهتز.
+> Bury it again quickly | ادفنها بسرعة | The giant below goes back to sleep and leaves you a ring. | عاد العملاق للنوم وترك لك خاتمًا.
+> Give the bone back to the dog | أعد العظمة للكلب | He runs, the giant chases him, and you collect the coins that fall. | ركض ولحقه العملاق، وجمعت العملات المتساقطة.
+> Climb a tree | تسلق شجرة | Great view of chaos. | منظر رائع للفوضى.
+> Try to ride the dog | حاول ركوب الكلب | He is a small dog. | إنه كلب صغير.
+> Hit the ground with the bone | اضرب الأرض بالعظمة | "GOOD MORNING," says the ground. | قالت الأرض: «صباح الخير» بغضب.
+
+🎪 At a carnival, a sign says "Guess the weight of the elephant". The elephant whispers something to you. | في مهرجان لوحة تقول «خمّن وزن الفيل». الفيل يهمس لك بشيء.
+> Keep her secret and guess low | احفظ سرها وخمّن رقمًا أقل | She's flattered and hands you the prize herself. | أعجبها ذلك وأعطتك الجائزة بنفسها.
+> Say the exact number loudly | قل الرقم الصحيح بصوت عالٍ | You win, but she won't forget. | فزت، لكنها لن تنسى.
+> Guess your own weight | خمّن وزنك أنت | Wrong, but brave. | خطأ، لكنك شجاع.
+> Ask her to step on a scale | اطلب منها أن تقف على ميزان | There is no scale anymore. | لم يعد هناك ميزان.
+> Tell her to skip dessert | انصحها بترك الحلى | You fly further than expected. | طرت أبعد مما توقعت.
+
+🪤 A single gold coin sits in the middle of a perfectly clean room. | عملة ذهبية وحيدة في منتصف غرفة نظيفة تمامًا.
+> Look for the person who cleans it | ابحث عن من ينظف الغرفة | The janitor knows every trap, and where all the other coins are. | عامل النظافة يعرف كل الفخاخ ومكان باقي العملات.
+> Roll a ball through first | دحرج كرة أولًا | Arrows fly. Then you take the coin and sell the arrows. | انطلقت سهام، فأخذت العملة وبعت السهام.
+> Close the door | أغلق الباب | You will always wonder. | ستظل تتساءل دائمًا.
+> Use a fishing rod | استخدم صنارة | The coin catches you instead. | العملة هي التي اصطادتك.
+> Slide in on your knees | انزلق على ركبتيك | Very cool, until the floor ended. | كانت حركة رائعة حتى انتهت الأرضية.
+
+🧑‍🍳 A chef dragon made cookies. They are black, smoking and still on fire. | تنين طباخ صنع بسكويتًا أسود يخرج منه الدخان وما زال مشتعلًا.
+> Ask for the recipe | اطلب منه الوصفة | He gives you his secret cookbook, worth a fortune. | أعطاك كتاب وصفاته السري الذي يساوي ثروة.
+> Say "Crunchy!" | قل «مقرمش!» | He beams and packs you a box with coins. | فرح وجهّز لك علبة مع عملات.
+> Take one for later | خذ واحدة لوقت لاحق | It keeps you warm all night. | أدفأتك طوال الليل.
+> Suggest less fire | اقترح عليه نارًا أقل | "I AM the oven." | «أنا هو الفرن».
+> Blow on it | انفخ عليها | More air, more fire. | هواء أكثر، نار أكثر.

@@ -2,30 +2,29 @@
 
 const db = require('./database.js');
 const config = require('../../config.js');
+const staff = require('../staffText.js');
 
 // ── Duration parsing ──────────────────────────────────────────────────────────
-// Accepts combos like "1d", "3h", "45m", "1d12h30m". Returns milliseconds,
-// or null if the string is empty/unparseable (treated as "no auto-unjail").
+// Accepts "45m", "3h", "1d12h30m", "2 weeks", "1mo", "2 months" … Returns milliseconds, or null when any
+// part of the text can't be read (so "2 months" is never taken as 2 minutes).
+const UNIT_MS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3, mo: 30 * 86400e3 };
+const UNIT_WORDS = {
+  m: 'm', min: 'm', mins: 'm', minute: 'm', minutes: 'm',
+  h: 'h', hr: 'h', hrs: 'h', hour: 'h', hours: 'h',
+  d: 'd', day: 'd', days: 'd', w: 'w', wk: 'w', week: 'w', weeks: 'w',
+  mo: 'mo', month: 'mo', months: 'mo',
+};
 function parseDuration(input) {
   if (!input || typeof input !== 'string') return null;
-  const trimmed = input.trim().toLowerCase();
-  if (!trimmed) return null;
-
-  const regex = /(\d+)\s*(d|h|m)/g;
+  const text = input.trim().toLowerCase();
+  if (!/^(\d{1,4}\s*[a-z]+[\s,]*)+$/.test(text)) return null;
   let totalMs = 0;
-  let matched = false;
-  let m;
-  while ((m = regex.exec(trimmed)) !== null) {
-    matched = true;
-    const value = parseInt(m[1], 10);
-    const unit = m[2];
-    if (unit === 'd') totalMs += value * 24 * 60 * 60 * 1000;
-    else if (unit === 'h') totalMs += value * 60 * 60 * 1000;
-    else if (unit === 'm') totalMs += value * 60 * 1000;
+  for (const [, n, word] of text.matchAll(/(\d+)\s*([a-z]+)/g)) {
+    const unit = Object.prototype.hasOwnProperty.call(UNIT_WORDS, word) ? UNIT_WORDS[word] : null;
+    if (!unit) return null;
+    totalMs += Number(n) * UNIT_MS[unit];
   }
-
-  if (!matched || totalMs <= 0) return null;
-  return totalMs;
+  return totalMs > 0 ? totalMs : null;
 }
 
 function formatDuration(ms) {
@@ -190,11 +189,11 @@ async function onMessage(message) {
   try {
     const deleted = await reJail(message.client, member, record, 'Re-jailed: posted while out of jail (jail record still active)');
     await sendLog(message.client, {
-      title: '🔁 Jailed User Posted After Rejoining — Re-Jailed',
+      title: '🔁 Member Posted After Rejoining — Re-Jailed',
       color: 0xE67E22,
       fields: [
-        { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
-        { name: 'Original Reason', value: record.reason || '—', inline: false },
+        { name: 'Member', value: staff.who(member.id), inline: false },
+        { name: 'Reason', value: record.reason || '—', inline: false },
         { name: 'Messages Deleted', value: String(deleted), inline: false },
       ],
     });
@@ -215,19 +214,9 @@ async function sendLog(client, { title, color, fields, evidenceAttachment }) {
     return;
   }
 
-  const { EmbedBuilder } = require('discord.js');
-  // Discord rejects embed field values over 1024 characters.
-  const safeFields = fields.map(f => {
-    const v = String(f.value == null ? '' : f.value);
-    return { ...f, value: v.length > 1000 ? v.slice(0, 999) + '…' : v };
-  });
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setTitle(title)
-    .addFields(safeFields)
-    .setTimestamp();
+  const embed = staff.card({ title, color, lines: staff.fromFields(fields) });
 
-  const payload = { embeds: [embed] };
+  const payload = { embeds: [embed], allowedMentions: { parse: [] } };
 
   // Evidence attachments are already hosted on Discord's CDN (uploaded as
   // part of the slash command itself) — forward the same URL as a file
@@ -242,7 +231,7 @@ async function sendLog(client, { title, color, fields, evidenceAttachment }) {
 
 // ── Jail a user ────────────────────────────────────────────────────────────────
 // roleId: which jail role to apply — defaults to the normal jail role.
-// /jailp passes config.jail.jailpRoleId instead; everything else is identical.
+// /jail with identification: True passes config.jail.jailpRoleId; everything else is identical.
 async function jailUser(client, guild, member, jailedBy, reason, durationMs, evidenceAttachment, roleId = config.jail.jailRoleId) {
   const existing = await getJailRecord(member.id);
   if (existing) {
@@ -252,9 +241,12 @@ async function jailUser(client, guild, member, jailedBy, reason, durationMs, evi
   // Save every role except @everyone and Discord-managed roles (booster
   // role, bot integration roles, etc.) — those can't be manually assigned
   // back by the bot anyway, so saving them would just cause errors on unjail.
-  const previousRoles = member.roles.cache
-    .filter(r => r.id !== guild.id && !r.managed)
-    .map(r => r.id);
+  // Roles still owed from an earlier unjail are saved with them.
+  const owed = await getOwedRoles(member.id);
+  const previousRoles = [...new Set([
+    ...member.roles.cache.filter(r => r.id !== guild.id && !r.managed).map(r => r.id),
+    ...(owed ? owed.roles : []),
+  ])].filter(id => !owed || id !== owed.jailRoleId);
 
   const jailedAt = Date.now();
   const releaseAt = durationMs ? jailedAt + durationMs : null;
@@ -269,7 +261,7 @@ async function jailUser(client, guild, member, jailedBy, reason, durationMs, evi
     const managedRoleIds = getManagedRoleIds(member);
     await member.roles.set(
       [roleId, ...managedRoleIds],
-      `Jailed by ${jailedBy.tag}: ${reason}`
+      staff.clip(`Jailed by ${jailedBy.tag}: ${reason}`, 500)   // Discord's audit log takes 512 characters
     );
   } catch (err) {
     // Roll back the DB record if we couldn't actually apply the jail role,
@@ -278,24 +270,90 @@ async function jailUser(client, guild, member, jailedBy, reason, durationMs, evi
     return { success: false, message: `Failed to apply jail role: ${err.message}` };
   }
   jailedIds.add(String(member.id));
+  if (owed) await dbRun('DELETE FROM roles_owed WHERE userId = ?', [member.id]);
 
-  const durationLabel = durationMs ? formatDuration(durationMs) : 'Permanent (no auto-unjail)';
-  const isJailp = roleId === config.jail.jailpRoleId;
+  const durationLabel = durationMs ? formatDuration(durationMs) : 'permanent, until /unjail';
+  const isIdent = roleId === config.jail.jailpRoleId;
 
   await sendLog(client, {
-    title: isJailp ? '🔒 User Jailed (jailp)' : '🔒 User Jailed',
+    title: isIdent ? '🔒 Member Jailed (identification)' : '🔒 Member Jailed',
     color: 0xE74C3C,
     fields: [
-      { name: 'Moderator', value: `<@${jailedBy.id}> (${jailedBy.id})`, inline: false },
-      { name: 'Jailed User', value: `<@${member.id}> (${member.id})`, inline: false },
+      { name: 'Member', value: staff.who(member.id) },
+      { name: 'By', value: staff.who(jailedBy.id) },
       { name: 'Reason', value: reason, inline: false },
-      { name: 'Duration', value: durationLabel, inline: false },
+      { name: 'Time', value: releaseAt ? `${durationLabel}, ends <t:${Math.floor(releaseAt / 1000)}:f>` : durationLabel },
       { name: 'Roles Saved', value: `${previousRoles.length} role(s)`, inline: false },
     ],
     evidenceAttachment,
   });
 
   return { success: true, previousRoleCount: previousRoles.length, releaseAt };
+}
+
+// Tells a jailed member why and for how long, in their language. Never says who jailed them.
+async function tellJailed(client, userId, { reason, durationMs, releaseAt }) {
+  const i18n = require('../i18n.js');
+  const lang = i18n.of(userId), T = i18n.T(lang);
+  const end = releaseAt ? `<t:${Math.floor(releaseAt / 1000)}:R>` : '';
+  const { EmbedBuilder } = require('discord.js');
+  const embed = new EmbedBuilder().setColor(staff.COLORS.red)
+    .setTitle(T('🔒 You have been jailed', '🔒 تم سجنك'))
+    .setDescription([
+      `**${T('Reason', 'السبب')}:** ${staff.clip(reason, 1000)}`,
+      `**${T('Time', 'المدة')}:** ${durationMs ? timeWords(durationMs, lang) : T('until the staff release you', 'حتى تفك الإدارة سجنك')}`,
+      durationMs ? T(`**You get out:** ${end}`, `**تخرج:** ${end}`) : '',
+    ].filter(Boolean).join('\n'));
+  return require('../economy/engine/notify.js').dm(client, userId, { embeds: [embed] });
+}
+
+/** 129600000 → "1 day and 12 hours" / "يوم و12 ساعة". */
+function timeWords(ms, lang) {
+  const { count, UNITS } = require('../timeLeft.js');
+  const i18n = require('../i18n.js');
+  const min = Math.floor(ms / 60e3);
+  const parts = [[Math.floor(min / 1440), UNITS.day], [Math.floor(min / 60) % 24, UNITS.hour], [min % 60, UNITS.minute]]
+    .filter(([n]) => n > 0).map(([n, u]) => count(n, u, lang));
+  return i18n.list(lang, parts);
+}
+
+// ── Giving roles back ────────────────────────────────────────────────────────
+async function getOwedRoles(userId) {
+  const row = await dbGet('SELECT * FROM roles_owed WHERE userId = ?', [userId]);
+  if (!row) return null;
+  let roles = [];
+  try { roles = JSON.parse(row.roles || '[]'); } catch { /* damaged row: nothing to give back */ }
+  return { ...row, roles };
+}
+
+/** Takes the jail role off and gives the owed roles back. True once the member has them (or nothing was owed). */
+async function giveBackRoles(member, why) {
+  const owed = await getOwedRoles(member.id);
+  if (!owed) return true;
+  const guild = member.guild;
+  // Only roles that still exist (one may have been deleted meanwhile). Managed
+  // roles (Server Booster …) were never touched and stay.
+  const keep = member.roles.cache.filter(r => r.id !== guild.id && r.id !== owed.jailRoleId).map(r => r.id);
+  const back = owed.roles.filter(id => guild.roles.cache.has(id));
+  try {
+    await member.roles.set([...new Set([...back, ...keep])], staff.clip(why, 500));
+  } catch (err) {
+    console.error(`[Jail] Failed to restore roles for ${member.id}:`, err.message);
+    return false;
+  }
+  await dbRun('DELETE FROM roles_owed WHERE userId = ?', [member.id]);
+  return true;
+}
+
+/** Tries again for members who were unjailed but still wear the jail role. */
+async function retryOwedRoles(client) {
+  for (const row of await dbAll('SELECT userId, guildId, jailRoleId FROM roles_owed')) {
+    const guild = client.guilds.cache.get(row.guildId);
+    const member = guild && guild.members.cache.get(row.userId);
+    if (!member || !member.roles.cache.has(row.jailRoleId)) continue;
+    await giveBackRoles(member, 'Unjailed earlier: giving the saved roles back');
+    await new Promise(r => setTimeout(r, 250));
+  }
 }
 
 // ── Unjail a user ──────────────────────────────────────────────────────────────
@@ -316,53 +374,42 @@ async function unjailUser(client, guild, userId, unjailedBy, reason, evidenceAtt
      isAuto ? null : unjailedBy.id, reason, unjailedAt, isAuto ? 1 : 0]
   );
 
-  await dbRun('DELETE FROM jailed_users WHERE userId = ?', [userId]);
-  jailedIds.delete(String(userId));
-  tracked.delete(String(userId));
-  lastRejail.delete(String(userId));
-
   let previousRoles = [];
   try {
     previousRoles = JSON.parse(record.previousRoles || '[]');
   } catch { /* ignore malformed data, restore with no roles rather than crash */ }
 
-  const member = guild.members.cache.get(userId) || await guild.members.fetch(userId).catch(() => null);
-  let rolesRestored = false;
+  // The roles are written down as owed before the jail record goes, and struck
+  // off only once the member really has them back, so they can't get lost.
+  await dbRun('INSERT OR REPLACE INTO roles_owed (userId, guildId, jailRoleId, roles, since) VALUES (?, ?, ?, ?, ?)',
+    [userId, guild.id, record.jailRoleId || config.jail.jailRoleId, JSON.stringify(previousRoles), unjailedAt]);
+  await dbRun('DELETE FROM jailed_users WHERE userId = ?', [userId]);
+  jailedIds.delete(String(userId));
+  tracked.delete(String(userId));
+  lastRejail.delete(String(userId));
 
-  if (member) {
-    // Only restore roles that still exist in the guild (a role may have
-    // been deleted while the user was jailed). Also retain any managed
-    // roles they currently have (e.g. Server Booster) — those were never
-    // touched during jailing and must stay untouched now too.
-    const validRoles = previousRoles.filter(id => guild.roles.cache.has(id));
-    const managedRoleIds = getManagedRoleIds(member);
-    try {
-      await member.roles.set(
-        [...new Set([...validRoles, ...managedRoleIds])],
-        `Unjailed by ${isAuto ? 'System (auto)' : unjailedBy.tag}: ${reason}`
-      );
-      rolesRestored = true;
-    } catch (err) {
-      console.error(`[Jail] Failed to restore roles for ${userId}:`, err.message);
-    }
-  }
-  // If member isn't in the guild, there's nothing to restore right now —
-  // the record is already deleted, so if they rejoin later they will NOT
-  // be re-jailed (correct: they were properly unjailed).
+  const member = guild.members.cache.get(userId) || await guild.members.fetch(userId).catch(() => null);
+  const rolesRestored = member
+    ? await giveBackRoles(member, `Unjailed by ${isAuto ? 'System (auto)' : unjailedBy.tag}: ${reason}`)
+    : false;
+
+  const rolesNote = !member ? `not in the server. ${previousRoles.length} saved, given back if they rejoin`
+    : rolesRestored ? `${previousRoles.length} given back`
+      : `⚠️ ${previousRoles.length} NOT given back yet, I keep trying. Check that my role is above theirs.`;
 
   await sendLog(client, {
-    title: isAuto ? '🔓 User Auto-Unjailed (Time Expired)' : '🔓 User Unjailed',
+    title: isAuto ? '🔓 Member Unjailed (time over)' : '🔓 Member Unjailed',
     color: 0x2ECC71,
     fields: [
-      { name: 'Moderator', value: isAuto ? 'System (automatic)' : `<@${unjailedBy.id}> (${unjailedBy.id})`, inline: false },
-      { name: 'Unjailed User', value: `<@${userId}> (${userId})`, inline: false },
+      { name: 'Member', value: staff.who(userId) },
+      { name: 'By', value: isAuto ? 'the bot (time is over)' : staff.who(unjailedBy.id) },
       { name: 'Reason', value: reason, inline: false },
-      { name: 'Roles Restored', value: !member ? 'User not in server — nothing to restore' : (rolesRestored ? `${previousRoles.length} role(s)` : '⚠️ FAILED — roles were NOT restored; fix this member manually (check my role position)'), inline: false },
+      { name: 'Roles', value: rolesNote },
     ],
     evidenceAttachment,
   });
 
-  return { success: true, rolesRestored };
+  return { success: true, rolesRestored, rolesNote };
 }
 
 // ── Rejoin handling ──────────────────────────────────────────────────────────
@@ -371,18 +418,22 @@ async function unjailUser(client, guild, userId, unjailedBy, reason, evidenceAtt
 // be used to escape it.
 async function handleRejoin(client, member) {
   const record = await getJailRecord(member.id);
-  if (!record) return;
+  if (!record) {
+    // Unjailed while they were away: their saved roles come back now.
+    await giveBackRoles(member, 'Unjailed while away: saved roles given back');
+    return;
+  }
   jailedIds.add(String(member.id));
 
   try {
     const deleted = await reJail(client, member, record, 'Re-jailed on rejoin (jail record still active)');
     await sendLog(client, {
-      title: '🔁 Jailed User Rejoined — Re-Jailed',
+      title: '🔁 Member Rejoined — Re-Jailed',
       color: 0xE67E22,
       fields: [
-        { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
-        { name: 'Original Reason', value: record.reason, inline: false },
-        { name: 'Note', value: 'This user left and rejoined while still jailed. Jail role has been automatically re-applied.', inline: false },
+        { name: 'Member', value: staff.who(member.id), inline: false },
+        { name: 'Reason', value: record.reason, inline: false },
+        { name: 'Note', value: 'They left and came back while jailed. The jail role is back on.', inline: false },
         ...(deleted ? [{ name: 'Messages Deleted', value: String(deleted), inline: false }] : []),
       ],
     });
@@ -400,6 +451,7 @@ async function handleRejoin(client, member) {
 // Users who are jailed but NOT currently in the guild are left alone here —
 // handleRejoin() takes care of them the moment they come back.
 async function runPeriodicCheck(client) {
+  await retryOwedRoles(client);
   const records = await getAllJailRecords();
   jailedIds.clear();
   for (const r of records) jailedIds.add(String(r.userId));
@@ -444,11 +496,11 @@ async function runPeriodicCheck(client) {
         reenforced++;
         if (deleted) {
           await sendLog(client, {
-            title: '🔁 Jailed User Re-Jailed — Messages Deleted',
+            title: '🔁 Member Re-Jailed — Messages Deleted',
             color: 0xE67E22,
             fields: [
-              { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
-              { name: 'Original Reason', value: record.reason || '—', inline: false },
+              { name: 'Member', value: staff.who(member.id), inline: false },
+              { name: 'Reason', value: record.reason || '—', inline: false },
               { name: 'Messages Deleted', value: `${deleted} (sent after rejoining)`, inline: false },
             ],
           });
@@ -478,6 +530,8 @@ async function getJailHistory(userId) {
 }
 
 module.exports = {
+  tellJailed,
+  timeWords,
   parseDuration,
   formatDuration,
   jailUser,

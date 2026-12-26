@@ -17,6 +17,7 @@ const shopManager = require('./shopManager');
 const cosmetics = require('../ui/cosmetics');
 const dbx = require('./engine/dbx');
 const i18n = require('../i18n.js');
+const { timeLeft } = require('../timeLeft.js');
 const { nameOf, blurbOf, localise } = require('./shopText');
 const preview = require('../ui/shopPreview');
 const L = (userId, lang) => lang || i18n.of(userId);
@@ -76,7 +77,8 @@ async function home(userId, now = Date.now(), lang = null) {
     const and = T(' and ', ' و');
     lines.push(T(`${em(s.emoji)}**${sName}** — limited ${kinds.length > 1 ? kinds.slice(0, -1).join(', ') + and + kinds[kinds.length - 1] : kinds[0] || 'items'}. Closes <t:${end}:R>!`,
       `${em(s.emoji)}**${sName}** — ${kinds.length > 1 ? kinds.slice(0, -1).join('، ') + and + kinds[kinds.length - 1] : kinds[0] || 'عناصر'} لفترة محدودة. يغلق <t:${end}:R>!`));
-    ssLabel = T(`${sName} (closes soon)`, `${sName} (يغلق قريبًا)`); ssDisabled = false;
+    const left = timeLeft(seasonal.windowOf(s).endAt - now, lang);
+    ssLabel = T(`${sName} (closes in ${left})`, `${sName} (يغلق بعد ${left})`); ssDisabled = false;
   } else if (s && ph === 'upcoming') {
     lines.push(seasonal.startKnown(s)
       ? T(`${em(s.emoji)}**${sName}** opens <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`, `${em(s.emoji)}**${sName}** يفتح <t:${Math.floor(seasonal.windowOf(s).startAt / 1000)}:R>.`)

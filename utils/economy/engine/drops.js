@@ -92,7 +92,7 @@ async function attemptLocked(userId, source, rolls, { now = Date.now(), client =
       : (drop.kind === 'potion'
         ? `🎁 **Lucky find!** You discovered ${describe(drop)}. Open **/inventory** to activate it.`
         : `🎁 **Lucky find!** You found ${describe(drop)}!`);
-    return notify.dm(client, userId, `${text}\n-# ${lang === 'ar' ? 'أوقف هذه الرسائل من /drop أو /settings' : 'Turn these messages off with /drop or /settings'}`, {
+    return notify.dm(client, userId, `${text}\n-# ${lang === 'ar' ? 'أوقف هذه الرسائل من /settings' : 'Turn these messages off in /settings'}`, {
       cooldownKey: 'drop', cooldownMs: settings.drops.dmCooldownMs, now,
     });
   }).catch(() => {});

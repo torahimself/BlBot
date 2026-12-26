@@ -32,11 +32,12 @@ function sections(lang) {
       tagline: T('How you earn coins, XP and streaks', 'كيف تكسب العملات والخبرة والسلاسل'),
       items: [
         [T('Chat & voice', 'الشات والصوت'), T('Coins and XP come in automatically, up to a weekly limit.', 'العملات والخبرة تأتي تلقائيًا حتى حد أسبوعي.')],
-        ['/work', T('A daily job for 250–1,000 coins.', 'عمل يومي يعطيك من 250 إلى 1,000 عملة.')],
+        ['/daily', T('A random adventure every day. Choose well: 50 to 2,000 coins.', 'مغامرة عشوائية كل يوم. اختر جيدًا: من 50 إلى 2,000 عملة.')],
+        ['/quest', T('One small quest a day for 500 coins.', 'مهمة صغيرة كل يوم بـ 500 عملة.')],
         [T('Daily streak', 'السلسلة اليومية'), T('Be active every day. Streaks unlock titles and card backgrounds.', 'تفاعل كل يوم. السلاسل تفتح ألقابًا وخلفيات للبطاقة.')],
         [T('Boost potions', 'جرعات التعزيز'), T('They drop while you chat. Activate one in /inventory for double coins.', 'تسقط أثناء الكلام. فعّلها من /inventory لمضاعفة العملات.')],
         [T('Milestones', 'الإنجازات'), T('Typing and voice time unlock title tiers on your card.', 'الكتابة والوقت في الصوت يفتحان ألقابًا على بطاقتك.')],
-        ['/topcoins', T('The richest members.', 'أغنى الأعضاء.')],
+        ['/topcoins', T('The richest members and your rank.', 'أغنى الأعضاء وترتيبك.')],
       ],
     },
     {
@@ -47,11 +48,11 @@ function sections(lang) {
         : 'Type a dot and the game name in a game channel.\nAnswers count in English and Arabic.',
       items: ar ? [
         ['🏳️ أعلام', `${s}علم`], ['🏛️ عواصم', `${s}عاصمة`], ['🌍 جيو', `${s}جيو`],
-        ['⌨️ سباق كتابة', `${s}كتابة`], ['➗ حساب سريع', `${s}حساب`], ['🔗 سلسلة كلمات', `${s}سلسلة`],
+        ['⌨️ سباق كتابة', `${s}كتابة`], ['➗ حساب سريع', `${s}حساب`], ['🔗 سلسلة كلمات', `${s}سلسلة`], ['🔗 سلسلة إنجليزية', `${s}chain`],
         ['📝 إنسان حيوان نبات', `${s}ريبليكا`], ['🎡 روليت الطرد', `${s}روليت`], ['🕵️ مافيا', `${s}مافيا`],
       ] : [
         ['🏳️ Flags', `\`${s}flag\``], ['🏛️ Capitals', `\`${s}capital\``], ['🌍 Geo guessing', `\`${s}geo\``],
-        ['⌨️ Typing race', `\`${s}typing\``], ['➗ Quick maths', `\`${s}math\``], ['🔗 Word chain', `\`${s}chain\``],
+        ['⌨️ Typing race', `\`${s}typing\``], ['➗ Quick maths', `\`${s}math\``], ['🔗 Word chain', `\`${s}chain\``], ['🔗 Arabic word chain', `\`${s}سلسلة\``],
         ['📝 Human-animal-plant', `\`${s}letters\``], ['🎡 Elimination wheel', `\`${s}wheel\``], ['🕵️ Mafia', `\`${s}mafia\``],
       ],
       inline: true,
@@ -86,7 +87,7 @@ function sections(lang) {
       items: [
         ['/buy', T('Your own custom role, card cosmetics and the seasonal shop.', 'رتبتك الخاصة وزينة البطاقة والمتجر الموسمي.')],
         ['/gift', T('Send someone a potion, a card colour, a background, a frame or a title.', 'أهدِ أحدًا جرعة أو لون بطاقة أو خلفية أو إطارًا أو لقبًا.')],
-        ['/trade', T('Swap coins with another member.', 'بادل العملات مع عضو آخر.')],
+        ['/trade', T('Give or swap coins, up to 50,000 a week.', 'أعطِ عملات أو بادلها، حتى 50,000 في الأسبوع.')],
         ['/myrole · /editrole · /rolecolor', T('See and change your role: name, icon and colour.', 'اعرض رتبتك وعدّلها: الاسم والأيقونة واللون.')],
         ['/addmember · /removemember · /extendrole', T('Share your role or extend it.', 'شارك رتبتك أو مدّدها.')],
       ],
@@ -95,7 +96,7 @@ function sections(lang) {
       id: 'more', emoji: '🔗', name: T('Links & more', 'الروابط والمزيد'),
       tagline: T('Video links, X posts and more', 'روابط الفيديو ومنشورات X والمزيد'),
       items: [
-        [T('Video links', 'روابط الفيديو'), T('Post a TikTok or Instagram link and the bot reposts the video in the chat.', 'ضع رابط تيك توك أو إنستغرام وسيعيد البوت نشر الفيديو في الشات.')],
+        [T('Video links', 'روابط الفيديو'), T('Post a TikTok, Instagram or YouTube Shorts link and the bot reposts the video in the chat.', 'ضع رابط تيك توك أو إنستغرام أو يوتيوب شورتس وسيعيد البوت نشر الفيديو في الشات.')],
         [T('X posts', 'منشورات X'), T('New posts from tracked accounts appear by themselves.', 'المنشورات الجديدة للحسابات المتابَعة تظهر تلقائيًا.')],
         ['/ping', T('Check that the bot is online.', 'تأكد أن البوت يعمل.')],
       ],

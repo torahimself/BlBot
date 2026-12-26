@@ -111,7 +111,7 @@ function helpEmbed(lang = 'ar') {
       line('🔤', T('Replica (letters)', 'ريبليكا'), 'ريبليكا', 'letters', cfg.categories, T('Human, animal, plant, object, country: one letter, five categories — answer in Arabic within 15 seconds.', 'إنسان حيوان نبات جماد بلاد: حرف وخمس فئات، اكتب كلمة صحيحة بالحرف في 15 ثانية.')),
       line('⚡', T('Typing race', 'أسرع كتابة'), 'كتابة', 'typing', cfg.typing, T('Type the sentence before everyone else (English sentences in English games).', 'اكتب الجملة قبل الجميع.')),
       line('🧮', T('Quick maths', 'حساب سريع'), 'حساب', 'math', cfg.math, T('Sums that get harder — first right answer wins.', 'مسائل حساب تصعب، أول إجابة صحيحة تفوز.')),
-      line('🔗', T('Word chain', 'سلسلة كلمات'), 'سلسلة', 'chain', cfg.chain, T('Each word starts with the last letter of the one before; too slow and you are out.', 'كلمة تبدأ بآخر حرف من التي قبلها، ومن يتأخر يخرج.')),
+      line('🔗', T('Word chain', 'سلسلة كلمات'), 'سلسلة', 'chain', cfg.chain, T(`Each word starts with the last letter of the one before; too slow and you are out. \`${sg}chain\` = English words, \`${sg}سلسلة\` = Arabic words.`, `كلمة تبدأ بآخر حرف من التي قبلها، ومن يتأخر يخرج. \`${sg}سلسلة\` كلمات عربية، و\`${sg}chain\` كلمات إنجليزية.`)),
       line('🎡', T('Elimination wheel', 'روليت الطرد'), 'روليت', 'roulette', cfg.roulette, T('The wheel picks a player who kicks someone out — last one standing wins.', 'العجلة تختار لاعبًا يطرد غيره، آخر من يبقى يفوز.')),
       line('🎭', T('Mafia', 'مافيا'), 'مافيا', 'mafia', cfg.mafia, T('The mafia kills at night, the town votes by day.', 'المافيا تقتل ليلًا والمواطنون يصوّتون نهارًا.')),
       c('🎲', T('Dice', 'نرد'), 'نرد 3', 'dice 3', solo, T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4، والفوز يعطيك ×4.')),
@@ -186,7 +186,7 @@ async function stopOne(t, message) {
   const d = t.d;
   const msg = d.messageId && message.channel.messages ? await message.channel.messages.fetch(d.messageId).catch(() => null) : null;
   dm.deleteDuel(d.id);
-  if (d.started && d.amount > 0) await stakes.refundStakes([d.initiatorId, d.targetId], d.amount).catch(e => console.error('[Stop] duel refund failed:', e));
+  if (d.started && d.amount > 0) await stakes.refundStakes([d.initiatorId, d.targetId], d.amount, dm.ledgerOf(d)).catch(e => console.error('[Stop] duel refund failed:', e));
   const DT = i18n.T(d.lang || i18n.DEFAULT);
   if (msg) await msg.edit({ content: DT('⏹️ The game was stopped.', '⏹️ تم إيقاف اللعبة.') + (d.started && d.amount > 0 ? DT(' 💸 Bets refunded.', ' 💸 تم إرجاع الرهانات.') : ''), components: [] }).catch(() => {});
 }
@@ -225,7 +225,9 @@ async function startFromMessage(message, trig) {
     member: message.member,
     editReply: (payload) => message.channel.send(payload),
   };
-  const options = trig.type === 'capital' ? { mode: 'capital' } : {};
+  const options = trig.type === 'capital' ? { mode: 'capital' }
+    : trig.type === 'chain' ? { words: trig.wordLang === 'en' ? 'en' : 'ar' }      // .chain = English words, .سلسلة = Arabic
+    : {};
   // The game's language: the starter's /settings choice; without one, an English game word («.flag») means English.
   const lang = langFor(message, trig.wordLang);
   const r = await session.create({ type: def.type, def, interaction: adapter, bet: trig.bet, options, lang });
@@ -251,7 +253,7 @@ async function handleMessage(message) {
       const word = message.content.slice(cfg.trigger.sign.length).trim();
       const lang = i18n.hasChosen(message.author.id) ? i18n.of(message.author.id) : (/^[a-z]+$/i.test(word) ? 'en' : i18n.of(message.author.id));
       if (!channelAllowed(message.channel.id)) {
-        const note = await message.reply({ content: whereGames(lang), allowedMentions: { parse: [] }, pictures: true }).catch(() => null);
+        const note = await message.reply({ content: whereGames(lang), allowedMentions: { parse: [] } }).catch(() => null);
         if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
         return true;
       }
@@ -264,7 +266,7 @@ async function handleMessage(message) {
     const trig = i18n.hasChosen(message.author.id) ? parseTrigger(message.content, i18n.of(message.author.id)) : first;
     if (!channelAllowed(message.channel.id)) {
       // Tell them where games live (the notice removes itself so the channel stays clean).
-      const note = await message.reply({ content: whereGames(i18n.of(message.author.id, trig.wordLang)), allowedMentions: { parse: [] }, pictures: true }).catch(() => null);
+      const note = await message.reply({ content: whereGames(i18n.of(message.author.id, trig.wordLang)), allowedMentions: { parse: [] } }).catch(() => null);
       if (note) setTimeout(() => note.delete().catch(() => {}), 8000);
       return true;
     }
@@ -315,6 +317,16 @@ async function handleInteraction(interaction) {
       if (s.players.size < s.def.min) return reply(U(`❌ At least ${s.def.min} players are needed.`, `❌ نحتاج ${s.def.min} لاعبين على الأقل.`));
       await interaction.deferUpdate().catch(() => {});
       return s.start();
+    }
+
+    // ⏹️ under "The game has started": the member who started it, the host or staff.
+    if (action === 'stop') {
+      if (s.status === 'lobby') return reply(U('⌛ This button is no longer active.', '⌛ هذا الزر لم يعد متاحًا.'));
+      if (!canStop(s, { member: interaction.member, author: interaction.user })) {
+        return reply(U(`⛔ Only the member who started the game (<@${s.starterId}>) or a moderator can stop it.`, `⛔ فقط من بدأ اللعبة (<@${s.starterId}>) أو المشرف يستطيع إيقافها.`));
+      }
+      await interaction.deferUpdate().catch(() => {});
+      return s.abort(s.T(`⏹️ Stopped by <@${interaction.user.id}>.`, `⏹️ أوقفها <@${interaction.user.id}>.`));
     }
 
     if (s.status !== 'running' || !s.def.onComponent) return reply(U('⌛ This button is no longer active.', '⌛ هذا الزر لم يعد متاحًا.'));

@@ -1,8 +1,10 @@
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const { unjailUser } = require('../../utils/jail/jailManager.js');
+const staff = require('../../utils/staffText.js');
 const config = require('../../config.js');
 
 module.exports = {
+    pictures: false,
     data: new SlashCommandBuilder()
         .setName('unjail')
         .setDescription('Unjail a user — restores their previous roles (admin/staff only)')
@@ -13,7 +15,7 @@ module.exports = {
         const isAdmin = interaction.member.permissions.has('Administrator');
         const hasStaffRole = (config.jail.staffRoleIds || []).some(id => interaction.member.roles.cache.has(id));
         if (!isAdmin && !hasStaffRole) {
-            return interaction.editReply('❌ You do not have permission to use this command!');
+            return interaction.editReply(staff.fail('You do not have permission to use this command.'));
         }
 
         const targetUser = interaction.options.getUser('user');
@@ -23,9 +25,17 @@ module.exports = {
         const result = await unjailUser(interaction.client, interaction.guild, targetUser.id, interaction.user, reason, evidence, false);
 
         if (!result.success) {
-            return interaction.editReply(`❌ ${result.message}`);
+            return interaction.editReply(staff.fail(result.message));
         }
 
-        await interaction.editReply(`✅ <@${targetUser.id}> has been unjailed.` + `\nReason: **${(reason || '').trim() || 'none'}**`);
+        await interaction.editReply(staff.reply({
+            title: '🔓 Member unjailed',
+            color: staff.COLORS.green,
+            lines: [
+                ['Member', staff.who(targetUser.id)],
+                ['Reason', (reason || '').trim() || 'none'],
+                ['Roles', result.rolesNote],
+            ],
+        }));
     }
 };

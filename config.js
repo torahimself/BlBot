@@ -4,6 +4,22 @@ module.exports = {
   // Language members see before they pick one with /settings: 'ar' (العربية) or 'en' (English).
   defaultLanguage: 'ar',
 
+  // Gets the private records by DM: /givecoins and /removecoins, and the end of an event or seasonal shop.
+  ownerUserId: '1498610562819690616',
+
+  // The bot answers a member's first message of the day with their streak and a 🔥 (utils/streakReply.js).
+  // enabled: false turns it off. It never answers in skipChannelIds (or their threads).
+  streakReplies: {
+    enabled: true,
+    skipChannelIds: ['1562287693533290586'],
+  },
+
+  // Every Sunday (Riyadh) a summary of the week's warnings and jails is posted here (utils/weeklySummary.js).
+  weeklySummary: {
+    enabled: true,
+    channelId: '1449813798146932874',
+  },
+
   // Daily rotation (utils/rotationSystem.js): every day at 6 AM Riyadh the chat
   // is duplicated as it is (name, category, place, topic, permissions, slowmode)
   // and the old one is deleted.
@@ -49,10 +65,10 @@ module.exports = {
   jail: {
     logChannelId: "1357298793296433242",
     jailRoleId: "1357289247664640043",
-    // Applied by /jailp instead of jailRoleId — everything else about
-    // /jailp works identically to /jail (same auto-scanner, same /unjail).
+    // Applied by /jail with identification: True. Everything else works the
+    // same (same auto-scanner, same /unjail).
     jailpRoleId: "1521866412396646451",
-    // Roles (besides Administrator) allowed to use /jail, /jailp, and /unjail
+    // Roles (besides Administrator) allowed to use /jail and /unjail
     staffRoleIds: [
       "1408975467540779088",
     ],

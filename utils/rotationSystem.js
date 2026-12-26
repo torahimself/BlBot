@@ -166,8 +166,9 @@ async function rotateChannel(client) {
       }
     }
 
+    const nextMs = calculateNextRotationTime().getTime();
     await newChannel.send(
-      `🔄 **Channel Auto-Rotated**\n• Rotation #${rotationCount}\n• Created: <t:${Math.floor(Date.now() / 1000)}:F>\n• Next rotation: <t:${Math.floor((Date.now() + config.rotation.rotationInterval) / 1000)}:F>`
+      `🔄 شات جديد لليوم · الشات القادم <t:${Math.floor(nextMs / 1000)}:R>\n🔄 New chat for today · next one <t:${Math.floor(nextMs / 1000)}:R>`
     ).catch((e) => console.error('⚠️ Could not post the rotation message:', e.message));
 
     // Update rotation times

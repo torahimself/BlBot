@@ -63,7 +63,7 @@ function mkCmd(userId, name, opts = []) {
     assert(!(await bl.gateInteraction(wh)));
   });
   await t('interactionCreate stops before running anything for a blocked member', async () => {
-    const it = mkCmd('B1', 'work'); await intEvent.execute(it);
+    const it = mkCmd('B1', 'daily'); await intEvent.execute(it);
     assert.deepStrictEqual(it.calls, ['defer', 'delete']);
   });
   await t('blocked chat messages: ignored (no coins, no game); game triggers only earn the DM', async () => {

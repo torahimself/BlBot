@@ -27,13 +27,15 @@ module.exports = {
     // Each step is isolated: a game error must not stop link embeds or coins (and the other way round).
     try { await partyGames.handleMessage(message); } catch (err) { console.error('[Games] message handling failed:', err); }
 
-    // ── Link embed (Twitter / TikTok / Instagram) ──────────────────────────
+    // ── Link embed (Twitter / TikTok / Instagram / YouTube Shorts) ──────────────────────────
     // If a supported link is found and the user has the embed role,
     // the original message is deleted and reposted with a proxy URL.
     // We return early so the deleted message doesn't earn coins.
     let embedded = false;
     try { embedded = await handleLinkEmbed(message); } catch (err) { console.error('[Embed] link embed failed:', err); }
     if (embedded) return;
+
+    require('../utils/streakReply.js').onMessage(message);        // first message of the day → their streak (never throws)
 
     // ── Economy: eligible typing earns coins (filters, caps, boosts, drops,
     // milestones and event points are all handled inside the engine) ───────

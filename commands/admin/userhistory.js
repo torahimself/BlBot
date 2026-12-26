@@ -3,6 +3,9 @@ const { hasAccess, buildHistoryPayload } = require('../../utils/warn/warnHistory
 const config = require('../../config.js');
 
 module.exports = {
+    pictures: false,
+    onlyIn: [config.warn.commandChannelId],
+    english: true,
     data: new SlashCommandBuilder()
         .setName('userhistory')
         .setDescription('View and manage a user\'s warning history (staff only)')
@@ -10,10 +13,6 @@ module.exports = {
     async execute(interaction) {
         if (!hasAccess(interaction.member)) {
             return interaction.editReply('❌ You do not have permission to use this command!');
-        }
-
-        if (interaction.channelId !== config.warn.commandChannelId) {
-            return interaction.editReply(`❌ This command can only be used in <#${config.warn.commandChannelId}>.`);
         }
 
         const targetUser = interaction.options.getUser('user');

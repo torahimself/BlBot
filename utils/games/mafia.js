@@ -131,8 +131,13 @@ async function day(s, n, res) {
   let w = winner(aliveIds(s), d.roles);
   if (w) return w;
 
-  await s.channel.send({ content: s.T(`💬 **Discussion** (${Math.round(m.talkMs / 1000)} seconds) — who is the mafia?\n👥 Alive: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`, `💬 **النقاش** (${Math.round(m.talkMs / 1000)} ثانية) — من المافيا؟\n👥 الأحياء: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`), allowedMentions: { parse: [] } });
+  const talk = await s.channel.send({ content: s.T(`💬 **Discussion** (${Math.round(m.talkMs / 1000)} seconds) — who is the mafia?\n👥 Alive: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`, `💬 **النقاش** (${Math.round(m.talkMs / 1000)} ثانية) — من المافيا؟\n👥 الأحياء: ${aliveIds(s).map(i => s.mention(i)).join(' ')}`),
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${s.id}:votenow`).setLabel(s.T('Vote now (host)', 'ابدأ التصويت (المضيف)')).setEmoji('🗳️').setStyle(ButtonStyle.Primary))],
+    allowedMentions: { parse: [] } });
+  d.talking = true;
   await new Promise((resolve) => { const t = setTimeout(resolve, m.talkMs); s.timers.add(t); s.data.waiting = resolve; });
+  d.talking = false;
+  if (talk) Promise.resolve(talk.edit({ components: [] })).catch(() => {});
   if (s.status !== 'running') return null;
 
   d.vote = { votes: new Map(), done: null };
@@ -198,6 +203,17 @@ async function onComponent(s, interaction, action) {
   const uid = interaction.user.id;
   const lang = UL(interaction);
   const T = (en, ar) => (lang === 'en' ? en : ar);    // private replies: the clicker's language
+
+  // The host ends the discussion early; a host who died may still press it.
+  if (action === 'votenow') {
+    if (uid !== s.hostId && uid !== s.starterId) return interaction.reply({ content: T('❌ Only the host can start the vote early.', '❌ المضيف فقط يستطيع بدء التصويت مبكرًا.'), flags: 64 });
+    if (!d.talking) return interaction.reply({ content: T('⌛ The discussion is already over.', '⌛ انتهى النقاش بالفعل.'), flags: 64 });
+    d.talking = false;
+    await interaction.deferUpdate().catch(() => {});
+    if (typeof d.waiting === 'function') d.waiting();
+    return;
+  }
+
   if (!s.players.has(uid)) return interaction.reply({ content: T('❌ You are not one of the players.', '❌ أنت لست من اللاعبين.'), flags: 64 });
   s.markActive(uid);
 

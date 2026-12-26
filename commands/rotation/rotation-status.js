@@ -1,8 +1,11 @@
 const { SlashCommandBuilder, ChannelType } = require('discord.js');
 const config = require('../../config.js');
+const staff = require('../../utils/staffText.js');
 const rotationSystem = require('../../utils/rotationSystem');
 
 module.exports = {
+    ephemeral: true,
+    pictures: false,
     data: new SlashCommandBuilder()
         .setName('rotation-status')
         .setDescription('Check channel rotation status and bot information')
@@ -40,53 +43,24 @@ module.exports = {
 
             const currentChannel = await rotationSystem.findCurrentChannel(guild);
 
-            const rotationCount = rotationSystem.getRotationCount();
             const nextRotationTime = rotationSystem.getNextRotationTime();
             const lastRotationTime = rotationSystem.getLastRotationTime();
-            const uptime = process.uptime();
 
-            const statusEmbed = {
-                title: "🤖 Automated Channel Management Status",
-                fields: [
-                    { name: "Bot Status", value: "Operational ✅", inline: true },
-                    { name: "Uptime", value: formatUptime(uptime), inline: true },
-                    { name: "Rotation Count", value: rotationCount.toString(), inline: true },
-                    { name: "Channel Name", value: currentChannel ? currentChannel.name : config.rotation.targetChannelName, inline: true },
-                    { name: "Channel Type", value: "text", inline: true },
-                    { name: "Channel Status", value: currentChannel ? "Active ✅" : "Missing ❌", inline: true },
-                    {
-                        name: "Next Rotation",
-                        value: nextRotationTime
-                            ? `<t:${Math.floor(nextRotationTime.getTime() / 1000)}:F> (<t:${Math.floor(nextRotationTime.getTime() / 1000)}:R>)`
-                            : "Not scheduled",
-                        inline: false,
-                    },
-                    {
-                        name: "Last Rotation",
-                        value: lastRotationTime
-                            ? `<t:${Math.floor(lastRotationTime.getTime() / 1000)}:R>`
-                            : "Never",
-                        inline: true,
-                    },
-                    { name: "Category", value: currentChannel && currentChannel.parentId ? `<#${currentChannel.parentId}>` : "N/A", inline: true },
-                    { name: "Chat", value: currentChannel ? `<#${currentChannel.id}>` : "Not found ❌ (use set_channel)", inline: true },
-                    {
-                        name: "Current Position",
-                        value: currentChannel ? `Position ${currentChannel.position}` : "N/A",
-                        inline: true,
-                    },
-                    {
-                        name: "Bot Health",
-                        value: `Memory: ${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)}MB\nPing: ${interaction.client.ws.ping}ms`,
-                        inline: true,
-                    },
+            const t = (d, style) => `<t:${Math.floor(d.getTime() / 1000)}:${style}>`;
+            const embed = staff.card({
+                title: '🔄 Daily chat rotation',
+                color: currentChannel ? staff.COLORS.green : staff.COLORS.red,
+                lines: [
+                    ['Chat', currentChannel ? `<#${currentChannel.id}>` : '❌ not found, point me at it with `set_channel`'],
+                    ['Next', nextRotationTime ? `${t(nextRotationTime, 'F')}, ${t(nextRotationTime, 'R')}` : 'not scheduled'],
+                    ['Last', lastRotationTime ? t(lastRotationTime, 'R') : 'not since the last restart'],
+                    ['Bot running for', formatUptime(process.uptime())],
+                    ['Memory', `${Math.round(process.memoryUsage().rss / 1024 / 1024)} MB`],
+                    ['Ping', `${interaction.client.ws.ping} ms`],
                 ],
-                color: 0x00ff00,
-                timestamp: new Date().toISOString(),
-                footer: { text: `Bot ID: ${interaction.client.user.id}` }
-            };
+            });
 
-            await interaction.editReply({ content: notes.join('\n') || undefined, embeds: [statusEmbed] });
+            await interaction.editReply({ content: notes.join('\n') || undefined, embeds: [embed] });
             console.log('✅ Rotation-status command completed successfully');
 
         } catch (error) {

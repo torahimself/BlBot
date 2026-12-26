@@ -4,7 +4,8 @@
 //   • the voice sampler (every minute: who is eligible RIGHT NOW → credit them)
 //   • the event clock (every minute: finalise + pay a finished event, keep the
 //     optional live progress message fresh)
-//   • housekeeping (drops daily buckets older than 35 days)
+//   • the weekly staff summary (every Sunday)
+//   • housekeeping (deletes old daily and weekly counters)
 //
 // Text activity does not need a job: events/messageCreate.js calls
 // activity.onMessage() for every message.
@@ -22,6 +23,8 @@ function start(client) {
   settings.validate();                       // refuse to run with an invalid economy
   stop();
 
+  require('../../games/credit.js').setClient(client);
+  events.restoreStart().catch((err) => console.error('[Event] start time check failed:', err.message));
   ticker = new VoiceTicker(client);
   ticker.start();
 
@@ -30,6 +33,7 @@ function start(client) {
     require('../seasonalShop.js').tick(client).catch((err) => console.error('[Shop] clock failed:', err.message));
     events.updateProgressMessage(client).catch((err) => console.error('[Event] progress update failed:', err.message));
   };
+  const summaryTick = () => require('../../weeklySummary.js').tick(client).catch((err) => console.error('[Summary] weekly summary failed:', err.message));
   const prune = () => {
     activity.pruneOld().catch((err) => console.error('[Economy] prune failed:', err.message));
   };
@@ -37,6 +41,7 @@ function start(client) {
   const nightTick = () => night.syncIfDue(client).catch((err) => console.error('[Night] sync failed:', err.message));
   timers.push(setInterval(nightTick, settings.nightRoles.syncIntervalMs));
   timers.push(setInterval(eventTick, 60 * 1000));
+  timers.push(setInterval(summaryTick, 5 * 60 * 1000));
   timers.push(setInterval(prune, 6 * 60 * 60 * 1000));
   for (const t of timers) if (t.unref) t.unref();
 

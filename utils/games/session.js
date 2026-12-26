@@ -13,7 +13,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 const cfg = require('./config.js');
 const dbx = require('../economy/engine/dbx.js');
-const events = require('../economy/engine/events.js');
+const { credit } = require('./credit.js');
 const { spendCoins, updateBalance, getBalance } = require('../economy/shopManager.js');
 const stakes = require('../economy/stakes.js');
 const gameManager = require('../economy/gameManager.js');
@@ -80,7 +80,7 @@ class Session {
     const left = this.players.size < d.min
       ? T(`⏳ Waiting for at least **${need}** more player${need === 1 ? '' : 's'}`, `⏳ نحتاج **${need}** ${need === 1 ? 'لاعبًا إضافيًا' : 'لاعبين إضافيين'} على الأقل`)
       : (this.autoStartAt ? T(`🚀 Starts <t:${Math.floor(this.autoStartAt / 1000)}:R>`, `🚀 تبدأ اللعبة <t:${Math.floor(this.autoStartAt / 1000)}:R>`) : T('✅ Enough players — press Start or wait', '✅ العدد كافٍ — اضغط ابدأ أو انتظر'));
-    const closes = this.closesAt ? T(`\n-# The lobby closes <t:${Math.floor(this.closesAt / 1000)}:R> if not enough players join.`, `\n-# يُغلق اللوبي <t:${Math.floor(this.closesAt / 1000)}:R> إن لم يكتمل العدد.`) : '';
+    const closes = this.closesAt && need > 0 ? T(`\n-# The lobby closes <t:${Math.floor(this.closesAt / 1000)}:R> if not enough players join.`, `\n-# يُغلق اللوبي <t:${Math.floor(this.closesAt / 1000)}:R> إن لم يكتمل العدد.`) : '';
     const embed = new EmbedBuilder()
       .setColor(0x5865F2)
       .setTitle(`${d.emoji} ${this.title}`)
@@ -173,10 +173,20 @@ class Session {
     if (this.status !== 'lobby') return;
     if (this.autoStartTimer) { clearTimeout(this.autoStartTimer); this.timers.delete(this.autoStartTimer); this.autoStartTimer = null; this.autoStartAt = null; }
     const n = this.players.size;
-    if (n < this.def.min) return;
+    if (n < this.def.min) {
+      if (this.overdue) this.closeLobby();       // the waiting time was up and somebody left again
+      return;
+    }
     const wait = n >= this.def.max ? cfg.lobby.fullStartMs : cfg.lobby.autoStartMs;
     this.autoStartAt = Date.now() + wait;
     this.autoStartTimer = this.later(() => this.start(), wait);
+  }
+
+  /** The waiting time is over. With enough players the start countdown is already running, so let it finish. */
+  closeLobby() {
+    if (this.status !== 'lobby') return;
+    if (this.players.size >= this.def.min) { this.overdue = true; return; }
+    return this.abort(this.T('Not enough players joined in time.', 'لم يكتمل العدد في الوقت المحدد.'));
   }
 
   /** Gives a special badge (once per member, ever) and mentions it in the final result. */
@@ -199,7 +209,8 @@ class Session {
     if (this.message) await this.message.edit({
       embeds: [new EmbedBuilder().setColor(0x57F287).setTitle(`${this.def.emoji} ${this.title}`)
         .setDescription(`${this.T('🚀 **The game has started!**', '🚀 **بدأت اللعبة!**')}\n👥 ${this.ids.map(i => this.mention(i)).join(' ')}\n${this.bet > 0 ? this.T(`💰 Pot: **${this.bet * this.players.size}** coins`, `💰 الجائزة: **${this.bet * this.players.size}** عملة`) : this.T('🆓 Free game', '🆓 لعب مجاني')}`)],
-      components: [], attachments: [], allowedMentions: { parse: [] }, textEmbeds: true,
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`pg:${this.id}:stop`).setLabel(this.T('Stop the game', 'إيقاف اللعبة')).setEmoji('⏹️').setStyle(ButtonStyle.Danger))],
+      attachments: [], allowedMentions: { parse: [] }, textEmbeds: true,
     }).catch(() => {});
     this.status = 'running';
     try {
@@ -218,6 +229,7 @@ class Session {
   async release() {
     this.clearTimers();
     this.status = 'done';
+    if (this.startedAt && this.message) Promise.resolve(this.message.edit({ components: [] })).catch(() => {});     // the stop button goes away
     sessions.delete(this.id);
     if (byChannel.get(this.channelId) === this.id) byChannel.delete(this.channelId);
     for (const id of this.ids) if (byUser.get(id) === this.id) byUser.delete(id);
@@ -246,7 +258,6 @@ class Session {
   async finish({ winners = [], active = null } = {}) {
     if (this.status === 'done') return null;
     const ids = this.ids;
-    const startedAt = this.startedAt || this.createdAt;
     await this.release();
 
     let noteText = '';
@@ -289,30 +300,8 @@ class Session {
       if (lines.length) noteText += `\n${this.T('🏅 **New badge!**', '🏅 **وسام جديد!**')}\n${lines.join('\n')}`;
     } catch (e) { console.error('[Party] stats/badges failed:', e); }
 
-    // Seasonal event: a real, finished game earns each active player's "games" points (Candy, Cookies …). The result says what
-    // happened, so nobody has to guess why a game did or did not count.
-    try {
-      const ev = events.current();
-      if (ev && events.phase(Date.now(), ev) === 'active') {
-        const U = events.unitOf(ev, this.lang);
-        const took = Date.now() - startedAt;
-        const real = ids.length >= cfg.eventCredit.minPlayers && took >= cfg.eventCredit.minDurationMs;
-        const who = (active || this.ids).filter(id => ids.includes(id));
-        if (!real) {
-          noteText += this.T(`\n-# ${U.emoji} This game did not count for the event — it has to last at least ${Math.round(cfg.eventCredit.minDurationMs / 1000)} seconds.`, `\n-# ${U.emoji} لم تُحتسب هذه اللعبة في الفعالية — تحتاج أن تستمر ${Math.round(cfg.eventCredit.minDurationMs / 1000)} ثانية على الأقل.`);
-        } else if (who.length) {
-          const got = [];
-          await events.recordGames(who, Date.now(), got, this.channel && this.channel.client);
-          const capped = who.filter(id => !got.includes(id));
-          if (got.length) noteText += `\n${U.emoji} +${ev.points.pointsPerGame} ${U.name}: ${got.map(id => `<@${id}>`).join(' ')}`;
-          if (capped.length) noteText += this.T(`\n-# ${capped.map(id => `<@${id}>`).join(' ')} reached today's limit of ${ev.points.gamesPerDayMax} games.`, `\n-# ${capped.map(id => `<@${id}>`).join(' ')} وصلوا حد ${ev.points.gamesPerDayMax} ألعاب اليوم.`);
-        } else {
-          noteText += this.T(`\n-# ${U.emoji} Nobody really played this game, so it did not count.`, `\n-# ${U.emoji} لم يشارك أحد فعليًا في هذه اللعبة فلم تُحتسب.`);
-        }
-      }
-    } catch (err) {
-      console.error('[Party] event credit failed:', err);
-    }
+    // Event points and the daily quest, for everyone who really took part. Solo games count too.
+    noteText += await credit({ ids: (active || ids).filter(id => ids.includes(id)), winners, lang: this.lang, client: this.channel && this.channel.client });
     return { result, noteText };
   }
 }
@@ -335,7 +324,10 @@ async function create({ type, def, interaction, bet = 0, options = {}, lang = nu
     sessions.delete(s.id); byChannel.delete(channel.id);
     return { ok: false, error: joined.error };
   }
+  s.closesAt = Date.now() + cfg.lobby.waitMs;
+  s.later(() => s.closeLobby(), cfg.lobby.waitMs);
   s.rulesPic = await require('./scoreCard.js').rulesCard(s);
+  s.checkAutoStart();                    // a game that can be played alone starts by itself
   try {
     s.message = await interaction.editReply(s.lobbyPayload());
   } catch (err) {
@@ -343,8 +335,6 @@ async function create({ type, def, interaction, bet = 0, options = {}, lang = nu
     await s.abort(U('Could not open the lobby.', 'تعذّر فتح اللوبي.'));
     return { ok: false, error: U('Could not open the lobby.', 'تعذّر فتح اللوبي.'), silent: true };
   }
-  s.closesAt = Date.now() + cfg.lobby.waitMs;
-  s.later(() => s.abort(s.T('Not enough players joined in time.', 'لم يكتمل العدد في الوقت المحدد.')), cfg.lobby.waitMs);
   return { ok: true, session: s };
 }
 
@@ -353,7 +343,8 @@ async function init() {
   try {
     const rows = await dbx.all('SELECT sessionId, userId, amount FROM party_stakes');
     for (const r of rows) {
-      if (sessions.has(r.sessionId)) continue;
+      const [kind, id] = String(r.sessionId).split(':');       // "d:…" a duel, "g:…" a group game, else a party game
+      if (sessions.has(r.sessionId) || (kind === 'g' && gameManager.getGame(id)) || (kind === 'd' && require('../economy/duelManager.js').getDuel(id))) continue;
       const del = await dbx.run('DELETE FROM party_stakes WHERE sessionId = ? AND userId = ?', [r.sessionId, r.userId]);
       if (del.changes > 0) { await updateBalance(r.userId, r.amount); console.log(`[Party] refunded ${r.amount} to ${r.userId} (game interrupted by a restart)`); }
     }

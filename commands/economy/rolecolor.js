@@ -6,6 +6,7 @@ const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 // /rolecolor — switch your custom role between Solid, Gradient and Holographic. Free.
 module.exports = {
+    onlyIn: allowedChannels,
     ephemeral: true,
     data: new SlashCommandBuilder()
         .setName('rolecolor')
@@ -19,9 +20,6 @@ module.exports = {
         .addStringOption(o => o.setName('color2').setDescription('Second colour for Gradient, like #FFD36B (empty = a lighter shade)').setMinLength(6).setMaxLength(7)),
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
-        if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(i18n.onlyIn(lang, allowedChannels));
-        }
         const row = await getActiveRoleForOwner(interaction.user.id).catch(() => null);
         if (!row) return interaction.editReply(T('You do not own a custom role. Buy one with **/buy**.', 'لا تملك رتبة خاصة. اشترِ واحدة من **/buy**.'));
 

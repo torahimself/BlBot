@@ -8,6 +8,7 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const db = require(path.join(root, 'utils/economy/database.js'));
 const dbx = require(path.join(root, 'utils/economy/engine/dbx.js'));
+require(path.join(root, 'utils/economy/engine/quests.js')).onGame = async () => {};   // the daily quest's coins are not part of this test
 const { getBalance } = require(path.join(root, 'utils/economy/shopManager.js'));
 const games = require(path.join(root, 'utils/games/index.js'));
 const cfg = require(path.join(root, 'utils/games/config.js'));
@@ -45,7 +46,7 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ✓', na
     try { commandHandler.loadCommands(); } finally { console.log = log; }
     const names = commandHandler.getCommands().map(c => c.name);
     for (const g of ['dice', 'roulette', 'coinflip', 'blackjack', 'numberduel', 'lastmanstanding', 'russianroulette', 'hotpotato']) assert(!names.includes(g), g);
-    for (const c of ['help', 'profile', 'work', 'buy', 'trade', 'gift', 'inventory', 'settings']) assert(names.includes(c), c);
+    for (const c of ['help', 'profile', 'daily', 'buy', 'trade', 'gift', 'inventory', 'settings']) assert(names.includes(c), c);
   });
   await t('every word starts its own game, and no word belongs to two games', () => {
     const seen = new Map();

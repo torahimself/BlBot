@@ -3,7 +3,7 @@
 // channel check, the host's stake, the 30-second lobby and what happens when it closes.
 // Public messages use the host's language (game.lang).
 
-const { ActionRowBuilder, ButtonBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const gm = require('./gameManager.js');
 const { getBalance } = require('./shopManager.js');
 const { takeStakes, refundStakes, canBet, betLabel, capRefusal, isBet } = require('./stakes.js');
@@ -43,12 +43,13 @@ async function startLobby(interaction, { type, buttonId, buttonLabel, buttonStyl
     const cap = await canBet([hostId], bet);
     if (!cap.ok) return interaction.editReply(capRefusal(cap, false, lang));
   }
-  if (!(await takeStakes([hostId], bet)).ok) {
+  const game = gm.createGame(type, hostId, bet);
+  const paid = await takeStakes([hostId], bet, gm.ledgerOf(game)).catch((err) => { gm.deleteGame(game.id); throw err; });
+  if (!paid.ok) {
+    gm.deleteGame(game.id);
     const balance = await getBalance(hostId);
     return interaction.editReply(T(`❌ You only have ${balance} coins.`, `❌ لديك ${balance} عملة فقط.`));
   }
-
-  const game = gm.createGame(type, hostId, bet);
   game.channelId = interaction.channelId;
   game.guildId = interaction.guildId;
   game.lang = lang;
@@ -56,6 +57,7 @@ async function startLobby(interaction, { type, buttonId, buttonLabel, buttonStyl
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`${buttonId}_${game.id}`).setLabel(T(...buttonLabel)).setStyle(buttonStyle),
+    new ButtonBuilder().setCustomId(`${buttonId.replace('_join', '_cancel')}_${game.id}`).setLabel(T('Cancel', 'إلغاء')).setStyle(ButtonStyle.Danger),
   );
 
   let msg;
@@ -78,7 +80,7 @@ async function startLobby(interaction, { type, buttonId, buttonLabel, buttonStyl
       const origMsg = await channel?.messages.fetch(g.messageId).catch(() => null);
 
       if (g.players.length < gm.MIN_PLAYERS) {
-        if (!g.paidOut) { g.paidOut = true; await refundStakes(g.players, bet); }
+        if (!g.paidOut) { g.paidOut = true; await refundStakes(g.players, bet, gm.ledgerOf(g)); }
         if (origMsg) await origMsg.edit({ content: `❌ ${titleOf(type, lang)} ${T('cancelled — not enough players joined.', 'أُلغيت — لم ينضم عدد كافٍ من اللاعبين.')}${isBet(bet) ? T(' Your bet was refunded.', ' تم إرجاع رهانك.') : ''}`, components: [], allowedMentions: { parse: [] } }).catch(() => {});
         gm.deleteGame(g.id);
         return;

@@ -5,15 +5,13 @@ const roleText = require('../../utils/economy/roleText.js');
 const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 module.exports = {
+    onlyIn: allowedChannels,
     data: new SlashCommandBuilder()
         .setName('removemember')
         .setDescription('Remove a member from your custom role / أزل عضوًا من رتبتك')
         .addUserOption(option => option.setName('user').setDescription('User to remove').setRequired(true)),
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
-        if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(i18n.onlyIn(lang, allowedChannels));
-        }
         const targetUser = interaction.options.getUser('user');
         const userId = interaction.user.id;
 

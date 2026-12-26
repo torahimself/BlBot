@@ -91,13 +91,12 @@ const START = Date.parse('2026-11-07T00:00:00+03:00'), END = START + 5 * 8640000
     await menu.handle(other); if (!/not your menu/.test(other.replies[0].content)) throw new Error('someone else could press it');
   });
   Date.now = realNow;
-  await t('closes by itself: developer is told once (and DM fallback id is set)', async () => {
-    const sent = []; const real = notify.notifyDeveloper; notify.notifyDeveloper = async (_c, text) => { sent.push(text); return true; };
+  await t('closes by itself: the owner gets one DM', async () => {
+    const sent = []; const real = notify.dm; notify.dm = async (_c, id, p) => { sent.push([id, p.embeds[0].data]); return true; };
     await shop.tick(null, START + 1000);                 // opened
     await shop.tick(null, END + 1000); await shop.tick(null, END + 2000); await shop.tick(null, END + 3000);
-    notify.notifyDeveloper = real;
-    eq(sent.length, 2, 'one "opened" + one "closed"'); if (!/closed by itself/.test(sent[1])) throw new Error(sent[1]);
-    eq(settings.devUserId, '1498610562819690616', 'developer DM id');
+    notify.dm = real;
+    eq(sent.length, 1, 'one DM'); eq(sent[0][0], '1498610562819690616', 'to the owner'); if (!/has closed/.test(sent[0][1].title)) throw new Error(sent[0][1].title);
   });
   await t('after closing the shop page says closed, owned things stay', async () => {
     const realD = Date.now; Date.now = () => END + 5000;

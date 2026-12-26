@@ -4,14 +4,12 @@ const i18n = require('../../utils/i18n.js');
 const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 module.exports = {
+    onlyIn: allowedChannels,
     data: new SlashCommandBuilder()
         .setName('editrole')
         .setDescription('Edit your custom role name, icon, or colour (use /rolecolor for gradient / holographic)'),
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
-        if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.reply({ content: i18n.onlyIn(lang, allowedChannels), flags: 64 });
-        }
         const userId = interaction.user.id;
         db.get('SELECT roleId FROM purchased_roles WHERE ownerId = ?', [userId], async (err, row) => {
             if (err || !row) {

@@ -10,11 +10,12 @@ const { uploadLimit } = require('./social/media.js');
 const { setAccountFetcher } = require('./social/fxtwitter.js');
 
 // ── Config ────────────────────────────────────────────────────────────────────
-// Add or remove accounts here. Each needs a username (X handle) and display name.
 // All posts go to the same CHANNEL_ID.
 const CHANNEL_ID = '1437107048348123136';
 
-const ACCOUNTS = [
+// The accounts are managed with /xaccounts and kept in data/twitter_accounts.json.
+// This list is only what that file starts with.
+const FIRST_ACCOUNTS = [
   { username: 'Michael8uo2', displayName: 'Mori' },
   { username: 'Emmaoinkk',   displayName: 'Emma 🐷' },
   { username: 'vxard8',      displayName: 'Vxard' },
@@ -38,6 +39,7 @@ const AUTH_RETRY_MS    = 15 * 60 * 1000;      // re-check cookies every 15 min w
 const MAX_NEW_PER_POLL = 5;
 const PROFILE_TTL_MS   = 6 * 60 * 60 * 1000;  // refresh name/avatar every 6h
 
+const ACCOUNTS_FILE = process.env.BL_X_ACCOUNTS_FILE || path.join(__dirname, '../data/twitter_accounts.json');
 const STATE_FILE = path.join(__dirname, '../data/twitter_tracker.json');
 
 // ── Cookie-based auth ──────────────────────────────────────────────────────────
@@ -92,7 +94,7 @@ async function initScraper() {
 
     // isLoggedIn() only checks that the cookies exist, so make one real request
     // to be sure they still work.
-    const probe = scraper.getTweets(ACCOUNTS[0].username, 1);
+    const probe = scraper.getTweets((listAccounts()[0] || FIRST_ACCOUNTS[0]).username, 1);
     try { await probe.next(); } finally { probe.return().catch(() => {}); }
     console.log('🐦 [TwitterTracker] ✅ Authenticated via cookies.');
     cookieAlert.ok('x');
@@ -138,6 +140,56 @@ function saveState(state) {
   } catch (e) {
     console.error('[TwitterTracker] State save error:', e.message);
   }
+}
+
+// ── The list of accounts (/xaccounts) ─────────────────────────────────────────
+let accounts = null;
+function listAccounts() {
+  if (accounts) return accounts;
+  try {
+    const saved = JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8'));
+    if (!Array.isArray(saved)) throw new Error('not a list');
+    accounts = saved.filter((a) => a && cleanUsername(a.username)).map((a) => ({ username: a.username, displayName: a.displayName || a.username }));
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('[TwitterTracker] Account list unreadable, using the first list:', e.message);
+    accounts = FIRST_ACCOUNTS.map((a) => ({ ...a }));
+  }
+  return accounts;
+}
+
+function saveAccounts() {
+  fs.mkdirSync(path.dirname(ACCOUNTS_FILE), { recursive: true });
+  fs.writeFileSync(`${ACCOUNTS_FILE}.tmp`, JSON.stringify(accounts, null, 2));
+  fs.renameSync(`${ACCOUNTS_FILE}.tmp`, ACCOUNTS_FILE);
+}
+
+/** "@name", "name" or a profile link → "name"; null when it isn't an X name. */
+function cleanUsername(input) {
+  const s = String(input || '').trim().replace(/^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  return /^\w{1,15}$/.test(s) ? s : null;
+}
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+function addAccount(username, displayName) {
+  const list = listAccounts();
+  const have = list.find((a) => sameName(a.username, username));
+  if (have) return { ok: false, message: `@${have.username} is already on the list.` };
+  const account = { username, displayName: String(displayName || '').trim() || username };
+  list.push(account);
+  saveAccounts();
+  if (live) scheduleAccountLoop(account, live.client, live.state, 5_000);
+  return { ok: true, account };
+}
+
+function removeAccount(username) {
+  const list = listAccounts();
+  const i = list.findIndex((a) => sameName(a.username, username));
+  if (i === -1) return { ok: false, message: `@${username} is not on the list.` };
+  const [account] = list.splice(i, 1);      // its loop sees it is gone and stops
+  saveAccounts();
+  // Forget the bookmark, so adding it again later doesn't repost everything since.
+  if (live) { delete live.state[account.username]; saveState(live.state); }
+  return { ok: true, account };
 }
 
 function getAccountState(state, username) {
@@ -373,6 +425,7 @@ setAccountFetcher(fetchForEmbed);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 let _started = false;
+let live = null;          // { client, state } once the tracker runs
 
 async function getChannel(client) {
   return client.channels.cache.get(CHANNEL_ID) || client.channels.fetch(CHANNEL_ID).catch(() => null);
@@ -380,6 +433,7 @@ async function getChannel(client) {
 
 function scheduleAccountLoop(account, client, state, initialDelayMs) {
   const loop = async () => {
+    if (!listAccounts().includes(account)) return;      // removed with /xaccounts
     let nextDelay = BASE_INTERVAL_MS + Math.floor(Math.random() * JITTER_MS);
     try {
       // New cookie file uploaded? Pick it up without a restart.
@@ -410,7 +464,8 @@ async function startTracker(client) {
   cookieAlert.setClient(client);
   _started = true;
   try {
-    const names = ACCOUNTS.map((a) => `@${a.username}`).join(', ');
+    const list = listAccounts();
+    const names = list.map((a) => `@${a.username}`).join(', ');
     console.log(`🐦 [TwitterTracker] Starting — tracking ${names} → channel #${CHANNEL_ID}`);
 
     scraperReady = await initScraper();
@@ -420,9 +475,10 @@ async function startTracker(client) {
     }
 
     const state = loadState();
+    live = { client, state };
     // Loops always start; they idle while logged out and resume on their own.
-    ACCOUNTS.forEach((account, i) => {
-      const stagger = 20_000 + (i * (5 * 60 * 1000) / Math.max(ACCOUNTS.length, 1));
+    [...list].forEach((account, i) => {
+      const stagger = 20_000 + (i * (5 * 60 * 1000) / Math.max(list.length, 1));
       scheduleAccountLoop(account, client, state, stagger);
     });
   } catch (err) {
@@ -430,4 +486,4 @@ async function startTracker(client) {
   }
 }
 
-module.exports = { startTracker, _test: { parseNetscapeCookiesFile, cleanText, mediaFrom, toCardTweet, compareIds, isAuthError } };
+module.exports = { startTracker, listAccounts, addAccount, removeAccount, cleanUsername, _test: { parseNetscapeCookiesFile, cleanText, mediaFrom, toCardTweet, compareIds, isAuthError } };

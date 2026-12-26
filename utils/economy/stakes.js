@@ -13,28 +13,47 @@ const fmt = require('./engine/format.js');
 
 const isBet = (amount) => Number.isFinite(amount) && amount > 0;
 
+// Stakes a running game holds are written to the party_stakes table under `ledger` ("d:<duel>" or "g:<game>"), so
+// utils/games/session.js init() can hand them back after a restart. A row is struck off when it is refunded or paid.
+async function record(ledger, id, amount) {
+  if (ledger) await dbx.run('INSERT OR REPLACE INTO party_stakes (sessionId, userId, amount, createdAt) VALUES (?, ?, ?, ?)', [ledger, id, amount, Date.now()]);
+}
+async function clearLedger(ledger) {
+  if (ledger) await dbx.run('DELETE FROM party_stakes WHERE sessionId = ?', [ledger]).catch((err) => console.error('[Stakes] could not clear the ledger:', err.message));
+}
+
 // Takes `amount` from every id atomically (each deduction only succeeds if that
 // player can afford it right now). If anyone can't pay, everything already
 // taken is returned. Free game → { ok: true } and nothing moves.
-async function takeStakes(ids, amount) {
+async function takeStakes(ids, amount, ledger = null) {
   if (!isBet(amount)) return { ok: true };
   const taken = [];
   for (const id of ids) {
-    if (await spendCoins(id, amount)) taken.push(id);
-    else {
-      for (const t of taken) await updateBalance(t, amount);
+    if (!(await spendCoins(id, amount))) {
+      await refundStakes(taken, amount, ledger);
       return { ok: false, brokeId: id };
+    }
+    try {
+      await record(ledger, id, amount);
+      taken.push(id);
+    } catch (err) {
+      await updateBalance(id, amount);
+      await refundStakes(taken, amount, ledger);
+      throw err;
     }
   }
   return { ok: true };
 }
 
-// Gives stakes back (cancelled / timed-out / errored game). No-op when free.
-async function refundStakes(ids, amount) {
+// Gives stakes back (cancelled / timed-out / errored game). No-op when free. With a ledger each stake is given
+// back once at most, however often this is called.
+async function refundStakes(ids, amount, ledger = null) {
   if (!isBet(amount)) return;
   for (const id of ids) {
-    try { await updateBalance(id, amount); }
-    catch (err) { console.error(`[Stakes] Refund failed for ${id}:`, err); }
+    try {
+      if (ledger && !(await dbx.run('DELETE FROM party_stakes WHERE sessionId = ? AND userId = ?', [ledger, id])).changes) continue;
+      await updateBalance(id, amount);
+    } catch (err) { console.error(`[Stakes] Refund failed for ${id}:`, err); }
   }
 }
 
@@ -98,4 +117,4 @@ function soloBet({ userId, bet, payout, lang = 'en' }) {
   });
 }
 
-module.exports = { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel, capRefusal, soloBet };
+module.exports = { isBet, takeStakes, refundStakes, clearLedger, canBet, settleBet, betLabel, capRefusal, soloBet };

@@ -52,4 +52,6 @@ function isInDuel(userId) {
   return false;
 }
 
-module.exports = { createDuel, getDuel, deleteDuel, setDuelTimeout, isInDuel, duels };
+const ledgerOf = (duel) => `d:${duel.id}`;       // where this duel's stakes are written down (stakes.js)
+
+module.exports = { ledgerOf, createDuel, getDuel, deleteDuel, setDuelTimeout, isInDuel, duels };

@@ -370,6 +370,7 @@ async function monthlyReportIfDue(client, now = new Date()) {
 
 let timer = null;
 const running = new Set();
+const retryRoomAt = new Map();     // room id → when to try a failed wipe again
 
 function start(client) {
   if (!cfg().enabled) { console.log('⏸️ Media rooms are off (config.mediaRooms.enabled)'); return; }
@@ -386,14 +387,13 @@ function start(client) {
 
   const tick = async () => {
     for (const room of activeRooms()) {
-      if (running.has(room.id) || Date.now() < nextRunTime(room).getTime()) continue;
+      if (running.has(room.id) || Date.now() < Math.max(nextRunTime(room).getTime(), retryRoomAt.get(room.id) || 0)) continue;
       running.add(room.id);
       rotateRoom(client, room)
         .catch(e => {
           console.error(`❌ Media rooms: rotation of ${room.id} failed:`, e.message);
           // Try again in an hour instead of every minute.
-          load().lastRun[room.id] = new Date(Date.now() - room.everyDays * DAY_MS + 60 * 60 * 1000).toISOString();
-          save();
+          retryRoomAt.set(room.id, Date.now() + 60 * 60 * 1000);
         })
         .finally(() => running.delete(room.id));
     }

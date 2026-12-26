@@ -21,7 +21,7 @@ const TEXT = {
   itemsMissing:   (n, total) => `${n} of ${total} photos/videos couldn't be sent. Open the link to see everything.`,
   maybeIncomplete: 'This post may have more photos. Open the link to see everything.',
   slideshowAlt:   (n) => `Photo slideshow (${n} photos)`,
-  platform: { twitter: 'X', tiktok: 'TikTok', instagram: 'Instagram' },
+  platform: { twitter: 'X', tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' },
 };
 
 module.exports = { TEXT };

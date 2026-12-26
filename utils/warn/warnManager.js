@@ -3,6 +3,7 @@
 const db = require('./database.js');
 const config = require('../../config.js');
 const { EmbedBuilder } = require('discord.js');
+const staff = require('../staffText.js');
 const { jailUser, unjailUser, getJailRecord } = require('../jail/jailManager.js');
 
 // ── DB helpers (promisified) ──────────────────────────────────────────────────
@@ -42,12 +43,7 @@ function isWarningActive(warning) {
   return warning.removed === 0 && warning.expiresAt > Date.now();
 }
 
-// Discord rejects embed field values over 1024 characters (and the embed
-// builder throws), so anything user-supplied is clipped before it goes in.
-function clip(text, max = 1000) {
-  const s = String(text == null ? '' : text);
-  return s.length > max ? s.slice(0, max - 1) + '…' : s;
-}
+const { clip } = staff;
 
 // ── Logging ───────────────────────────────────────────────────────────────────
 async function sendLog(client, { title, color, fields, imageUrl }) {
@@ -56,10 +52,9 @@ async function sendLog(client, { title, color, fields, imageUrl }) {
     console.error(`[Warn] Log channel not found: ${config.warn.logChannelId}`);
     return;
   }
-  const safeFields = fields.map(f => ({ ...f, value: clip(f.value) }));
-  const embed = new EmbedBuilder().setColor(color).setTitle(title).addFields(safeFields).setTimestamp();
+  const embed = staff.card({ title, color, lines: staff.fromFields(fields) });
   if (imageUrl) embed.setImage(imageUrl);
-  await channel.send({ embeds: [embed] }).catch(err => console.error('[Warn] Failed to send log:', err.message));
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(err => console.error('[Warn] Failed to send log:', err.message));
 }
 
 function ordinalSuffix(n) {
@@ -158,7 +153,7 @@ async function sendPunishmentDM(client, userId, punishmentType, punishment, acti
 async function applyPunishment(client, guild, member, punishment, warnCount, warnReason) {
   if (!punishment) return { punishmentType: 'none' };
 
-  const reason = `${warnCount}${ordinalSuffix(warnCount)} warning: ${warnReason}`;
+  const reason = clip(`${warnCount}${ordinalSuffix(warnCount)} warning: ${warnReason}`, 500);
 
   try {
     if (punishment.type === 'timeout') {
@@ -178,13 +173,13 @@ async function applyPunishment(client, guild, member, punishment, warnCount, war
           title: '⚠️ Manual Action Needed',
           color: 0xF1C40F,
           fields: [
-            { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
+            { name: 'Member', value: staff.who(member.id), inline: false },
             { name: 'Action needed', value: `Run \`/remove-xp\` on <@${config.warn.xpBotId}> for this user — the warning system can't trigger another bot's command automatically.`, inline: false },
           ],
         });
       }
 
-      if (!result.success) return { punishmentType: 'jail', punishmentAppliedAt: null, punishmentMs: punishment.ms, jailFailed: true };
+      if (!result.success) return { punishmentType: 'jail', punishmentAppliedAt: null, punishmentMs: punishment.ms, error: (await getJailRecord(member.id)) ? 'they are already jailed, so the current jail stays as it is' : result.message };
       const jailRecord = await getJailRecord(member.id);
       return { punishmentType: 'jail', punishmentAppliedAt: jailRecord ? jailRecord.jailedAt : Date.now(), punishmentMs: punishment.ms };
     }
@@ -202,9 +197,10 @@ async function applyPunishment(client, guild, member, punishment, warnCount, war
 }
 
 function describePunishment(applied, punishment) {
-  if (!applied || applied.punishmentType === 'none') return applied?.error ? `⚠️ Failed to apply: ${applied.error}` : 'None';
+  if (applied && applied.error) return `⚠️ Not applied: ${applied.error}`;
+  if (!applied || applied.punishmentType === 'none') return 'None';
   if (applied.punishmentType === 'timeout') return `Timeout (${Math.round(applied.punishmentMs / 3600000)}h)`;
-  if (applied.punishmentType === 'jail') return `Jailed (${formatMs(applied.punishmentMs)})${applied.jailFailed ? ' (⚠️ jail application failed)' : ''}`;
+  if (applied.punishmentType === 'jail') return `Jailed (${formatMs(applied.punishmentMs)})`;
   if (applied.punishmentType === 'ban') return `Permanent ban ("${punishment.reason}")`;
   return 'None';
 }
@@ -264,10 +260,10 @@ async function addWarning(client, guild, member, issuedBy, reason, evidence = nu
     title: '⚠️ Warning Issued',
     color: 0xE67E22,
     fields: [
-      { name: 'User', value: `<@${member.id}> (${member.id})`, inline: false },
-      { name: 'Staff', value: `<@${issuedBy.id}> (${issuedBy.id})`, inline: false },
+      { name: 'Member', value: staff.who(member.id), inline: false },
+      { name: 'By', value: staff.who(issuedBy.id), inline: false },
       { name: 'Reason', value: reason, inline: false },
-      { name: 'Evidence', value: !evidence ? 'No evidence provided.' : (isImageEvidence ? 'Image shown below.' : `[${evidence.name}](${evidence.url})`), inline: false },
+      { name: 'Evidence', value: !evidence ? 'none' : (isImageEvidence ? 'picture below' : `[${evidence.name}](${evidence.url})`), inline: false },
       { name: 'Warning #', value: `${activeCount} (active)`, inline: true },
       { name: 'Punishment', value: describePunishment(applied, punishment), inline: true },
       { name: 'Warning ID', value: `${insertResult.lastID}`, inline: true },
@@ -416,12 +412,12 @@ async function removeWarning(client, guild, warningId, removedBy, reason) {
   const isImageEvidence = warning.evidenceContentType && warning.evidenceContentType.startsWith('image/');
 
   const logFields = [
-    { name: 'User', value: `<@${warning.userId}> (${warning.userId})`, inline: false },
-    { name: 'Removed by', value: `<@${removedBy.id}> (${removedBy.id})`, inline: false },
+    { name: 'Member', value: staff.who(warning.userId), inline: false },
+    { name: 'Removed by', value: staff.who(removedBy.id), inline: false },
     { name: 'Warning ID / #', value: `${warningId} (was warning #${warning.warnNumberAtIssue})`, inline: true },
     { name: 'Original reason', value: warning.reason, inline: false },
-    { name: 'Original evidence', value: !warning.evidenceUrl ? 'No evidence provided.' : (isImageEvidence ? 'Image shown below.' : `[${warning.evidenceName}](${warning.evidenceUrl})`), inline: false },
-    { name: 'Removal reason', value: reason || '*(none given)*', inline: false },
+    { name: 'Original evidence', value: !warning.evidenceUrl ? 'none' : (isImageEvidence ? 'picture below' : `[${warning.evidenceName}](${warning.evidenceUrl})`), inline: false },
+    { name: 'Removal reason', value: reason || 'none', inline: false },
     { name: 'Warning count', value: `${activeBefore.length} → ${activeAfter.length}`, inline: true },
   ];
 
@@ -429,15 +425,15 @@ async function removeWarning(client, guild, warningId, removedBy, reason) {
   if (activeReversals.length > 0) {
     for (const { warning: w, reversal } of activeReversals) {
       logFields.push({
-        name: `Punishment reverted (from Warning #${w.warnNumberAtIssue})`,
-        value: `Type: ${w.punishmentType}\nAction: ${reversal.actionTaken}`,
+        name: `Punishment undone (warning #${w.warnNumberAtIssue})`,
+        value: `${w.punishmentType}: ${reversal.actionTaken}`,
         inline: false,
       });
     }
   }
 
   await sendLog(client, {
-    title: activeReversals.length > 0 ? '🗑️ Warning Removed + Punishment Reverted' : '🗑️ Warning Manually Removed',
+    title: activeReversals.length > 0 ? '🗑️ Warning Removed + Punishment Undone' : '🗑️ Warning Manually Removed',
     color: 0xE74C3C,
     fields: logFields,
     imageUrl: isImageEvidence ? warning.evidenceUrl : null,
@@ -465,7 +461,7 @@ async function runExpirationCheck(client) {
     }
 
     const logFields = [
-      { name: 'User', value: `<@${warning.userId}> (${warning.userId})`, inline: false },
+      { name: 'Member', value: staff.who(warning.userId), inline: false },
       { name: 'Warning ID', value: `${warning.id}`, inline: true },
       { name: 'Issued', value: `<t:${Math.floor(warning.issuedAt / 1000)}:f>`, inline: true },
       { name: 'Expired', value: `<t:${Math.floor(warning.expiresAt / 1000)}:f>`, inline: true },
@@ -475,14 +471,14 @@ async function runExpirationCheck(client) {
     const activeReversals = reversals.filter(r => r.reversal.wasActive);
     for (const { warning: w, reversal } of activeReversals) {
       logFields.push({
-        name: `Punishment reverted (from Warning #${w.warnNumberAtIssue})`,
-        value: `Type: ${w.punishmentType}\nAction: ${reversal.actionTaken}`,
+        name: `Punishment undone (warning #${w.warnNumberAtIssue})`,
+        value: `${w.punishmentType}: ${reversal.actionTaken}`,
         inline: false,
       });
     }
 
     await sendLog(client, {
-      title: '⏳ Warning Expired Automatically' + (activeReversals.length > 0 ? ' + Punishment Reverted' : ''),
+      title: '⏳ Warning Expired Automatically' + (activeReversals.length > 0 ? ' + Punishment Undone' : ''),
       color: 0x95A5A6,
       fields: logFields,
     });
@@ -502,6 +498,7 @@ function startExpirationCheck(client) {
 
 module.exports = {
   addWarning,
+  describePunishment,
   editWarning,
   removeWarning,
   getActiveWarnings,

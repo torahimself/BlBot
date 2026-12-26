@@ -83,22 +83,11 @@ const settings = {
     milestoneDm: true,
   },
 
-  // Who gets the "event ended" message. Falls back to the bot application's
-  // owner when empty. (You can also set DEV_USER_ID in .env.)
-  devUserId: process.env.DEV_USER_ID || '1498610562819690616',
-
-  // Where the "event ended — delete the event files" notice is posted (the role
-  // is pinged). If the channel can't be reached the developer gets a DM instead.
-  devNotify: {
-    channelId: '1449813798146932874',
-    roleId: '1563466848069095425',
-  },
-
   // ── Random drops ──────────────────────────────────────────────────────────
   drops: {
     // One roll per eligible voice minute and one per `charsPerRoll` credited
     // typed characters.
-    chancePerRoll: 0.0019,
+    chancePerRoll: 0.0017,
     charsPerRoll: 70,
     // Hard limit so drops can never become a side income.
     maxPerWeek: 2,

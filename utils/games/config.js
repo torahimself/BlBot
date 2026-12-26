@@ -52,12 +52,6 @@ module.exports = {
   // A hard stop so a stuck game can never hold stakes forever.
   maxGameMs: 45 * 60 * 1000,
 
-  // A finished game earns Halloween-event "games" points only when it was real.
-  eventCredit: {
-    minPlayers: 1,           // solo games count too (still capped per day, and 30 s minimum)
-    minDurationMs: 30 * 1000,
-  },
-
   guess:      { min: 1, max: 10, roundMs: 20 * 1000, hintAfterMs: 10 * 1000, rounds: 8 },
   roulette:   { min: 3, max: 20, pickMs: 15 * 1000, pauseMs: 2500, revealPadMs: 700 },
   // Street-photo game (.جيو): a photo is shown, players TYPE the COUNTRY (Arabic or English). The first valid

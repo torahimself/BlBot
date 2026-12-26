@@ -41,12 +41,12 @@ function fake(cmd, opts = {}) {
 }
 
 const RUNS = [
-  ['help', {}], ['balance', {}], ['work', {}], ['event', {}], ['topcoins', {}], ['settings', {}], ['ping', {}],
+  ['help', {}], ['balance', {}], ['daily', {}], ['quest', {}], ['event', {}], ['topcoins', {}], ['settings', {}], ['ping', {}],
   ['myrole', {}],
-  ['gift', { user: other }], ['trade', { user: other, amount: 100 }],
+  ['gift', { user: other }], ['trade', { user: other, give: 100, want: 50 }], ['xaccounts', { _sub: 'list' }],
   ['givecoins', { user: other, amount: 500 }], ['removecoins', { user: other, amount: 100 }], ['warn', { user: other, reason: 'spam' }],
   ['userhistory', { user: other }], ['jailhistory', { user: other }], ['econdebug', { user: other }],
-  ['counter-status', {}], ['rotation-status', {}], ['debugroleexpiry', {}],
+  ['counter-status', {}], ['rotation-status', {}],
 ];
 
 (async () => {

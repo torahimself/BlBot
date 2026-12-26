@@ -1,10 +1,12 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
-const { getDuel, deleteDuel, setDuelTimeout } = require('../utils/economy/duelManager.js');
-const { getGame, deleteGame, doRRTurn, payWinner, refundGame, winText, noteText, potText, MAX_PLAYERS } = require('../utils/economy/gameManager.js');
+const { getDuel, deleteDuel, setDuelTimeout, ledgerOf: duelLedger } = require('../utils/economy/duelManager.js');
+const { getGame, deleteGame, doRRTurn, payWinner, refundGame, winText, noteText, potText, MAX_PLAYERS, ledgerOf: gameLedger } = require('../utils/economy/gameManager.js');
 const { getBalance } = require('../utils/economy/shopManager.js');
-const { isBet, takeStakes, refundStakes, canBet, settleBet, betLabel, capRefusal } = require('../utils/economy/stakes.js');
+const { isBet, takeStakes, refundStakes, canBet, settleBet, clearLedger, betLabel, capRefusal } = require('../utils/economy/stakes.js');
 const i18n = require('../utils/i18n.js');
-const { lobbyText } = require('../utils/economy/lobbyStart.js');
+const { lobbyText, titleOf } = require('../utils/economy/lobbyStart.js');
+const { cancelButton } = require('../utils/economy/duelStart.js');
+const { credit } = require('../utils/games/credit.js');
 // Public messages follow the language of whoever started the duel/game; private replies the clicker's.
 const TD = (d) => i18n.T((d && d.lang) || i18n.DEFAULT);
 const TU = (interaction) => i18n.T(i18n.of(interaction));
@@ -14,8 +16,10 @@ const TU = (interaction) => i18n.T(i18n.of(interaction));
 // coins already taken are returned and `{ ok: false, brokeId }` says who.
 // A free duel (amount 0) takes nothing and is always ok.
 async function takeDuelStakes(duel) {
-  return takeStakes([duel.initiatorId, duel.targetId], duel.amount);
+  return takeStakes([duel.initiatorId, duel.targetId], duel.amount, duelLedger(duel));
 }
+
+const duelCredit = (duel, winnerId) => credit({ ids: [duel.initiatorId, duel.targetId], winners: winnerId ? [winnerId] : [], lang: duel.lang });
 
 // Pays a finished DUEL. winnerId null = tie/refund. Free duel moves no coins.
 async function settleDuel(duel, winnerId) {
@@ -28,10 +32,12 @@ async function settleDuel(duel, winnerId) {
     res = await settleBet({ kind: 'pot', stakes, payouts, lang: duel.lang });
   } catch (err) {
     // Nothing was paid out — give both stakes back rather than lose them.
-    await refundStakes([duel.initiatorId, duel.targetId], duel.amount);
+    await refundStakes([duel.initiatorId, duel.targetId], duel.amount, duelLedger(duel));
     throw err;
   }
+  if (!res.free) await clearLedger(duelLedger(duel));
   res.prize = res.free || !winnerId ? 0 : (res.payouts[winnerId] || 0);
+  res.note = (res.note || '') + await duelCredit(duel, winnerId);
   return res;
 }
 
@@ -73,11 +79,11 @@ async function handleLobbyJoin(interaction, gameId) {
       const cap = await canBet([uid], game.betAmount);
       if (!cap.ok) return interaction.reply({ content: capRefusal(cap, false, i18n.of(interaction)), flags: 64 });
     }
-    const taken = await takeStakes([uid], game.betAmount);
+    const taken = await takeStakes([uid], game.betAmount, gameLedger(game));
     if (!taken.ok) return interaction.reply({ content: U(`❌ You need **${game.betAmount}** coins to join.`, `❌ تحتاج **${game.betAmount}** عملة للانضمام.`), flags: 64 });
 
     if (!getGame(game.id) || game.status !== 'lobby' || game.players.includes(uid) || game.players.length >= MAX_PLAYERS) {
-      await refundStakes([uid], game.betAmount);
+      await refundStakes([uid], game.betAmount, gameLedger(game));
       return interaction.reply({ content: U('❌ Could not join (the lobby closed, filled up, or you were already in). You were not charged.', '❌ تعذّر الانضمام (أُغلق اللوبي أو امتلأ أو كنت منضمًا). لم يُخصم منك شيء.'), flags: 64 });
     }
     game.players.push(uid);
@@ -178,7 +184,7 @@ async function resolveBJ(duel, channel) {
   if (winnerId) {
     resultLine = `${why} <@${winnerId}>${duelWinText(duel, res)}${res.note}`;
   } else {
-    resultLine = `${why}${isBet(duel.amount) ? T(' Bets refunded.', ' تم إرجاع الرهانات.') : ''}`;
+    resultLine = `${why}${isBet(duel.amount) ? T(' Bets refunded.', ' تم إرجاع الرهانات.') : ''}${res.note}`;
   }
 
   const bust = T(' 💀 Bust', ' 💀 تجاوز');
@@ -198,6 +204,9 @@ async function resolveBJ(duel, channel) {
 // ─── Hot Potato helpers ───────────────────────────────────────────────────────
 
 async function startHotPotato(game, client) {
+  // The game may have been stopped during the pause between two holders.
+  const gone = () => !getGame(game.id) || game.paidOut;
+  if (gone()) return;
   const channel = client.channels.cache.get(game.channelId);
   if (!channel) return refundGame(game, client);
 
@@ -216,6 +225,7 @@ async function startHotPotato(game, client) {
   );
 
   const msg = await channel.messages.fetch(game.messageId).catch(() => null);
+  if (gone()) return;
   if (msg) {
     await msg.edit({
       content: `${T('🥔 **Hot Potato!**', '🥔 **البطاطا الساخنة!**')}${potText(game, pot)}\n` + T(`<@${game.potatoHolder}> is holding the potato — pass it before it explodes!`, `<@${game.potatoHolder}> يحمل البطاطا — مرّرها قبل أن تنفجر!`) + `\n${T('Remaining', 'المتبقون')}: ${game.players.map(p => `<@${p}>`).join(', ')}`,
@@ -226,6 +236,7 @@ async function startHotPotato(game, client) {
     return refundGame(game, client, T('The game message was deleted', 'حُذفت رسالة اللعبة'));
   }
 
+  if (gone()) return void await msg.edit({ components: [] }).catch(() => {});
   game.potatoTimeout = setTimeout(async () => {
     try {
       const g = getGame(game.id);
@@ -283,6 +294,9 @@ async function handleRRShot(interaction, game, targetId) {
   const pot = game.betAmount * game.players.length;
   const T = TD(game), U = TU(interaction);
   const isSelf = targetId === game.rrShooter;
+  // Answer Discord at once: a slow edit below must not make this reply too late (that used to cancel the game).
+  await interaction.deferReply({ flags: 64 }).catch(() => {});
+  const tell = (content) => interaction.editReply({ content }).catch(() => {});
   const shot = Math.random() < (game.rrBullets / 6);
 
   if (shot) {
@@ -302,23 +316,23 @@ async function handleRRShot(interaction, game, targetId) {
         ``,
         `🏆 <@${winnerId}>` + T(' is the last survivor and', ' هو آخر الناجين و') + `${winText(game, res, pot)}${noteText(res)}`,
       ].join('\n');
-      if (msg) await msg.edit({ content: finalContent, components: [], allowedMentions: { parse: [] } });
+      if (msg) await msg.edit({ content: finalContent, components: [], allowedMentions: { parse: [] } }).catch(() => {});
       deleteGame(game.id);
-      return interaction.reply({ content: isSelf ? U('💀 You shot yourself — eliminated!', '💀 أطلقت على نفسك — خرجت من اللعبة!') : U(`💥 You eliminated <@${targetId}> and won the game!`, `💥 أخرجت <@${targetId}> وفزت باللعبة!`), flags: 64 });
+      return tell(isSelf ? U('💀 You shot yourself — eliminated!', '💀 أطلقت على نفسك — خرجت من اللعبة!') : U(`💥 You eliminated <@${targetId}> and won the game!`, `💥 أخرجت <@${targetId}> وفزت باللعبة!`));
     }
 
     // New random turn — reset bullets
     await doRRTurn(game, interaction.client, isSelf
       ? T(`💥 **BANG!** <@${game.rrShooter}> shot themselves — eliminated!`, `💥 **بانغ!** <@${game.rrShooter}> أطلق على نفسه — خرج من اللعبة!`)
       : T(`💥 **BANG!** <@${game.rrShooter}> shot <@${targetId}> — eliminated!`, `💥 **بانغ!** <@${game.rrShooter}> أطلق على <@${targetId}> — خرج من اللعبة!`));
-    return interaction.reply({ content: isSelf ? U('💀 You shot yourself and were eliminated!', '💀 أطلقت على نفسك وخرجت من اللعبة!') : U(`💥 <@${targetId}> was eliminated!`, `💥 خرج <@${targetId}> من اللعبة!`), flags: 64 });
+    return tell(isSelf ? U('💀 You shot yourself and were eliminated!', '💀 أطلقت على نفسك وخرجت من اللعبة!') : U(`💥 <@${targetId}> was eliminated!`, `💥 خرج <@${targetId}> من اللعبة!`));
   }
 
   // *click* — miss
   if (!isSelf) {
     // Shooting someone else and missing → new random turn (reset bullets)
     await doRRTurn(game, interaction.client, T(`*click* — <@${game.rrShooter}> shot at <@${targetId}> and missed!`, `*تك* — <@${game.rrShooter}> أطلق على <@${targetId}> وأخطأ!`));
-    return interaction.reply({ content: U(`*click* — empty! <@${targetId}> survived.`, `*تك* — فارغة! نجا <@${targetId}>.`), flags: 64 });
+    return tell(U(`*click* — empty! <@${targetId}> survived.`, `*تك* — فارغة! نجا <@${targetId}>.`));
   }
 
   // Shooting yourself and surviving → increment bullets, keep same shooter
@@ -360,7 +374,8 @@ async function handleRRShot(interaction, game, targetId) {
   ].join('\n');
 
   const msg = await interaction.channel.messages.fetch(game.messageId).catch(() => null);
-  if (msg) await msg.edit({ content, components: rows, allowedMentions: { parse: [] } });
+  if (!getGame(game.id) || game.paidOut) return tell(U('⏹️ The game was stopped.', '⏹️ تم إيقاف اللعبة.'));
+  if (msg) await msg.edit({ content, components: rows, allowedMentions: { parse: [] } }).catch((err) => console.error('[Games] Russian Roulette message edit failed:', err.message));
 
   // Reset 15s AFK timer for same shooter
   const client = interaction.client;
@@ -386,7 +401,7 @@ async function handleRRShot(interaction, game, targetId) {
     }
   }, 15000);
 
-  return interaction.reply({ content: U(`😅 *click* — empty! You survived. Bullets raised to **${bullets}/6** — pick again.`, `😅 *تك* — فارغة! نجوت. الرصاصات الآن **${bullets}/6** — اختر مرة أخرى.`), flags: 64 });
+  return tell(U(`😅 *click* — empty! You survived. Bullets raised to **${bullets}/6** — pick again.`, `😅 *تك* — فارغة! نجوت. الرصاصات الآن **${bullets}/6** — اختر مرة أخرى.`));
 }
 
 // ─── Main button handler ──────────────────────────────────────────────────────
@@ -405,6 +420,31 @@ async function handleButton(interaction) {
   const U = TU(interaction);
   const expired = () => interaction.reply({ content: U('❌ This duel has expired.', '❌ انتهى وقت هذا التحدي.'), flags: 64 });
   const notYours = () => interaction.reply({ content: U('❌ This duel is not for you.', '❌ هذا التحدي ليس لك.'), flags: 64 });
+
+  // ── Cancel: the challenger calls the duel off before it starts ─────────────
+  const cancelDuel = /^(?:coinflip|numberduel|bj)_cancel_(\d+)$/.exec(id);
+  if (cancelDuel) {
+    const duel = getDuel(cancelDuel[1]);
+    if (!duel) return expired();
+    if (interaction.user.id !== duel.initiatorId) return interaction.reply({ content: U('❌ Only the challenger can cancel.', '❌ المتحدي فقط يستطيع الإلغاء.'), flags: 64 });
+    if (duel.started || duel.resolving) return interaction.reply({ content: U('⏳ This game already started.', '⏳ بدأت اللعبة بالفعل.'), flags: 64 });
+    deleteDuel(duel.id);                 // no coins were taken yet
+    return interaction.update({ content: TD(duel)(`🚫 <@${duel.initiatorId}> cancelled the challenge.`, `🚫 ألغى <@${duel.initiatorId}> التحدي.`), components: [], allowedMentions: { parse: [] } });
+  }
+
+  // ── Cancel: the host closes a group game's lobby ───────────────────────────
+  const cancelLobby = /^(?:lms|rr|hp)_cancel_(\d+)$/.exec(id);
+  if (cancelLobby) {
+    const game = getGame(cancelLobby[1]);
+    if (!game || game.status !== 'lobby') return interaction.reply({ content: U('⏳ This lobby is already closed.', '⏳ هذا اللوبي مغلق بالفعل.'), flags: 64 });
+    if (interaction.user.id !== game.hostId) return interaction.reply({ content: U('❌ Only the host can cancel.', '❌ المضيف فقط يستطيع الإلغاء.'), flags: 64 });
+    game.status = 'cancelled';           // closes it before anything waits, so nobody can join any more
+    game.paidOut = true;
+    await refundStakes(game.players, game.betAmount, gameLedger(game));
+    deleteGame(game.id);
+    const T = TD(game);
+    return interaction.update({ content: `🚫 ${titleOf(game.type, game.lang)} ${T('was cancelled by the host.', 'ألغاها المضيف.')}${isBet(game.betAmount) ? T(' All bets were refunded.', ' تم إرجاع كل الرهانات.') : ''}`, components: [], allowedMentions: { parse: [] } });
+  }
 
   // ── Coin Flip: Accept / Decline ───────────────────────────────────────────
   if (id.startsWith('coinflip_accept_') || id.startsWith('coinflip_decline_')) {
@@ -435,6 +475,7 @@ async function handleButton(interaction) {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`coinflip_heads_${duel.id}`).setLabel(T('Heads', 'وجه')).setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId(`coinflip_tails_${duel.id}`).setLabel(T('Tails', 'كتابة')).setStyle(ButtonStyle.Secondary),
+      cancelButton('coinflip', duel),
     );
     const msg = await interaction.channel.messages.fetch(duel.messageId).catch(() => null);
     if (msg) await msg.edit({
@@ -536,7 +577,7 @@ async function handleButton(interaction) {
     const client = interaction.client;
     setDuelTimeout(duel, 15 * 60 * 1000);
     duel.onExpire = async (d) => {
-      await refundStakes([d.initiatorId, d.targetId], d.amount);
+      await refundStakes([d.initiatorId, d.targetId], d.amount, duelLedger(d));
       const ch = client.channels.cache.get(d.channelId);
       const m = ch ? await ch.messages.fetch(d.messageId).catch(() => null) : null;
       const T = TD(d);
@@ -687,6 +728,7 @@ async function handleModal(interaction) {
     duel.targetNumber = raw;
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(`numberduel_initpick_${duel.id}`).setLabel(T('Pick your number', 'اختر رقمك')).setStyle(ButtonStyle.Primary),
+      cancelButton('numberduel', duel),
     );
     const msg = await interaction.channel.messages.fetch(duel.messageId).catch(() => null);
     if (msg) await msg.edit({ content: T(`🔢 <@${duel.targetId}> has locked in a number! <@${duel.initiatorId}>, click below to pick yours!`, `🔢 سجّل <@${duel.targetId}> رقمه! <@${duel.initiatorId}>، اضغط بالأسفل لتختار رقمك!`), components: [row], allowedMentions: { users: [duel.initiatorId] } }).catch(() => {});
@@ -722,7 +764,7 @@ async function handleModal(interaction) {
                      `🎯 اختار البوت **${botNumber}**!\n<@${duel.initiatorId}> اختار **${duel.initiatorNumber}** (الفرق ${iDiff})\n<@${duel.targetId}> اختار **${duel.targetNumber}** (الفرق ${tDiff})\n\n`);
     const resultText = winnerId
       ? `${header}🏆 <@${winnerId}>${duelWinText(duel, res)}${res.note}`
-      : `${header}🤝 ${T('Tie! Nobody wins this one.', 'تعادل! لا فائز هذه المرة.')}${isBet(duel.amount) ? T(' No coins were taken.', ' لم تُسحب أي عملات.') : ''}`;
+      : `${header}🤝 ${T('Tie! Nobody wins this one.', 'تعادل! لا فائز هذه المرة.')}${isBet(duel.amount) ? T(' No coins were taken.', ' لم تُسحب أي عملات.') : ''}${await duelCredit(duel, null)}`;
     const msg = await interaction.channel.messages.fetch(duel.messageId).catch(() => null);
     if (msg) await msg.edit({ content: resultText, components: [], allowedMentions: { parse: [] } }).catch(() => {});
     else await interaction.channel.send({ content: resultText, allowedMentions: { parse: [] } }).catch(() => {});

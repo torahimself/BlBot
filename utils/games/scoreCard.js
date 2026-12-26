@@ -160,7 +160,6 @@ const RULES = {
                 en: ['A random player gets each category and 15 seconds', 'A right answer = 10 points', 'Answers in Arabic, starting with the letter'] },
   typing: { ar: ['اكتب الجملة كما هي بأسرع ما يمكن', 'الأسرع يأخذ النقطة'], en: ['Type the sentence exactly, as fast as you can', 'The fastest takes the point'] },
   math: { ar: ['أول إجابة صحيحة تأخذ النقطة', 'المسائل تصعب مع كل جولة'], en: ['The first right answer takes the point', 'The sums get harder each round'] },
-  chain: { ar: ['كلمات عربية من 3 حروف على الأقل، بدون تكرار', 'من يتأخر يخرج، وآخر لاعب يفوز'], en: ['Arabic words of 3+ letters, no repeats', 'Too slow and you are out — the last player wins'] },
   roulette: { ar: ['من تختاره العجلة يطرد لاعبًا أو يطرد عشوائيًا', 'آخر لاعب يبقى يفوز'], en: ['The chosen player kicks someone, or kicks at random', 'The last one standing wins'] },
   mafia: { ar: ['اضغط الزر لتعرف دورك سرًا', 'المافيا تقتل ليلًا، والجميع يصوّت نهارًا'], en: ['Press the button to see your secret role', 'The mafia kills at night, everyone votes by day'] },
 };
@@ -172,10 +171,10 @@ async function rulesCard(s) {
     const card = require('../ui/embedCard');
     const d = s.def;
     const r = RULES[d.type] || {};
-    const lines = (s.lang === 'en' ? d.rulesEn || r.en : d.rules || r.ar) || [];
+    const lines = (d.lobbyRules ? d.lobbyRules(s) : s.lang === 'en' ? d.rulesEn || r.en : d.rules || r.ar) || [];
     const how = s.T(
       ['Press **Join** to play — the host presses **Start**', 'Answers count in Arabic and English'],
-      ['اضغط **انضم** للمشاركة — والمضيف يضغط **ابدأ**', 'الإجابات تُقبل بالعربية والإنجليزية']);
+      ['اضغط **انضم** للمشاركة — والمضيف يضغط **ابدأ**', 'الإجابات تُقبل بالعربية والإنجليزية']).slice(0, d.type === 'chain' ? 1 : 2);
     const desc = [s.blurb, '', ...lines.map(l => `• ${l}`), ...how.map(l => `-# ${l}`)].join('\n');
     return await card.render({ title: `${d.emoji} ${s.title}`, description: desc, color: null }, { lang: s.lang, format: 'webp' });
   } catch (err) { console.error('[Party] rules picture failed:', err.message); return null; }

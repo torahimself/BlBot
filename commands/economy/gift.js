@@ -46,6 +46,7 @@ const plainEmoji = (e) => (e && !String(e).startsWith('ico:') ? e + ' ' : '');
 
 // /gift — give someone a potion, buy them a shop item, or hand over a shop item you own.
 module.exports = {
+    onlyIn: allowedChannels,
     data: new SlashCommandBuilder()
         .setName('gift')
         .setDescription('Send someone a gift: a potion, a card colour, background, frame or title')
@@ -81,9 +82,6 @@ module.exports = {
 
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
-        if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(i18n.onlyIn(i18n.of(interaction), allowedChannels));
-        }
         const sub = interaction.options.getSubcommand();
         const to = interaction.options.getUser('user');
         const from = interaction.user;

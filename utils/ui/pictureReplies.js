@@ -18,7 +18,9 @@ function hasOwnPicture(e) {
   return !!(img || vid || (th && !/^https?:/.test(th)));
 }
 
-// A plain text reply (no embed) becomes a picture too, unless it carries a link that must stay clickable.
+// A plain text reply (no embed) becomes a picture too, unless it carries a link that must stay clickable, or it
+// corrects the member ("wrong channel", "not enough coins", "wait 3 hours"): those are quicker to read as text.
+const CORRECTION = /^\s*(❌|⛔|🚫|⚠️|⏳|⌛|⏰|🔒)/u;
 function textConvertible(p) {
   if (typeof p === 'string') p = { content: p };
   if (!p || typeof p !== 'object' || p.textEmbeds) return false;
@@ -26,9 +28,9 @@ function textConvertible(p) {
   if (p.files && p.files.length) return false;
   if (p.flags && (Number(p.flags) & (1 << 15))) return false;
   const c = typeof p.content === 'string' ? p.content.trim() : '';
-  return !!c && !/https?:\/\//.test(c) && /\p{L}/u.test(c);
+  return !!c && !/https?:\/\/|<#\d+>/.test(c) && !CORRECTION.test(c) && /\p{L}/u.test(c);
 }
-const accentOf = (c) => (/^\s*(❌|⛔|🚫|⚠️)/u.test(c) ? 0xef4444 : /^\s*(✅|🎉|💰|🏆)/u.test(c) ? 0x22c55e : null);
+const accentOf = (c) => (/^\s*(✅|🎉|💰|🏆)/u.test(c) ? 0x22c55e : null);
 
 // An embed that shows one of the message's own attached pictures (like /event's progress card) is drawn as one
 // picture: the card with that image inside it.
@@ -82,7 +84,12 @@ async function convert(interaction, payload, isEdit) {
   let theme = null;
   if (payload && typeof payload === 'object' && 'pictureTheme' in payload) { const { pictureTheme, ...rest } = payload; theme = pictureTheme; payload = rest; }
   const fromText = textConvertible(payload);
-  if (!fromText && !convertible(payload)) return payload;
+  if (!fromText && !convertible(payload)) {
+    // A correction shown as text over an older picture: take that picture away.
+    const p = typeof payload === 'string' ? { content: payload } : payload;
+    const bare = isEdit && p && !p.attachments && !(p.files && p.files.length) && !(p.embeds && p.embeds.length);
+    return bare && CORRECTION.test(String(p.content || '')) ? { ...p, attachments: [] } : payload;
+  }
   const original = payload;
   if (fromText) {
     if (typeof payload === 'string') payload = { content: payload };

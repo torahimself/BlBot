@@ -23,7 +23,7 @@ db.serialize(() => {
     `);
 
     // Migration: add jailRoleId to support multiple jail role "types"
-    // (e.g. /jail vs /jailp). Existing rows will have NULL here, which
+    // (normal and identification). Existing rows will have NULL here, which
     // jailManager.js treats as "the default jail role" for backward
     // compatibility with records created before this column existed.
     db.run(`ALTER TABLE jailed_users ADD COLUMN jailRoleId TEXT`, (err) => {
@@ -49,6 +49,18 @@ db.serialize(() => {
             unjailReason TEXT,
             unjailedAt INTEGER,
             wasAuto INTEGER
+        )
+    `);
+
+    // Roles still to be given back after an unjail: the member had left the
+    // server, or Discord refused the change. The row goes away once they have them.
+    db.run(`
+        CREATE TABLE IF NOT EXISTS roles_owed (
+            userId TEXT PRIMARY KEY,
+            guildId TEXT,
+            jailRoleId TEXT,
+            roles TEXT,
+            since INTEGER
         )
     `);
 });

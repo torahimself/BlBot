@@ -19,7 +19,7 @@ async function eventPayload(userId, lang) {
   let png = null;
   try { png = await require('../../utils/ui/eventCard.js').eventCard(summary, lang, 'webp'); } catch (err) { console.error('[Event] card failed:', err.message); }
   const T = i18n.T(lang);
-  const info = new ButtonBuilder().setCustomId(INFO_ID).setLabel(T('How it works & rewards', 'طريقة الجمع والجوائز')).setEmoji('🎁').setStyle(ButtonStyle.Secondary);
+  const info = new ButtonBuilder().setCustomId(INFO_ID).setLabel(T('How it works & rewards', 'طريقة اللعب والجوائز')).setEmoji('📖').setStyle(ButtonStyle.Secondary);
   const top = new ButtonBuilder().setCustomId(TOP_ID).setLabel(T('Top 10', 'أفضل 10')).setEmoji('🏆').setStyle(ButtonStyle.Secondary);
   const row = new ActionRowBuilder().addComponents(...(summary.phase === 'upcoming' ? [info] : [info, top]));
   if (png) return { content: null, embeds: [], files: [new AttachmentBuilder(png, { name: 'event.webp' })], components: [row], allowedMentions: { parse: [] } };
@@ -43,7 +43,7 @@ async function topPayload(userId, lang) {
 async function infoPayload(userId, lang) {
   const summary = await events.summary(userId);
   if (!summary) return null;
-  return { embeds: [views.eventEmbed(summary, lang, { withImage: false })], allowedMentions: { parse: [] }, pictureTheme: 'event' };
+  return { embeds: [views.eventGuideEmbed(summary, lang)], allowedMentions: { parse: [] }, pictureTheme: 'event' };
 }
 
 module.exports = {

@@ -1,8 +1,6 @@
 const commandHandler = require('../handlers/commandHandler');
 const blocklist = require('../utils/blocklist.js');
 const shopManager = require('../utils/economy/shopManager.js');
-const { activeTrades, getTrade, cancelTrade } = require('../utils/economy/tradeManager.js');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const gameHandler = require('../handlers/gameHandler.js');
 const warnHistoryUI = require('../utils/warn/warnHistoryUI.js');
 const partyGames = require('../utils/games/index.js');
@@ -13,7 +11,7 @@ const i18n = require('../utils/i18n.js');
 const MODAL_COMMANDS = ['editrole'];
 const processingBuyRole = new Set();
 
-const { createCustomRole, editRole, getBalance, ROLE_PRICE, updateBalance, spendCoins } = shopManager;
+const { createCustomRole, editRole, getBalance, ROLE_PRICE } = shopManager;
 
 // Game button/modal prefixes — routed to gameHandler
 const GAME_BUTTON_PREFIXES = ['coinflip_', 'numberduel_', 'bj_', 'lms_', 'rr_', 'hp_'];
@@ -32,8 +30,10 @@ module.exports = {
       });
       return;
     }
+    // Staff history buttons: real text, never a picture.
+    const staffUI = !interaction.isChatInputCommand() && !interaction.isAutocomplete() && /^(warnhist_|jailhist:)/.test(String(interaction.customId));
     // Replies with embeds are sent as pictures in the /profile style (utils/ui/pictureReplies.js).
-    if (!interaction.isAutocomplete()) require('../utils/ui/pictureReplies.js').wrap(interaction, interaction.isChatInputCommand() ? commandHandler.commands.get(interaction.commandName) : null);
+    if (!interaction.isAutocomplete() && !staffUI) require('../utils/ui/pictureReplies.js').wrap(interaction, interaction.isChatInputCommand() ? commandHandler.commands.get(interaction.commandName) : null);
     if (interaction.isButton() && String(interaction.customId).startsWith('bpic:')) return void await require('../utils/ui/pictureReplies.js').handleButton(interaction);   // ◀ ▶ on a paged picture
     const T = i18n.T(i18n.of(interaction));   // this member's language (/settings)
     if (interaction.isChatInputCommand()) require('../utils/economy/engine/streaks.js').touch(interaction.user.id).catch(() => {});   // any command keeps the daily streak
@@ -55,6 +55,12 @@ module.exports = {
     if (interaction.isChatInputCommand()) {
       const command = commandHandler.commands.get(interaction.commandName);
       const isModalCmd = MODAL_COMMANDS.includes(interaction.commandName);
+
+      // Wrong channel: plain text only the member sees, with a link they can tap.
+      if (command && command.onlyIn && !command.onlyIn.includes(interaction.channelId)) {
+        await interaction.reply({ content: i18n.onlyIn(command.english ? 'en' : i18n.of(interaction), command.onlyIn), flags: 64, textEmbeds: true }).catch(() => {});
+        return;
+      }
 
       if (!isModalCmd) {
         try {
@@ -167,6 +173,11 @@ module.exports = {
         return;
       }
 
+      if (interaction.customId.startsWith('jailhist:')) {
+        await require('../commands/admin/jailhistory.js').handleButton(interaction);
+        return;
+      }
+
       // Route game buttons to gameHandler
       if (GAME_BUTTON_PREFIXES.some(p => interaction.customId.startsWith(p))) {
         try {
@@ -186,147 +197,15 @@ module.exports = {
         return;
       }
 
-      // --- Trade Accept ---
-      if (interaction.customId.startsWith('trade_accept_')) {
-        const tradeId = interaction.customId.slice('trade_accept_'.length);
-        const trade = getTrade(tradeId);
-
-        if (!trade) {
-          return interaction.reply({ content: T('❌ This trade request is no longer valid (it may have expired).', '❌ طلب التبادل هذا لم يعد صالحًا (ربما انتهى وقته).'), flags: 64 });
-        }
-        if (trade.targetId !== interaction.user.id) {
-          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
-        }
-        if (trade.targetOffer !== null) {
-          return interaction.reply({ content: T('❌ You already made an offer for this trade.', '❌ لقد قدّمت عرضك لهذا التبادل بالفعل.'), flags: 64 });
-        }
-
-        const modal = new ModalBuilder()
-          .setCustomId(`trade_offer_${trade.id}`)
-          .setTitle(T('Trade offer', 'عرض التبادل'))
-          .addComponents(
-            new ActionRowBuilder().addComponents(
-              new TextInputBuilder()
-                .setCustomId('offer')
-                .setLabel(T('How many coins do you offer?', 'كم عملة تعرض؟'))
-                .setStyle(TextInputStyle.Short)
-                .setRequired(true)
-                .setMinLength(1)
-            )
-          );
-
-        await interaction.showModal(modal);
-        return;
-      }
-
-      // --- Trade Decline ---
-      if (interaction.customId.startsWith('trade_decline_')) {
-        const tradeId = interaction.customId.slice('trade_decline_'.length);
-        const trade = getTrade(tradeId);
-
-        if (!trade) {
-          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
-        }
-        if (trade.targetId !== interaction.user.id) {
-          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
-        }
-
-        cancelTrade(trade.id, 'declined');
-        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
-
-        const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-        if (originalMsg) {
-          await originalMsg.edit({ content: TT(`❌ Trade cancelled: <@${interaction.user.id}> declined.`, `❌ أُلغي التبادل: رفض <@${interaction.user.id}>.`), components: [], allowedMentions: { parse: [] } });
-        }
-
-        await interaction.reply({ content: T('✅ You declined the trade.', '✅ رفضت التبادل.'), flags: 64 });
-        return;
-      }
-
-      // --- Trade Cancel (either member, at any point before the coins move) ---
-      if (interaction.customId.startsWith('trade_cancel_')) {
-        const tradeId = interaction.customId.slice('trade_cancel_'.length);
-        const trade = getTrade(tradeId);
-
-        if (!trade) {
-          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
-        }
-        if (interaction.user.id !== trade.initiatorId && interaction.user.id !== trade.targetId) {
-          return interaction.reply({ content: T('❌ You are not part of this trade.', '❌ أنت لست طرفًا في هذا التبادل.'), flags: 64 });
-        }
-
-        cancelTrade(trade.id, 'cancelled');
-        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
-
-        const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-        if (originalMsg) {
-          await originalMsg.edit({ content: TT(`🚫 Trade cancelled by <@${interaction.user.id}>. No coins were moved.`, `🚫 ألغى <@${interaction.user.id}> التبادل. لم يُنقل أي شيء.`), components: [], allowedMentions: { parse: [] } }).catch(() => {});
-        }
-
-        await interaction.reply({ content: T('✅ You cancelled the trade.', '✅ ألغيت التبادل.'), flags: 64 });
-        return;
-      }
-
-      // --- Trade Confirm ---
-      if (interaction.customId.startsWith('trade_confirm_')) {
-        const tradeId = interaction.customId.slice('trade_confirm_'.length);
-        const trade = getTrade(tradeId);
-
-        if (!trade) {
-          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
-        }
-
-        const userId = interaction.user.id;
-        if (userId !== trade.initiatorId && userId !== trade.targetId) {
-          return interaction.reply({ content: T('❌ You are not part of this trade.', '❌ أنت لست طرفًا في هذا التبادل.'), flags: 64 });
-        }
-        if (trade.targetOffer === null) {
-          return interaction.reply({ content: T('⏳ Wait for the other member to make their offer first.', '⏳ انتظر حتى يقدّم العضو الآخر عرضه أولًا.'), flags: 64 });
-        }
-        const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
-
-        const confirmed = trade.confirm(userId);
-
-        if (confirmed) {
-          // Coins are only moved if BOTH sides can still afford their offer
-          // right now. (Balances used to be checked only when the offers were
-          // made, so someone could spend their coins in between and the trade
-          // would push them below zero.) Each deduction is atomic; if the
-          // second one fails, the first is handed back.
-          const initiatorPaid = await spendCoins(trade.initiatorId, trade.initiatorOffer);
-          let targetPaid = false;
-          if (initiatorPaid) {
-            targetPaid = await spendCoins(trade.targetId, trade.targetOffer);
-            if (!targetPaid) await updateBalance(trade.initiatorId, trade.initiatorOffer);
-          }
-
-          if (!initiatorPaid || !targetPaid) {
-            const brokeId = !initiatorPaid ? trade.initiatorId : trade.targetId;
-            const failMsg = TT(`❌ Trade cancelled — <@${brokeId}> no longer has enough coins. Nothing was transferred.`, `❌ أُلغي التبادل — لم يعد لدى <@${brokeId}> عملات كافية. لم يُنقل أي شيء.`);
-            const failedMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-            if (failedMsg) await failedMsg.edit({ content: failMsg, components: [], allowedMentions: { parse: [] } }).catch(() => {});
-            await interaction.reply({ content: T(`❌ Trade cancelled — <@${brokeId}> no longer has enough coins.`, `❌ أُلغي التبادل — لم يعد لدى <@${brokeId}> عملات كافية.`), flags: 64 });
-            return;
-          }
-
-          await updateBalance(trade.targetId, trade.initiatorOffer);
-          await updateBalance(trade.initiatorId, trade.targetOffer);
-
-          const a = `<@${trade.initiatorId}>`, b = `<@${trade.targetId}>`;
-          const successMsg = TT(
-            `✅ Trade completed!\n${a} gave **${trade.initiatorOffer}** coins to ${b}\n${b} gave **${trade.targetOffer}** coins to ${a}`,
-            `✅ تم التبادل!\n${a} أعطى **${trade.initiatorOffer}** عملة إلى ${b}\n${b} أعطى **${trade.targetOffer}** عملة إلى ${a}`);
-
-          const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-          if (originalMsg) {
-            await originalMsg.edit({ content: successMsg, components: [], allowedMentions: { parse: [] } });
-          } else {
-            await interaction.channel.send({ content: successMsg, allowedMentions: { parse: [] } });
-          }
-
-          await interaction.reply({ content: T('✅ Trade completed!', '✅ تم التبادل!'), flags: 64 });
-        } else {
-          await interaction.reply({ content: T('✅ You confirmed. Waiting for the other member…', '✅ أكّدت. بانتظار العضو الآخر…'), flags: 64 });
+      // --- /trade (utils/economy/trades.js) and /daily (utils/economy/daily.js) ---
+      if (interaction.customId.startsWith('trade:') || interaction.customId.startsWith('daily:')) {
+        const file = interaction.customId.startsWith('trade:') ? '../utils/economy/trades.js' : '../utils/economy/daily.js';
+        try {
+          await require(file).handleButton(interaction);
+        } catch (err) {
+          console.error(`${interaction.customId.split(':')[0]} button failed:`, err);
+          const text = { content: T('❌ Something went wrong. Please try again.', '❌ حدث خطأ. حاول مرة أخرى.'), flags: 64 };
+          await (interaction.deferred || interaction.replied ? interaction.followUp(text) : interaction.reply(text)).catch(() => {});
         }
         return;
       }
@@ -359,67 +238,13 @@ module.exports = {
         return;
       }
 
-      // --- Trade Offer Modal ---
-      if (interaction.customId.startsWith('trade_offer_')) {
-        const tradeId = interaction.customId.slice('trade_offer_'.length);
-        const trade = getTrade(tradeId);
-
-        if (!trade) {
-          return interaction.reply({ content: T('❌ This trade no longer exists.', '❌ هذا التبادل لم يعد موجودًا.'), flags: 64 });
-        }
-
-        if (interaction.user.id !== trade.targetId) {
-          return interaction.reply({ content: T('❌ This trade is not for you.', '❌ هذا التبادل ليس لك.'), flags: 64 });
-        }
-        const rawOffer = String(interaction.fields.getTextInputValue('offer') || '').trim();
-        const targetOffer = require('../utils/games/index.js').parseAmount(rawOffer);   // accepts ١٠٠, 1,000, 2k …
-
-        if (targetOffer === null || !Number.isSafeInteger(targetOffer) || targetOffer < 0) {
-          return interaction.reply({ content: T('❌ Invalid amount. Please enter a whole number (0 or more).', '❌ مبلغ غير صحيح. اكتب رقمًا صحيحًا (0 أو أكثر).'), flags: 64 });
-        }
-
-        const targetBalance = await getBalance(interaction.user.id);
-        if (targetOffer > targetBalance) {
-          return interaction.reply({ content: T(`❌ You only have ${targetBalance} coins. You cannot offer ${targetOffer}.`, `❌ لديك ${targetBalance} عملة فقط، لا يمكنك عرض ${targetOffer}.`), flags: 64 });
-        }
-        if (trade.targetOffer !== null) {
-          return interaction.reply({ content: T('❌ You already made an offer for this trade.', '❌ لقد قدّمت عرضك لهذا التبادل بالفعل.'), flags: 64 });
-        }
-
-        trade.setTargetOffer(targetOffer);
-
-        const originalMsg = await interaction.channel.messages.fetch(trade.messageId).catch(() => null);
-        if (originalMsg) {
-          const TT = i18n.T(trade.lang || i18n.of(trade.initiatorId));
-          const a = `<@${trade.initiatorId}>`, b = `<@${trade.targetId}>`;
-          const tradeSummary = TT(
-            `**Trade summary**\n${a} offers: **${trade.initiatorOffer}** coins\n${b} offers: **${trade.targetOffer}** coins\n\nBoth members must click **Confirm trade** below, or either can cancel.`,
-            `**ملخص التبادل**\n${a} يعرض: **${trade.initiatorOffer}** عملة\n${b} يعرض: **${trade.targetOffer}** عملة\n\nيجب على العضوين الضغط على **تأكيد التبادل** بالأسفل، ويمكن لأي منهما الإلغاء.`);
-
-          const confirmRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId(`trade_confirm_${trade.id}`)
-              .setLabel(TT('Confirm trade', 'تأكيد التبادل'))
-              .setStyle(ButtonStyle.Success),
-            new ButtonBuilder()
-              .setCustomId(`trade_cancel_${trade.id}`)
-              .setLabel(TT('Cancel trade', 'إلغاء التبادل'))
-              .setStyle(ButtonStyle.Danger)
-          );
-
-          await originalMsg.edit({ content: tradeSummary, components: [confirmRow], allowedMentions: { parse: [] } });
-        }
-
-        await interaction.reply({ content: T('✅ Your offer is in. Both members must now click "Confirm trade".', '✅ تم تسجيل عرضك. يجب على العضوين الآن الضغط على "تأكيد التبادل".'), flags: 64 });
-        return;
-      }
-
       // --- Buy Role Modal ---
       if (interaction.customId === 'buyRoleModal') {
         const userId = interaction.user.id;
+        await interaction.deferReply({ flags: 64 });     // making a role takes several Discord calls: answer first
 
         if (processingBuyRole.has(userId)) {
-          await interaction.reply({ content: T('❌ Your role is already being created. Please wait.', '❌ رتبتك قيد الإنشاء بالفعل. انتظر قليلًا.'), flags: 64 });
+          await interaction.editReply({ content: T('❌ Your role is already being created. Please wait.', '❌ رتبتك قيد الإنشاء بالفعل. انتظر قليلًا.') });
           return;
         }
 
@@ -438,7 +263,7 @@ module.exports = {
           if (colorHex && colorHex.trim() !== '') {
             const hexRegex = /^#([0-9A-Fa-f]{6})$/;
             if (!hexRegex.test(colorHex)) {
-              await interaction.reply({ content: T('❌ Invalid colour. Use #RRGGBB (for example #FF0000).', '❌ لون غير صحيح. استخدم الصيغة #RRGGBB (مثل #FF0000).'), flags: 64 });
+              await interaction.editReply({ content: T('❌ Invalid colour. Use #RRGGBB (for example #FF0000).', '❌ لون غير صحيح. استخدم الصيغة #RRGGBB (مثل #FF0000).') });
               return;
             }
           } else {
@@ -453,7 +278,7 @@ module.exports = {
           });
 
           if (existingRole) {
-            await interaction.reply({ content: T('❌ You already own a custom role. Use /myrole to manage it.', '❌ لديك رتبة خاصة بالفعل. استخدم /myrole لإدارتها.'), flags: 64 });
+            await interaction.editReply({ content: T('❌ You already own a custom role. Use /myrole to manage it.', '❌ لديك رتبة خاصة بالفعل. استخدم /myrole لإدارتها.') });
             return;
           }
 
@@ -461,21 +286,21 @@ module.exports = {
           const balance = await getBalance(userId);
 
           if (!isAdmin && balance < ROLE_PRICE) {
-            await interaction.reply({ content: T(`❌ You need ${ROLE_PRICE} coins. You have ${balance}.`, `❌ تحتاج ${ROLE_PRICE} عملة، ولديك ${balance}.`), flags: 64 });
+            await interaction.editReply({ content: T(`❌ You need ${ROLE_PRICE} coins. You have ${balance}.`, `❌ تحتاج ${ROLE_PRICE} عملة، ولديك ${balance}.`) });
             return;
           }
 
           const result = await createCustomRole(interaction, roleName, attachment, colorHex, isAdmin);
 
           if (result.success) {
-            await interaction.reply({ content: T(`✅ Role **${result.role.name}** created!`, `✅ تم إنشاء الرتبة **${result.role.name}**!`), flags: 64 });
+            await interaction.editReply({ content: T(`✅ Role **${result.role.name}** created!`, `✅ تم إنشاء الرتبة **${result.role.name}**!`) });
           } else {
-            await interaction.reply({ content: result.message, flags: 64 });
+            await interaction.editReply({ content: result.message });
           }
         } catch (error) {
           console.error('Error in buyRoleModal:', error);
           try {
-            await interaction.reply({ content: T('❌ Something went wrong. Please try again.', '❌ حدث خطأ غير متوقع. حاول مرة أخرى.'), flags: 64 });
+            await interaction.editReply({ content: T('❌ Something went wrong. Please try again.', '❌ حدث خطأ غير متوقع. حاول مرة أخرى.') });
           } catch (replyError) {
             console.error('Could not reply to modal:', replyError);
           }

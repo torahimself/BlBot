@@ -4,7 +4,7 @@
 import math, random, os
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'roulette')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'assests', 'roulette')
 os.makedirs(OUT, exist_ok=True)
 S = 720          # hi-res wheel
 V = 240          # output size

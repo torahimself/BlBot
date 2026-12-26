@@ -4,6 +4,7 @@ process.env.BL_ECONOMY_DB = ':memory:';
 const path = require('path'); const root = path.join(__dirname, '..');
 const db = require(path.join(root, 'utils/economy/database.js'));
 const dbx = require(path.join(root, 'utils/economy/engine/dbx.js'));
+require(path.join(root, 'utils/economy/engine/quests.js')).onGame = async () => {};   // the daily quest's coins are not part of this test
 const { getBalance } = require(path.join(root, 'utils/economy/shopManager.js'));
 const cfg = require(path.join(root, 'utils/games/config.js'));
 const games = require(path.join(root, 'utils/games/index.js'));

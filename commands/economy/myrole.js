@@ -4,14 +4,12 @@ const i18n = require('../../utils/i18n.js');
 const allowedChannels = require('../../utils/cmdChannel.js').IDS;
 
 module.exports = {
+    onlyIn: allowedChannels,
     data: new SlashCommandBuilder()
         .setName('myrole')
         .setDescription('View your custom role info'),
     async execute(interaction) {
         const lang = i18n.of(interaction), T = i18n.T(lang);
-        if (!allowedChannels.includes(interaction.channelId)) {
-            return interaction.editReply(i18n.onlyIn(lang, allowedChannels));
-        }
         const userId = interaction.user.id;
         db.get('SELECT roleId, purchaseDate, expirationDate FROM purchased_roles WHERE ownerId = ?', [userId], async (err, row) => {
             if (err || !row) {

@@ -33,13 +33,15 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
     const s = card.resolveText('<@5> in <#6> [docs](https://a.b) </help:1>', { resolve: { user: () => 'Dana', channel: () => 'games' } });
     assert(/@Dana/.test(s) && /games/.test(s) && !/#/.test(s) && /docs/.test(s) && !/https/.test(s) && /`\/help`/.test(s), s);
   });
-  await t('decorated channel and member names are drawn plain, and channel links are not repeated as text', async () => {
+  await t('decorated channel and member names are drawn plain; corrections and channel links stay text', async () => {
     assert.strictEqual(pr.cleanName('🎲。cas・shop'), 'cas shop');
     assert.strictEqual(pr.cleanName('🎲。casino'), 'casino');
     assert.strictEqual(pr.cleanName('𝓜𝓮𝓻𝓾 ✨'), 'Meru');
     assert.strictEqual(pr.cleanName('✨✨'), null);
-    const out = await pr.convert(fakeInteraction(), { content: '❌ Only in <#1> or <#2>.' }, false);
-    assert.strictEqual(out.content, undefined);
+    for (const content of ['❌ Only in <#1> or <#2>.', '⏰ Wait 3 hours.']) {        // corrections and channel links stay text
+      const out = await pr.convert(fakeInteraction(), { content }, false);
+      assert.strictEqual(out.content, content); assert(!out.files);
+    }
   });
   await t('a text reply turns into a picture and keeps its pings as text', async () => {
     const out = await pr.convert(fakeInteraction(), { content: '🤝 <@1> wants to trade with <@2>.' }, false);
@@ -68,7 +70,7 @@ const fakeInteraction = () => ({ user: { id: '1' }, guild: null, client: { users
     const mk = (id) => Object.assign(Object.create(BaseGuildTextChannel.prototype), { id, guild: null, client: { users: { cache: new Map() }, channels: { cache: new Map() } }, messages: { cache: new Map() } });
     await mk('game').send({ embeds: [{ title: 'Round 1', description: 'What is 2 + 2?' }] });
     await mk('other').send({ embeds: [{ title: 'Log' }] });
-    await mk('other').send({ content: '🎮 Games only work in <#1>', pictures: true, allowedMentions: { parse: [] } });
+    await mk('other').send({ content: '🎮 Pick a game', pictures: true, allowedMentions: { parse: [] } });
     assert(!got[0].files && got[0].embeds.length === 1, 'game channel → plain text');
     assert(!got[1].files && got[1].embeds.length === 1, 'other channel untouched');
     assert(got[2].files && !('pictures' in got[2]) && !got[2].content, 'forced picture, no ping line');

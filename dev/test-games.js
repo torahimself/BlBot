@@ -317,7 +317,7 @@ async function playCoinflip(w, bet, rnd) {
       const w = world(); await reset('A', 'B'); gameManager.games.clear();
       const g = gameManager.createGame('rr', 'A', bet);
       g.players = ['A', 'B']; g.allPlayers = ['A', 'B']; g.channelId = CH;
-      for (const u of ['A', 'B']) await dbx.run('UPDATE users SET balance = balance - ? WHERE userId = ?', [bet, u]);
+      await require(path.join(root, 'utils/economy/stakes.js')).takeStakes(['A', 'B'], bet, gameManager.ledgerOf(g));
       await gameManager.refundGame(g, w.client, 'boom');
       await gameManager.refundGame(g, w.client, 'boom');          // second call is a no-op
       assert.strictEqual(await bal('A'), 10000); assert.strictEqual(await bal('B'), 10000);

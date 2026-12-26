@@ -2,6 +2,7 @@ const { getBalance } = require('../../economy/shopManager.js');
 const { isBet, soloBet } = require('../../economy/stakes.js');
 
 const i18n = require('../../i18n.js');
+const { credit } = require('../credit.js');
 const GAME_CHANNELS = require('../../gameChannels.js');
 const allowedChannels = GAME_CHANNELS.IDS;
 
@@ -20,9 +21,11 @@ module.exports = {
     const roll = Math.floor(Math.random() * 4) + 1;
     const isWin = guess === roll;
 
+    const finished = () => credit({ ids: [userId], winners: isWin ? [userId] : [], lang, client: interaction.client });
+
     if (!isBet(bet)) {
       return interaction.editReply(T(`🎲 The number was **${roll}**. You guessed **${guess}** — ${isWin ? 'you won! 🎉' : 'better luck next time.'}\n*(Free game — no coins at stake.)*`,
-        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — ${isWin ? 'فزت! 🎉' : 'حظًا أوفر المرة القادمة.'}\n*(لعبة مجانية — بدون عملات.)*`));
+        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — ${isWin ? 'فزت! 🎉' : 'حظًا أوفر المرة القادمة.'}\n*(لعبة مجانية — بدون عملات.)*`) + await finished());
     }
 
     // Win pays 3× profit (stake back + 3× bet). The weekly limit may refuse the bet or trim the win.
@@ -32,10 +35,10 @@ module.exports = {
     if (isWin) {
       const won = (res.nets[userId] || 0);
       await interaction.editReply(T(`🎲 The number was **${roll}**. You guessed **${guess}** — you won **${won}** coins!${res.note}\nBalance: ${newBalance} coins.`,
-        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — ربحت **${won}** عملة!${res.note}\nرصيدك: ${newBalance} عملة.`));
+        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — ربحت **${won}** عملة!${res.note}\nرصيدك: ${newBalance} عملة.`) + await finished());
     } else {
       await interaction.editReply(T(`🎲 The number was **${roll}**. You guessed **${guess}** — you lost **${bet}** coins.\nBalance: ${newBalance} coins.`,
-        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — خسرت **${bet}** عملة.\nرصيدك: ${newBalance} عملة.`));
+        `🎲 الرقم كان **${roll}**. خمّنت **${guess}** — خسرت **${bet}** عملة.\nرصيدك: ${newBalance} عملة.`) + await finished());
     }
   },
 };

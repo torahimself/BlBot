@@ -16,10 +16,10 @@ const _set = (arr) => { ids = new Set(arr.map(String)); };
 
 // Staff tools. A blocked member who is staff can still use these (their own permission checks still apply).
 const STAFF_COMMANDS = new Set([
-  'warn', 'jail', 'jailp', 'unjail', 'userhistory', 'jailhistory', 'givecoins', 'removecoins',
-  'econdebug', 'debugroleexpiry', 'counter-status', 'rotation-status', 'embed',
+  'warn', 'jail', 'unjail', 'userhistory', 'jailhistory', 'givecoins', 'removecoins',
+  'econdebug', 'counter-status', 'rotation-status', 'embed', 'xaccounts', 'eventstart',
 ]);
-const STAFF_PREFIXES = ['warnhist_', 'emb:'];
+const STAFF_PREFIXES = ['warnhist_', 'jailhist:', 'emb:'];
 
 const NOTICE = '🚫 You don\'t have access to this bot.\nليس لديك صلاحية استخدام هذا البوت.';
 function notice(client, userId) {

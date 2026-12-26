@@ -1,14 +1,15 @@
 'use strict';
 
 // Link embedder: when a member with EMBED_ROLE_ID posts an X/Twitter, TikTok
-// or Instagram Reel link, the bot reposts it so it plays right in Discord:
+// Instagram Reel or YouTube Shorts link, the bot reposts it so it plays right in Discord:
 //   • X posts      → a full post card (avatar, text, photos/videos, stats)
-//   • TikTok/Reels → the video uploaded as a file
+//   • TikTok/Reels/Shorts → the video uploaded as a file
 //   • TikTok photo slideshows → a video of the photos sliding left, with the sound
 //                    (or the photos as a gallery if ffmpeg isn't available)
 // The member's own words and @mentions are kept, mentioned people get pinged,
 // and replies stay replies. The original message is only deleted once the
-// repost is ready, so nothing is lost when a download fails.
+// repost is ready, so nothing is lost when a download fails. Pictures and files the member
+// attached themselves are sent along with the repost.
 
 const fs   = require('fs');
 const path = require('path');
@@ -33,6 +34,7 @@ const PATTERNS = [
   { platform: 'twitter',   re: new RegExp(`https?:\\/\\/(?:www\\.|mobile\\.)?(?:twitter|x)\\.com\\/(?:[\\w]+|i(?:\\/web)?)\\/status(?:es)?\\/\\d+${URL_CHARS.replace('+', '*')}`, 'gi') },
   { platform: 'tiktok',    re: new RegExp(`https?:\\/\\/(?:(?:vm|vt)\\.tiktok\\.com\\/\\w+|(?:(?:www|m)\\.)?tiktok\\.com\\/(?:@[\\w.-]+\\/(?:video|photo)\\/\\d+|t\\/\\w+))${URL_CHARS.replace('+', '*')}`, 'gi') },
   { platform: 'instagram', re: new RegExp(`https?:\\/\\/(?:www\\.)?instagram\\.com\\/(?:[\\w.]+\\/)?(?:p|reel|reels|tv)\\/${URL_CHARS}`, 'gi') },
+  { platform: 'youtube',   re: new RegExp(`https?:\\/\\/(?:(?:www|m)\\.)?youtube\\.com\\/shorts\\/[\\w-]{11}${URL_CHARS.replace('+', '*')}`, 'gi') },
 ];
 
 // Returns [{ url, platform, start, end, spoiler }] in message order.
@@ -104,6 +106,8 @@ function execYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
     '--no-simulate', '--dump-json',   // also print the post's info (uploader, caption, likes)
     '--quiet', '--no-warnings', '--no-progress',
     '--socket-timeout', '20',
+    // YouTube: its player needs a JavaScript engine (this bot's own Node), and 720p h264 plays everywhere and stays small.
+    ...(/youtube\.com\//i.test(url) ? ['--js-runtimes', `node:${process.execPath}`, '-S', 'res:720,vcodec:h264'] : []),
   ];
   const pythons = workingPython ? [workingPython] : ['python3', '/usr/bin/python3', 'python'];
   return new Promise((resolve, reject) => {
@@ -361,7 +365,7 @@ async function prepare(det, guild, tmp, cleanups) {
   }
   const label = TEXT.platform[det.platform];
   const by = result.info && result.info.uploader ? ` · @${result.info.uploader}` : '';
-  const source = `-# ${det.platform === 'tiktok' ? '🎵' : '📸'} [${label}${by}](<${cleanLink(det.url)}>)`;
+  const source = `-# ${{ tiktok: '🎵', youtube: '▶️' }[det.platform] || '📸'} [${label}${by}](<${cleanLink(det.url)}>)`;
   const sp = det.spoiler ? 'SPOILER_' : '';
 
   if (result.kind === 'video') {
@@ -420,6 +424,21 @@ function captionFor(message, dets) {
     .trim();
 }
 
+// The member's own attached files, copied before the message is deleted (its links stop working with it).
+// → { files } or null when they can't be sent again: then the original message stays.
+async function ownFiles(message, maxBytes, tmp) {
+  const list = message.attachments ? [...message.attachments.values()] : [];
+  if (!list.length) return { files: [] };
+  if (list.reduce((n, a) => n + (a.size || 0), 0) > maxBytes - MESSAGE_ROOM) return null;
+  const files = [];
+  for (const a of list) {
+    const p = media.tmpPath((path.extname(a.name || '').slice(1).match(/^\w{1,8}$/) || ['bin'])[0]); tmp.push(p);
+    try { await downloadFile(a.url, p, { maxBytes }); } catch (err) { console.warn(`[LinkEmbed] could not copy an attachment: ${err.message}`); return null; }
+    files.push(new AttachmentBuilder(p, { name: a.name || path.basename(p), ...(a.description ? { description: a.description } : {}) }));
+  }
+  return { files };
+}
+
 // ── Main handler ──────────────────────────────────────────────────────────────
 async function handleLinkEmbed(message) {
   cookieAlert.setClient(message.client);
@@ -460,8 +479,11 @@ async function handleLinkEmbed(message) {
       return false;
     }
 
+    const own = await ownFiles(message, media.uploadLimit(message.guild), tmp);
     try {
-      await message.delete();
+      // Attachments that can't be sent again keep the original in place; only its link previews go.
+      if (own) await message.delete();
+      else if (typeof message.suppressEmbeds === 'function') await message.suppressEmbeds(true).catch(() => {});
     } catch (err) {
       if (err.code !== 10008) { // 10008 = already deleted
         console.error(`[LinkEmbed] Delete failed (${err.code}): ${err.message}`);
@@ -469,9 +491,9 @@ async function handleLinkEmbed(message) {
       }
     }
 
-    const caption = captionFor(message, ready.map((r) => r.det));
+    const caption = !own ? '' : captionFor(message, ready.map((r) => r.det));
     const prelude = caption ? `${TEXT.sharedBy(message.author.id)} ${caption}` : TEXT.sharedBy(message.author.id);
-    const allowed = mentionsFor(message);
+    const allowed = own ? mentionsFor(message) : { parse: [] };
     const replyTo = message.reference?.messageId;
 
     for (const [i, { det, build }] of ready.entries()) {
@@ -485,6 +507,7 @@ async function handleLinkEmbed(message) {
       };
       try {
         await message.channel.send(opts);
+        if (i === 0 && own && own.files.length) await message.channel.send({ files: own.files, allowedMentions: { parse: [] } });
         for (const next of more) await message.channel.send({ ...next, allowedMentions: { parse: [] } });
         console.log(`[LinkEmbed] ✅ ${det.platform} sent for ${message.author.username}`);
       } catch (err) {
@@ -505,4 +528,4 @@ async function handleLinkEmbed(message) {
 }
 
 module.exports = {
-  cleanLink, handleLinkEmbed, _test: { detectUrls, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi, downloadShortVideo, prepare, runYtDlp } };
+  cleanLink, handleLinkEmbed, _test: { detectUrls, ownFiles, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi, downloadShortVideo, prepare, runYtDlp } };

@@ -20,7 +20,7 @@ cfg.channels = [];
 Object.assign(cfg.typing, { introMs: 5, pauseMs: 5, rounds: 2, minMsPerChar: 0, roundMs: 400 });
 Object.assign(cfg.math, { introMs: 5, pauseMs: 5, rounds: 2, roundMs: 400 });
 Object.assign(cfg.chain, { introMs: 5, turnMs: 300, minTurnMs: 300 });
-cfg.eventCredit.minDurationMs = 1e9;
+
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let mid = 0;
 function mkChannel() {

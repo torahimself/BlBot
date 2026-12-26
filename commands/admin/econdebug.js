@@ -23,6 +23,7 @@ function percentile(sorted, p) {
 
 module.exports = {
   ephemeral: true,
+  pictures: false,
   data: new SlashCommandBuilder()
     .setName('econdebug')
     .setDescription('Economy debugging tools (admin only)')

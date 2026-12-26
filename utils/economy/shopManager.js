@@ -160,6 +160,7 @@ async function addMemberToRole(interaction, roleId, targetUser) {
     return { success: false, message: 'User not found in this server.' };
   }
 
+  await freeLeftMembers(interaction.guild, roleId);
   const memberCount = await getRoleMemberCount(roleId);
   if (memberCount >= 11) {
     return { success: false, message: 'Role already has maximum 10 members (excluding owner).' };
@@ -377,6 +378,22 @@ function getActiveRoleForOwner(ownerId) {
   });
 }
 
+/** Members who left the server give their place in a shared role back (events/guildMemberRemove.js does it as they leave). */
+async function freeLeftMembers(guild, roleId) {
+  const rows = await new Promise((resolve, reject) => {
+    db.all('SELECT userId FROM role_members WHERE roleId = ?', [roleId], (err, r) => (err ? reject(err) : resolve(r)));
+  });
+  for (const { userId } of rows) {
+    if (guild.members.cache.has(userId)) continue;
+    const gone = await guild.members.fetch(userId).then(() => false, (err) => err.code === 10007 || err.code === 10013);   // unknown member / user
+    if (gone) await dbRun('DELETE FROM role_members WHERE roleId = ? AND userId = ?', [roleId, userId]);
+  }
+}
+
+/** The member left: their places in other people's roles are free again. */
+const memberLeft = (userId) => dbRun(
+  'DELETE FROM role_members WHERE userId = ? AND roleId NOT IN (SELECT roleId FROM purchased_roles WHERE ownerId = ?)', [userId, userId]);
+
 function getRoleMemberCount(roleId) {
   return new Promise((resolve, reject) => {
     db.get('SELECT COUNT(*) as count FROM role_members WHERE roleId = ?', [roleId], (err, row) => {
@@ -393,14 +410,17 @@ async function checkExpiredRoles(client, logChannelId) {
       const ar = require('../i18n.js').of(row.ownerId) === 'ar';
       const timeLeft = row.expirationDate - now;
       if (timeLeft <= 0) {
-        let role = null;
+        let role = null, unsure = !client.guilds.cache.size;
         for (const guild of client.guilds.cache.values()) {
           // not cached yet (e.g. right after a restart) → ask Discord, so the role is really deleted
-          role = guild.roles.cache.get(row.roleId) || await guild.roles.fetch(row.roleId).catch(() => null);
+          role = guild.roles.cache.get(row.roleId) || await guild.roles.fetch(row.roleId).catch((e) => { if (e.code !== 10011) unsure = true; return null; });
           if (role) break;
         }
+        // Discord didn't answer, or refused the delete: keep the record, so the next check (every 6 hours) tries again.
+        if (!role && unsure) continue;
         if (role) {
-          await role.delete().catch(console.error);
+          const deleted = await role.delete().then(() => true, (e) => e.code === 10011 || void console.error(`[Shop] could not delete expired role ${row.roleId}, trying again later:`, e.message));
+          if (!deleted) continue;
           const owner = await client.users.fetch(row.ownerId).catch(() => null);
           if (owner) owner.send(ar ? `انتهت مدة رتبتك الخاصة **${role.name}** وتم حذفها.` : `Your custom role **${role.name}** has expired and been deleted.`).catch(() => {});
         }
@@ -438,7 +458,7 @@ module.exports = {
   purchaseRole, createCustomRole,
   getBalance, updateBalance, spendCoins,
   addMemberToRole, removeMemberFromRole,
-  editRole, extendRole, checkExpiredRoles, getActiveRoleForOwner,
+  memberLeft, editRole, extendRole, checkExpiredRoles, getActiveRoleForOwner,
   setRoleColorStyle, roleColorStyle, guildHasEnhancedColors, intToHex,
   ROLE_PRICE, ADD_MEMBER_PRICE, ROLE_DURATION_MS
 };

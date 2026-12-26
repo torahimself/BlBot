@@ -12,8 +12,8 @@
 //           least `qualifyAt` points then receives the rewards of EVERY tier
 //           reached (cumulative) — including someone who only got to 50 points
 //           on the last day. Each member is paid exactly once (claim guard).
-// ENDING    The event stops counting by itself at its end time; the developer
-//           is messaged with the results.
+// ENDING    The event stops counting by itself at its end time; config.ownerUserId
+//           gets one DM with the results.
 
 const settings = require('./settings');
 const dbx = require('./dbx');
@@ -113,22 +113,29 @@ async function recordGames(userIds, now = Date.now(), credited = null, client = 
   return n;
 }
 
+/**
+ * A hand-started event whose start time is missing from data/event_start.json (file lost or damaged) gets it back
+ * from the database, so the event carries on as if nothing happened. Called when the bot starts.
+ */
+async function restoreStart(ev = current()) {
+  if (!ev || !isManual(ev) || startKnown(ev)) return false;
+  const eventStart = require('./eventStart');
+  const row = await dbx.get('SELECT startAt FROM event_state WHERE eventId = ?', [ev.id]);
+  if (!row || !(row.startAt > 0) || row.startAt >= eventStart.NOT_STARTED) return false;
+  eventStart.set(ev.id, row.startAt);
+  console.warn(`[Event] ${ev.id}: the saved start time was missing, taken back from the database (${new Date(row.startAt).toISOString()}).`);
+  return true;
+}
+
 async function getState(ev) {
+  await restoreStart(ev);
   const { startAt, endAt } = window(ev);
 
-  // If settings.js moved this event's schedule (same eventId, new startAt),
-  // treat it as a fresh run: wipe everyone's candy/points/claims for this
-  // event so the new window starts at zero. This only fires once — after the
-  // row below is updated to the new startAt, nothing differs on the next call.
+  // Points are never wiped, even when the start time changes: a lost data/event_start.json
+  // must not cost anyone their progress. For a fresh run, give the event a new id.
   const prev = await dbx.get('SELECT startAt FROM event_state WHERE eventId = ?', [ev.id]);
-  if (prev && prev.startAt !== startAt) {
-    await dbx.run('DELETE FROM event_points WHERE eventId = ?', [ev.id]);
-    // event_game_days is created lazily (on the first finished game), so it
-    // may not exist yet on a fresh database — ensure it exists before touching it.
-    await ensureGameDaysTable();
-    await dbx.run('DELETE FROM event_game_days WHERE eventId = ?', [ev.id]);
-    await dbx.run('DELETE FROM event_rewards WHERE eventId = ?', [ev.id]);
-    await dbx.run('UPDATE event_state SET firstTo100UserId = NULL WHERE eventId = ?', [ev.id]);
+  if (prev && prev.startAt !== startAt && startKnown(ev) && prev.startAt < require('./eventStart').NOT_STARTED) {
+    console.warn(`[Event] ${ev.id}: the start time changed from ${new Date(prev.startAt).toISOString()} to ${new Date(startAt).toISOString()}. Everyone's points are kept.`);
   }
 
   await dbx.run(
@@ -376,21 +383,25 @@ async function announce(client, ev, result) {
     if (ch && ch.isTextBased()) await ch.send(summaryText).catch(() => {});
   }
 
-  // Ping the owner directly too, so they know to have the event switched off.
-  await notify.dm(client, settings.devUserId,
-    `${ev.emoji} **${ev.name} has ended.** Rewards have been paid automatically.\n` +
-    `Community total: **${Math.floor(result.total).toLocaleString('en-US')}** ${u.emoji} from **${result.participants.toLocaleString('en-US')}** members · tiers reached: ${result.tiers.length ? result.tiers.join(', ') : 'none'}.\n\n` +
-    `👉 Next step: ask Claude to switch the event off (it'll show you the change and wait for your OK before pushing).`
-  ).catch(() => {});
-
-  await notify.notifyDeveloper(client,
-    `${summaryText}\n\n` +
-    `🛠️ **The event has ended and every reward has been paid.**\n` +
-    `You can now remove the event from GitHub:\n` +
-    `• delete \`commands/economy/event.js\` (removes /event)\n` +
-    `• in \`utils/economy/engine/settings.js\` set \`events.current\` to \`null\` (or delete the \`${ev.id}\` block)\n` +
-    `Then re-register the slash commands and restart.\n` +
-    `✅ This is safe: coins, potions and titles already given are stored in the database, and the titles are described in \`eventTitles\`, so nothing members earned is touched.`);
+  // One private message to the owner: the results, and the shop's sales when it closed with the event.
+  const staff = require('../../staffText.js');
+  const num = (n) => Math.floor(n).toLocaleString('en-US');
+  const seasonal = require('../seasonalShop.js');
+  const shop = seasonal.current();
+  const sold = shop && seasonal.followsEvent(shop, ev.id) ? await seasonal.sales(shop) : null;
+  const sent = await notify.dm(client, require('../../../config.js').ownerUserId, { embeds: [staff.card({
+    title: `${ev.emoji} ${ev.name} has ended`,
+    color: ev.color || staff.COLORS.orange,
+    lines: [
+      ['Took part', `${num(result.participants)} members`],
+      ['Collected', `${num(result.total)} ${u.emoji} ${u.name}`],
+      ...ev.tiers.map(t => [t.label, `${result.tiers.includes(t.key) ? '✅ reached' : '❌ not reached'} (${num(t.target)})`]),
+      ['Rewards', result.tiers.length ? `paid to ${num(result.rewarded)} members with ${ev.points.qualifyAt}+ ${u.name}` : 'none, no tier was reached'],
+      ...(sold ? [[shop.name, `closed too. Sold ${num(sold.n)} items to ${num(sold.buyers)} members for ${num(sold.coins)} coins`]] : []),
+    ],
+    footer: 'Nothing to do: it all closed by itself, and what members earned stays theirs.',
+  })] });
+  if (!sent) console.error('[Event] could not DM the results to the owner.');
 }
 
 // Keeps one live progress message up to date (only if progressChannelId is set).
@@ -417,5 +428,5 @@ async function updateProgressMessage(client, now = Date.now()) {
 
 module.exports = {
   isManual, startKnown, current, window, phase, pointsOf, unitOf, maxPoints, progressSql, recordGames, communityAgg, summary, leaderboard, rankOf,
-  finalizeIfDue, updateProgressMessage, getState, checkFirstTo100,
+  restoreStart, finalizeIfDue, updateProgressMessage, getState, checkFirstTo100,
 };
