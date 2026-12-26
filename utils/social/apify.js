@@ -49,7 +49,11 @@ async function fetchPost(url) {
   });
   if (!Array.isArray(json)) throw apiError(status, json);
   const result = json.find((r) => r && !r.error);
-  if (!result) throw new Error(`Apify could not read the post (${(json[0] && (json[0].errorDescription || json[0].error)) || 'empty answer'})`);
+  if (!result) {
+    const why = (json[0] && (json[0].errorDescription || json[0].error)) || 'empty answer';
+    // Age-restricted posts are only shown to a logged-in adult account, which Apify doesn't have.
+    throw Object.assign(new Error(`Apify could not read the post (${why})`), { ageRestricted: /age.restricted/i.test(why) });
+  }
   const post = parsePost(result);
   if (!post.items.length) throw new Error('Apify returned no photo or video');
   return post;

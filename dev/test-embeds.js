@@ -402,6 +402,33 @@ for (const [what, status, error, alerts] of [
     assert(/may have more photos/.test(textOf(pages[0])));
   }));
 }
+const ageError = { status: 201, json: [{ error: 'restricted_page', errorDescription: 'Restricted access, only partial data available. Reason: This content is age-restricted based on your age or account settings.' }] };
+async function withCookieFile(fn) {
+  const cookie = path.join(root, 'data/instagram_cookies.txt');
+  const made = !fs.existsSync(cookie);
+  if (made) { fs.mkdirSync(path.dirname(cookie), { recursive: true }); fs.writeFileSync(cookie, '.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tx\n'); }
+  try { await fn(cookie); } finally { if (made) fs.unlinkSync(cookie); }
+}
+t('Apify: an age-restricted post is fetched with the cookies', () => withCookieFile((cookie) => withApify(ageError, async (seen, tmp) => {
+  assert.strictEqual((await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp)).kind, 'photos');
+  assert(seen.cookies.includes(cookie));
+  assert.deepStrictEqual(seen.alerts, []);
+})));
+t('Apify: any other unreadable post (private, deleted) never uses the cookies', () => withCookieFile(() => withApify({ status: 201, json: [{ error: 'not_found', errorDescription: 'Post does not exist' }] }, async (seen, tmp) => {
+  await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp);
+  assert.deepStrictEqual(seen.cookies, []);
+})));
+for (const [why, message, alerts] of [
+  ['the login is gone', 'instagram_cookies.txt: no sessionid cookie (found: mid) | GraphQL without cookies: GraphQL answered 403', ['instagram_age']],
+  ['the login works but the post is gone', 'instagram_cookies.txt media API: media API answered 404 | GraphQL without cookies: GraphQL answered 403', []],
+]) {
+  t(`Apify: age-restricted and ${why} → ${alerts.length ? 'cookie alert' : 'no alert'}`, () => withCookieFile(() => withApify(ageError, async (seen, tmp) => {
+    ig.fetchPost = async () => { throw new Error(message); };
+    const PATH = process.env.PATH; process.env.PATH = '/nonexistent';   // no yt-dlp
+    try { await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp).catch(() => {}); } finally { process.env.PATH = PATH; }
+    assert.deepStrictEqual(seen.alerts, alerts);
+  })));
+}
 t('Apify alerts: one DM to the owner, not repeated while the limit lasts, sent again after it worked', async () => {
   const store = path.join(root, 'data/cookie_alerts.json');
   const before = fs.existsSync(store) ? fs.readFileSync(store) : null;

@@ -13,6 +13,7 @@ const FILE = path.join(__dirname, '../data/cookie_alerts.json');
 const NAMES = {
   x: { label: 'X / Twitter', file: 'data/twitter_cookies.txt', site: 'x.com', breaks: 'The Twitter tracker stops posting until this is fixed.' },
   instagram: { label: 'Instagram', file: 'data/instagram_cookies.txt', site: 'instagram.com', breaks: 'Instagram photo posts fall back to a plain preview link until this is fixed.' },
+  instagram_age: { label: 'Instagram', file: 'data/instagram_cookies.txt', site: 'instagram.com', breaks: 'Only age-restricted Instagram posts are affected: they fall back to a plain preview link until this is fixed.' },
   // Instagram through Apify (utils/social/apify.js): not cookies, but the same person has to act.
   apify_limit: {
     label: 'Apify limit', repeatMs: 7 * 24 * 60 * 60 * 1000,

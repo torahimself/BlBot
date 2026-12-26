@@ -76,8 +76,8 @@ const IG_COOKIES_FILES = [
   path.join(__dirname, '../data/instagram_cookies_2.txt'),
 ];
 let igTurn = 0;
-// With Apify set up the owner's Instagram login is never used, not even as a backup.
-function igCookieFiles() { return apify.enabled() ? [] : IG_COOKIES_FILES.filter((f) => fs.existsSync(f)); } // re-checked each time: no restart needed after uploading
+// With Apify set up the owner's Instagram login is only used for age-restricted posts, which nobody can see without one.
+function igCookieFiles(ageRestricted = false) { return apify.enabled() && !ageRestricted ? [] : IG_COOKIES_FILES.filter((f) => fs.existsSync(f)); } // re-checked each time: no restart needed after uploading
 
 let workingPython = null;
 // yt-dlp saves its cookies back over the file it was given, and drops the login when Instagram refuses it.
@@ -225,25 +225,25 @@ async function downloadPost(post, maxBytes, tmp) {
 }
 
 // Instagram post, reel or carousel through Instagram's web API (works for photos too, which yt-dlp can't do).
-async function instagramViaApi(url, maxBytes, tmp) {
-  return downloadPost(await ig.fetchPost(url, igCookieFiles()), maxBytes, tmp);
+async function instagramViaApi(url, maxBytes, tmp, { ageRestricted = false } = {}) {
+  return downloadPost(await ig.fetchPost(url, igCookieFiles(ageRestricted)), maxBytes, tmp);
 }
 
-// The same through Apify, without anyone's login. Returns null when it fails, after telling the owner if
-// it's something only they can fix (monthly limit reached, bad token).
+// The same through Apify, without anyone's login. Returns { result, ageRestricted }; result is null when it fails,
+// after telling the owner if it's something only they can fix (monthly limit reached, bad token).
 async function instagramViaApify(url, maxBytes, tmp) {
   let post;
   try {
     post = await apify.fetchPost(url);
   } catch (err) {
-    console.warn(`[LinkEmbed] apify failed (${String(err.message).slice(0, 300)}) — trying Instagram without a login`);
+    console.warn(`[LinkEmbed] apify failed (${String(err.message).slice(0, 300)}) — trying Instagram ${err.ageRestricted ? 'with the cookies' : 'without a login'}`);
     if (err.kind) cookieAlert.alert(err.kind, err.message);
-    return null;
+    return { result: null, ageRestricted: !!err.ageRestricted };
   }
   cookieAlert.ok('apify_limit'); cookieAlert.ok('apify_token');
-  try { return await downloadPost(post, maxBytes, tmp); } catch (err) {
+  try { return { result: await downloadPost(post, maxBytes, tmp), ageRestricted: false }; } catch (err) {
     console.warn(`[LinkEmbed] apify post could not be downloaded (${err.message}) — trying Instagram without a login`);
-    return null;
+    return { result: null, ageRestricted: false };
   }
 }
 
@@ -258,17 +258,22 @@ async function downloadShortVideo(det, maxBytes, tmp) {
     }
   }
 
+  let ageRestricted = false;
   if (det.platform === 'instagram') {
     if (apify.enabled()) {
       const viaApify = await instagramViaApify(url, maxBytes, tmp);
-      if (viaApify) return viaApify;
+      if (viaApify.result) return viaApify.result;
+      ageRestricted = viaApify.ageRestricted;
     }
-    const viaApi = await instagramViaApi(url, maxBytes, tmp).catch((err) => {
+    const viaApi = await instagramViaApi(url, maxBytes, tmp, { ageRestricted }).catch((err) => {
       console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 1500)}) — trying yt-dlp`);
       // Every cookie file was refused or has no login in it: tell the owner once.
       if (!apify.enabled() && /no sessionid|login_required|answered 40[13]|Missing data\/instagram_cookies/i.test(err.message)) cookieAlert.alert('instagram', String(err.message).slice(0, 300));
+      // Age-restricted: only the login itself counts, since the tries without one always fail here.
+      if (ageRestricted && (!igCookieFiles(true).length || /no sessionid|login_required|media API answered 40[13]/i.test(err.message))) cookieAlert.alert('instagram_age', String(err.message).slice(0, 300));
       return null;
     });
+    if (viaApi && ageRestricted) cookieAlert.ok('instagram_age');
     if (viaApi && !viaApi.partial) cookieAlert.ok('instagram');
     if (viaApi) return viaApi;
   }
@@ -276,8 +281,8 @@ async function downloadShortVideo(det, maxBytes, tmp) {
   const out = media.tmpPath('mp4'); tmp.push(out);
   try {
     let info;
-    if (det.platform === 'instagram' && !apify.enabled()) {
-      const cookies = igCookieFiles();
+    if (det.platform === 'instagram' && (!apify.enabled() || ageRestricted)) {
+      const cookies = igCookieFiles(ageRestricted);
       if (!cookies.length) throw new Error('Missing data/instagram_cookies.txt — upload your Instagram cookies via Pebble File Manager');
       const first = cookies[igTurn++ % cookies.length];
       try {
