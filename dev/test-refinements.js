@@ -151,6 +151,18 @@ const DAY = 86400000;
     for (const gone of ['drop', 'work', 'jailp', 'debugroleexpiry']) assert(!names.has(gone), gone);
     for (const have of ['daily', 'quest', 'trade', 'jail', 'xaccounts']) assert(names.has(have), have);
   });
+  await t('registering: the full list is sent, old server copies go, and a list changed by another copy is sent again', async () => {
+    const { register } = u('utils/registerCommands.js'), jail = u('commands/admin/jail.js').data.toJSON(), old = { name: 'jail', options: [{ type: 3, name: 'duration' }] };
+    const store = { '/applications/9/commands': [], '/applications/9/guilds/g/commands': [old] };
+    const rest = { get: async (r) => store[r], put: async (r, { body }) => (store[r] = JSON.parse(JSON.stringify(body))) };
+    const log = console.log, error = console.error; console.log = console.error = () => {};
+    try {
+      const { check } = await register({ user: { id: '9' }, guilds: { cache: new Map([['g', {}]]) } }, [jail], { rest });
+      assert.deepStrictEqual(store['/applications/9/guilds/g/commands'], []); assert.strictEqual(await check(), false);
+      store['/applications/9/commands'] = [old]; assert.strictEqual(await check(), true);
+      assert(store['/applications/9/commands'][0].options.some((o) => o.name === 'identification')); assert.strictEqual(await check(), false);
+    } finally { console.log = log; console.error = error; }
+  });
   console.log(`\n${failed ? '❌' : '✅'}  ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

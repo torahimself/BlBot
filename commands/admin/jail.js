@@ -23,7 +23,7 @@ module.exports = {
         const targetUser = interaction.options.getUser('user');
         const reason = interaction.options.getString('reason').trim() || 'none';
         const identification = interaction.options.getBoolean('identification') === true;
-        const timeInput = interaction.options.getString('time');
+        const timeInput = interaction.options.getString('time') || interaction.options.getString('duration');   // 'duration': the option's old name, still sent by an old copy of the command
         const evidence = interaction.options.getAttachment('evidence');
 
         if (targetUser.id === interaction.client.user.id) return interaction.editReply(staff.fail('I cannot jail myself.'));

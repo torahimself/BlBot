@@ -1,4 +1,3 @@
-const { REST, Routes } = require('discord.js');
 const config = require('../config.js');
 const commandHandler = require('../handlers/commandHandler');
 const rotationSystem = require('../utils/rotationSystem');
@@ -14,15 +13,13 @@ module.exports = {
   async execute(client) {
     console.log(`✅ Bot logged in as ${client.user.tag}`);
 
-    // Register slash commands globally
+    // Register slash commands globally (and remove old copies)
     try {
-      const rest = new REST({ version: '10' }).setToken(config.botToken);
       const commands = commandHandler.getCommands();
       console.log(`📋 Commands to register:`, commands.map(cmd => cmd.name));
 
       if (commands.length) {
-        const data = await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
-        console.log(`✅ Successfully registered ${data.length} commands`);
+        await require('../utils/registerCommands.js').register(client, commands, { token: config.botToken });
       }
     } catch (error) {
       console.error('❌ Could not register commands:', error);
