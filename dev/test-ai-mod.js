@@ -57,7 +57,8 @@ const SOURCE = '1562287532820009021';
   });
   await t('asks for the +18 rooms', () => {
     for (const s of ['وين المحتوى', 'كيف افتح +18', 'وين رومات الفساد', 'where is the nsfw', 'ابي نودز']) assert.ok(words.clearlyWantsAdult(s) && words.maybeLost(s), s);
-    for (const s of ['هلا والله', 'صباح الخير', 'ههههه']) assert.ok(!words.maybeLost(s), s);
+    for (const s of ['كيف ادخل؟', 'ما اقدر اشوفه', 'وين القاها', 'how do i get in']) assert.ok(words.maybeLost(s), s);
+    for (const s of ['هلا والله', 'صباح الخير', 'ههههه', 'كيف حالك؟', 'انا في البيت', 'ليش كذا', 'what do you want?']) assert.ok(!words.maybeLost(s), s);
   });
   await t('source words and links', () => {
     for (const s of ['سورس؟', 'ابي المصدر', 'sauce pls', 'وش اسم المانهوا', 'https://x.com/a']) assert.ok(words.looksLikeSource(s), s);
@@ -96,9 +97,15 @@ const SOURCE = '1562287532820009021';
   console.log('Media');
   await t('finds files, GIFs, videos, stickers, previews, forwards; only from Discord', () => {
     const m = msg(room('1'), '', { files: [pic(), pic('b.gif', 'image/gif'), pic('c.mp4', 'video/mp4'), pic('d.pdf', 'application/pdf')], embeds: [{ thumbnail: { proxyURL: 'https://images-ext-1.discordapp.net/external/t.png' }, video: { proxyURL: 'https://images-ext-1.discordapp.net/external/v.mp4' } }, { image: { proxyURL: 'https://evil.com/x.png' } }] });
-    m.stickers = new Collection([['s', { format: 1, url: 'https://media.discordapp.net/stickers/1.png' }], ['l', { format: 3, url: 'https://cdn.discordapp.com/stickers/2.json' }]]);
+    m.stickers = new Collection([['s', { format: 1, url: 'https://media.discordapp.net/stickers/1.png' }], ['l', { format: 3, url: 'https://cdn.discordapp.com/stickers/2.json' }], ['ap', { format: 2, url: 'https://cdn.discordapp.com/stickers/3.png' }], ['g', { format: 4, url: 'https://media.discordapp.net/stickers/4.gif' }]]);
     m.messageSnapshots = new Collection([['f', { attachments: new Collection([['0', pic('fw.jpg', 'image/jpeg')]]), embeds: [] }]]);
-    assert.deepStrictEqual(mod.mediaOf(m).map((i) => i.kind + ':' + i.url.split('/').pop().split('?')[0]), ['image:a.png', 'video:b.gif', 'video:c.mp4', 'image:1.png', 'video:v.mp4', 'image:fw.jpg']);
+    assert.deepStrictEqual(mod.mediaOf(m).map((i) => i.kind + ':' + i.url.split('/').pop().split('?')[0]), ['image:a.png', 'video:b.gif', 'video:c.mp4', 'image:1.png', 'video:3.png', 'video:4.gif', 'video:v.mp4', 'image:fw.jpg']);
+  });
+  await t('a picture that turns out to move is noticed; unreadable formats have a JPEG copy from Discord', () => {
+    const { animation } = u('utils/aiMod/animation.js'), b = (s) => Buffer.from(s, 'latin1'), png = '\x89PNG\r\n\x1a\n';
+    assert.deepStrictEqual([b('GIF89a....'), b(png + '..acTL..IDAT'), b(png + '..IDAT..acTL'), b('RIFF....WEBPVP8X....\x02...'), b('RIFF....WEBPVP8X....\x10...'), b('\xff\xd8\xff\xe0'), b('')].map(animation), ['ffmpeg', 'ffmpeg', null, 'webp', null, null, null]);
+    const [i] = mod.mediaOf(msg(room('1'), '', { files: [pic('a.heic', 'image/heic')] })); assert.ok(i.kind === 'image' && /^https:\/\/media\.discordapp\.net\/.*format=jpeg/.test(i.still));
+    const [e] = mod.mediaOf(msg(room('1'), '', { embeds: [{ thumbnail: { proxyURL: 'https://images-ext-1.discordapp.net/external/t.png' } }] })); assert.ok(e.still.startsWith('https://images-ext-1.discordapp.net/'));
   });
   await t('a huge picture is read in a smaller size, with the original as a fallback', () => {
     const [i] = mod.mediaOf(msg(room('1'), '', { files: [{ ...pic(), width: 8000, height: 4000 }] }));
@@ -176,7 +183,7 @@ const SOURCE = '1562287532820009021';
     label('wants_adult_rooms', { minor: true }); const ai2 = msg(room('5'), 'وين المحتوى توني ثالث متوسط', { joinedDays: 0, user: 'u2' }); await mod.onMessage(ai2); assert.ok(!ai2.dms.length && sent.length === 2);
   });
   await t('old members, other questions and staff get nothing', async () => {
-    label('other'); const a = msg(room('5'), 'وين المحتوى', { joinedDays: 30 }), b = msg(room('5'), 'كيف العب؟', { joinedDays: 0 }); await mod.onMessage(a); await mod.onMessage(b);
+    label('other'); const a = msg(room('5'), 'وين المحتوى', { joinedDays: 30 }), b = msg(room('5'), 'كيف ادخل اللعبه؟', { joinedDays: 0 }); await mod.onMessage(a); await mod.onMessage(b);
     assert.ok(!a.dms.length && !b.dms.length); assert.strictEqual(requests.length, 1);
   });
 

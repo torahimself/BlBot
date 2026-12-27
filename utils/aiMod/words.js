@@ -62,8 +62,12 @@ const ASK = /(?<!\p{L})(?:و?وين|فين|كيف|شلون|ازاي|كيفيه|�
 const ADULT = /18|(?<!\p{L})(?:(?:ال)?(?:فساد|محتوي|اباحي|اباحيه|سكس|نودز?|جنس|جنسي|بورن|مقاطع|كبار|بالغين|قذر|منحرف|منحرفين|nsfw|porn|nudes?|sex|smut|hentai|adult|18\+|age\s*-?\s*restricted|content))(?!\p{L})/u;
 const PLACE = /(?<!\p{L})(?:ال|لل|بال)?(?:روم|رومات|قناه|قنوات|شات|شاتات|القسم|مكان|مقفل|مقفله|يفتح|افتح|تفعيل|افعل|channels?|rooms?|unlock|locked|access)(?!\p{L})/u;
 
-/** Worth asking the AI about: a question, or a word about rooms or adult content. Saves the free quota for real questions. */
-const maybeLost = (text) => { const t = normalize(stripMarkup(text)); return /\p{L}{2}/u.test(t) && (ASK.test(t) || ADULT.test(t) || PLACE.test(t)); };
+// "How do I get in", "I can't see it": a question like this may be about the rooms even when it doesn't name them.
+const LOOK = /(?<!\p{L})(?:ا|ن|ت|ي)?(?:دخل|شوف|لقي|لقا|لاقي|حصل|وصل|فتح|طلع|شترك|get in|enter|join|see|find|open)(?:ه|ها|هم|هن|لي)?(?!\p{L})/u;
+
+/** Worth asking the AI about: a word about rooms or adult content, or a question about getting in somewhere. An ordinary
+ *  question is not: the free plan has only a few hundred requests a day. */
+const maybeLost = (text) => { const t = normalize(stripMarkup(text)); return /\p{L}{2}/u.test(t) && (ADULT.test(t) || PLACE.test(t) || (ASK.test(t) && LOOK.test(t))); };
 /** Clear enough to answer without AI: asks, and names adult content. */
 const clearlyWantsAdult = (text) => { const t = normalize(stripMarkup(text)); return ASK.test(t) && ADULT.test(t); };
 

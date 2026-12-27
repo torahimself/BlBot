@@ -76,8 +76,9 @@ async function remove(message, reason) {
 // ─── 1. Media ───────────────────────────────────────────────────────────────
 const HOSTS = /^(?:cdn\.discordapp\.com|media\.discordapp\.net|images-ext-\d+\.discordapp\.net)$/;
 const fromDiscord = (url) => { try { const u = new URL(url); return u.protocol === 'https:' && HOSTS.test(u.hostname); } catch (_) { return false; } };
-const EXT = { image: /\.(?:png|jpe?g|webp|avif|bmp)$/i, video: /\.(?:gif|mp4|mov|webm|mkv|m4v|avi)$/i };
-const asStill = (url) => { try { const u = new URL(url); u.hostname = 'media.discordapp.net'; u.searchParams.set('format', 'jpeg'); return u.toString(); } catch (_) { return null; } };
+const EXT = { image: /\.(?:a?png|jpe?g|jfif|webp|avif|bmp|hei[cf]|tiff?)$/i, video: /\.(?:gif|mp4|mov|webm|mkv|m4v|avi)$/i };
+// Discord's own JPEG copy of a file (a cover for videos, a readable copy for formats like HEIC).
+const asStill = (url) => { try { const u = new URL(url); if (u.hostname === 'cdn.discordapp.com') u.hostname = 'media.discordapp.net'; u.searchParams.set('format', 'jpeg'); return u.toString(); } catch (_) { return null; } };
 
 /** Discord's own smaller copy of a very large picture (opening the original could take hundreds of MB). */
 function smaller(a) {
@@ -102,17 +103,18 @@ function mediaOf(message) {
     else if (type.startsWith('video/') || EXT.video.test(path)) add('video', a.url, asStill(a.proxyURL || a.url), 'video');
     else if (type.startsWith('image/') || EXT.image.test(path)) {
       const small = smaller(a);
-      add('image', small || a.url, null, 'picture');
+      add('image', small || a.url, asStill(a.proxyURL || a.url), 'picture');
       if (small && list.length) list[list.length - 1].full = a.url;
     }
   }
-  for (const s of each(message.stickers)) if (s.format !== StickerFormatType.Lottie) add(s.format === StickerFormatType.GIF ? 'video' : 'image', s.url, s.url, 'sticker');
+  // PNG, animated PNG and GIF stickers. Lottie ones are skipped: they are drawings in code, and the usual ones are Discord's own packs.
+  for (const s of each(message.stickers)) if (s.format !== StickerFormatType.Lottie) add([StickerFormatType.GIF, StickerFormatType.APNG].includes(s.format) ? 'video' : 'image', s.url, s.url, 'sticker');
   for (const e of each(message.embeds)) {
     const still = (e.thumbnail && (e.thumbnail.proxyURL || e.thumbnail.proxy_url)) || null;
     const video = e.video && (e.video.proxyURL || e.video.proxy_url);
     if (video && fromDiscord(video)) add('video', video, still, 'link preview (video)');
-    else if (still) add('image', still, null, 'link preview');
-    if (e.image) add('image', e.image.proxyURL || e.image.proxy_url, null, 'link preview');
+    else if (still) add('image', still, asStill(still), 'link preview');
+    if (e.image) add('image', e.image.proxyURL || e.image.proxy_url, asStill(e.image.proxyURL || e.image.proxy_url), 'link preview');
   }
   // Newer message layout (the bot's own reposts of X and Instagram posts).
   const walk = (c) => {
@@ -121,7 +123,7 @@ function mediaOf(message) {
       const type = String(m.content_type || m.contentType || ''), url = m.proxy_url || m.proxyURL || m.url;
       let name = ''; try { name = new URL(m.url).pathname; } catch (_) { /* attachment:// */ }
       if (type.startsWith('video/') || type === 'image/gif' || EXT.video.test(name)) add('video', url, asStill(url), 'video');
-      else if (type.startsWith('image/') || EXT.image.test(name)) add('image', url, null, 'picture');
+      else if (type.startsWith('image/') || EXT.image.test(name)) add('image', url, asStill(url), 'picture');
     }
     for (const x of [...(j.components || []), j.accessory].filter(Boolean)) walk(x);
   };

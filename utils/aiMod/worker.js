@@ -9,6 +9,7 @@ const { spawn } = require('child_process');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const ort = require('onnxruntime-node');
 const models = require('./models.js');
+const { animation, webpFrames } = require('./animation.js');
 const { decide, needsStyle, needsAge, worst } = require('./decide.js');
 
 const THREADS = Number(process.env.BL_AI_THREADS) || 2;
@@ -160,12 +161,23 @@ async function* framesOf(url, bin, count) {
 
 async function checkItem(item, o) {
   let result = null, frames = 0, sexual = 0;
-  const look = async (buf) => { frames++; const scores = await scorePicture(await loadImage(buf), o.sure); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.sure), scores }); };
+  const look = async (buf) => { const img = await loadImage(buf); frames++; const scores = await scorePicture(img, o.sure); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.sure), scores }); };
+  const lookAll = async (list) => { for await (const f of list) { await look(f); if (result.action === 'delete') break; } };
   const moving = item.kind === 'video'; lastProblem = '';
-  if (moving && o.ffmpeg) {
-    for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }
+  if (moving) { if (o.ffmpeg) await lookAll(videoFrames(item.url, o.ffmpeg, o.frames)); }
+  else {
+    try {
+      const buf = await getBuffer(item.url, o.maxImageBytes).catch((e) => { if (!item.full) throw e; return getBuffer(item.full, o.maxImageBytes); });
+      const how = animation(buf);
+      try {
+        if (how === 'webp') await lookAll(webpFrames(buf, o.frames));
+        else if (how === 'ffmpeg' && o.ffmpeg) await lookAll(videoFrames(item.url, o.ffmpeg, o.frames));
+      } catch (_) { /* the first frame then */ }
+      if (!frames) await look(buf);
+    } catch (e) { if (!item.still) throw e; lastProblem = e.message; }
   }
-  if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes).catch((e) => { if (!item.full) throw e; return getBuffer(item.full, o.maxImageBytes); }));
+  // Nothing readable: Discord's own still copy.
+  if (!frames && item.still) await look(await getBuffer(item.still, o.maxImageBytes));
   if (!frames) throw new Error(`no picture could be read from this ${item.what || item.kind}${lastProblem ? `: ${lastProblem}` : ''}`);
   return { ...result, sexual, frames };
 }
