@@ -21,6 +21,8 @@ module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
     if (await blocklist.gateInteraction(interaction)) return;
+    // ---------- AI moderator: the newcomer's private guide (customId "aimod:guide:<userId>") ----------
+    if (interaction.isButton() && String(interaction.customId).startsWith('aimod:guide:')) return void await require('../utils/aiMod').handleButton(interaction).catch((err) => console.error('[AiMod] button failed:', err.message));
     // ---------- /embed maker (customId "emb:…") — before the picture replies, so its panel shows the real embed ----------
     if ((interaction.isMessageComponent() || interaction.isModalSubmit()) && String(interaction.customId).startsWith('emb:')) {
       await require('../utils/embedMaker/index.js').handle(interaction).catch(async (err) => {

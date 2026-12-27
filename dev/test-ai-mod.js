@@ -1,0 +1,196 @@
+'use strict';
+// node dev/test-ai-mod.js — the AI moderator (utils/aiMod). No internet, no real AI, and no illegal material:
+// what the picture check decides is tested with made-up scores.
+const assert = require('assert'), os = require('os'), path = require('path'), fs = require('fs');
+process.env.BL_AI_MOD_FILE = path.join(os.tmpdir(), `aimod_${process.pid}.json`);
+process.env.GROQ_API_KEY = 'test-key';
+const { Collection, ChannelType } = require('discord.js');
+const u = (p) => require(path.join(__dirname, '..', p));
+const config = u('config.js'), words = u('utils/aiMod/words.js'), ai = u('utils/aiMod/textAi.js'), state = u('utils/aiMod/state.js');
+const { decide, worst, needsAge } = u('utils/aiMod/decide.js'), scanner = u('utils/aiMod/scanner.js'), mod = u('utils/aiMod/index.js');
+const C = config.aiMod; C.text.waitMs = 5; C.media.deleteAutomatically = true;
+
+let passed = 0, failed = 0;
+const t = async (name, fn) => { try { state._reset(); ai._reset(); mod._test.lastPing.clear(); mod._test.done.clear(); sent.length = 0; await fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '\n     ', e.stack.split('\n').slice(0, 4).join('\n      ')); } };
+
+// ── fake Discord ──
+const sent = [];                                    // what staff got
+const staffRoom = { id: C.staffChannelId, isThread: () => false, send: async (p) => { sent.push(p); } };
+const client = { channels: { cache: new Map([[C.staffChannelId, staffRoom]]), fetch: async () => null } };
+const guild = { id: C.serverId };
+const room = (id, o = {}) => ({ id, guild, name: 'room', isThread: () => !!o.thread, parentId: o.parentId || null, deleted: false, messages: { cache: new Collection(), fetch: async () => null }, delete: async function () { this.deleted = true; } });
+let seq = 1000;
+function msg(channel, content, o = {}) {
+  const m = { id: o.id || String(++seq), content, guild, channel, channelId: channel.id, client, url: 'https://discord.com/channels/x', deleted: false, replies: [], dms: [],
+    author: { id: o.user || 'u1', bot: !!o.bot, send: async (p) => { if (o.dmsClosed) throw new Error('closed'); m.dms.push(p); } },
+    member: { joinedTimestamp: Date.now() - (o.joinedDays ?? 400) * 86400000, permissions: { has: () => !!o.admin }, roles: { cache: new Map((o.roles || []).map((r) => [r, 1])) } },
+    attachments: new Collection((o.files || []).map((f, i) => [String(i), f])), embeds: o.embeds || [], reference: o.replyTo ? { messageId: o.replyTo } : null,
+    delete: async () => { if (o.cantDelete) throw new Error('no permission'); m.deleted = true; }, reply: async (p) => { const n = { ...p, delete: async () => { n.deleted = true; } }; m.replies.push(n); return n; } };
+  channel.messages.cache.set(m.id, m);
+  return m;
+}
+// ── fake AI ──
+let requests = [];
+const answer = (fn) => { requests = []; global.fetch = async (url, o) => { const b = JSON.parse(o.body); requests.push(b); const items = JSON.parse(b.messages[1].content).items; const r = fn(items, b); return r.status ? new Response('', { status: r.status, headers: r.headers }) : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ results: r }) } }] })); }; };
+const label = (l, extra = {}) => answer((items) => items.map((i) => ({ id: i.id, label: typeof l === 'function' ? l(i) : l, minor: false, ...extra })));
+const scans = (r) => { const calls = []; scanner.check = async (item) => { calls.push(item); return typeof r === 'function' ? r(item) : r; }; return calls; };
+const pic = (n = 'a.png', type = 'image/png') => ({ name: n, contentType: type, url: `https://cdn.discordapp.com/attachments/1/2/${n}?ex=1`, proxyURL: `https://media.discordapp.net/attachments/1/2/${n}?ex=1` });
+const text = (p) => JSON.stringify(p.embeds[0].toJSON());
+const SOURCE = '1562287532820009021';
+
+(async () => {
+  console.log('Flagged words');
+  await t('found, disguised spellings too', () => {
+    for (const s of ['طفل', 'ابي طفل', 'الطفل', 'للاطفال', 'أطفال', 'طِفْل', 'طـــفـــل', 'طفففففل', 'ط ف ل', 'ط.ف.ل', 'ط-ف_ل', 'ط\u200bف\u200bل', 'طڤل', 'ورعان', 'و ر ع ا ن', 'الورعان', 'ورعااان', 'بزران', 'بـزران', 'بز*ران', 'البزارين', 'wr3an', 'LOLI', 'l o l i', 'لولي', 'شوتا'])
+      assert.ok(words.findFlagged(s, C.words.list), s);
+  });
+  await t('other words are left alone', () => {
+    for (const s of ['ب زر الخلفية', 'متطفل', 'طفيلي', 'تطفلت عليهم', 'ورقة', 'مبزرة', 'lollipop', 'hello', 'خلط فلوس', 'https://x.com/loli', '<:loli:1234567890123456789>', 'مورعنا', 'اضغط فل'])
+      assert.strictEqual(words.findFlagged(s, C.words.list), null, s);
+  });
+  await t('evidence never carries a link', () => assert.ok(!/http|evil/.test(words.evidence('طفل https://evil.com/a.png'))));
+
+  console.log('Under 18, newcomers and sources, without AI');
+  await t('"I am under 18"', () => {
+    for (const s of ['عمري 15', 'عمري ١٦ سنة', 'انا 14 سنه', 'أنا قاصر', "i'm 16", 'im 15 yo', 'I am a minor']) assert.ok(words.saysMinor(s), s);
+    for (const s of ['عمري 18', 'عمري 25', 'انا 15 مره دخلت', "i'm 10 minutes late", 'i am 21', 'عندي 15 صورة']) assert.ok(!words.saysMinor(s), s);
+  });
+  await t('asks for the +18 rooms', () => {
+    for (const s of ['وين المحتوى', 'كيف افتح +18', 'وين رومات الفساد', 'where is the nsfw', 'ابي نودز']) assert.ok(words.clearlyWantsAdult(s) && words.maybeLost(s), s);
+    for (const s of ['هلا والله', 'صباح الخير', 'ههههه']) assert.ok(!words.maybeLost(s), s);
+  });
+  await t('source words and links', () => {
+    for (const s of ['سورس؟', 'ابي المصدر', 'sauce pls', 'وش اسم المانهوا', 'https://x.com/a']) assert.ok(words.looksLikeSource(s), s);
+    assert.ok(!words.looksLikeSource('هلا كيفكم'));
+  });
+
+  console.log('What the picture check decides (made-up scores)');
+  const base = { general: 0, sensitive: 0, questionable: 0, explicit: 0, loli: 0, shota: 0, child: 0, nsfw: 0 };
+  await t('delete, alert, or fine', () => {
+    const d = (s) => decide({ ...base, ...s }).action;
+    assert.strictEqual(d({ explicit: 0.9, loli: 0.8 }), 'delete');
+    assert.strictEqual(d({ sensitive: 0.7, shota: 0.7 }), 'delete');
+    assert.strictEqual(d({ explicit: 0.8, child: 0.6 }), 'delete');
+    assert.strictEqual(d({ nsfw: 0.95, ageKid: 0.8 }), 'delete');
+    assert.strictEqual(d({ explicit: 0.8, shota: 0.4 }), 'alert');
+    assert.strictEqual(d({ nsfw: 0.95, ageTeen: 0.9 }), 'alert');
+    assert.strictEqual(d({ explicit: 0.99, nsfw: 0.99, ageTeen: 0.2 }), 'ok', 'adult content is allowed here');
+    assert.strictEqual(d({ general: 0.95, child: 0.95 }), 'ok', 'a normal picture of a child');
+    assert.strictEqual(d({ general: 0.9, loli: 0.6 }), 'ok');
+    assert.strictEqual(needsAge({ ...base, general: 0.9 }), false);
+    assert.strictEqual(worst({ action: 'alert', score: 0.9 }, { action: 'delete', score: 0.6 }).action, 'delete');
+  });
+
+  console.log('Media');
+  await t('finds files, GIFs, videos, stickers, previews, forwards; only from Discord', () => {
+    const m = msg(room('1'), '', { files: [pic(), pic('b.gif', 'image/gif'), pic('c.mp4', 'video/mp4'), pic('d.pdf', 'application/pdf')], embeds: [{ thumbnail: { proxyURL: 'https://images-ext-1.discordapp.net/external/t.png' }, video: { proxyURL: 'https://images-ext-1.discordapp.net/external/v.mp4' } }, { image: { proxyURL: 'https://evil.com/x.png' } }] });
+    m.stickers = new Collection([['s', { format: 1, url: 'https://media.discordapp.net/stickers/1.png' }], ['l', { format: 3, url: 'https://cdn.discordapp.com/stickers/2.json' }]]);
+    m.messageSnapshots = new Collection([['f', { attachments: new Collection([['0', pic('fw.jpg', 'image/jpeg')]]), embeds: [] }]]);
+    assert.deepStrictEqual(mod.mediaOf(m).map((i) => i.kind + ':' + i.url.split('/').pop().split('?')[0]), ['image:a.png', 'video:b.gif', 'video:c.mp4', 'image:1.png', 'video:v.mp4', 'image:fw.jpg']);
+  });
+  await t('underage: deleted, staff mentioned, who and where, never the media', async () => {
+    scans({ action: 'delete', kind: 'loli', score: 0.9 });
+    const m = msg(room('5'), 'look', { files: [pic()], admin: true });          // administrators too
+    await mod.onMessage(m);
+    assert.ok(m.deleted); assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0].content, `<@&${C.staffRoleId}>`); assert.deepStrictEqual(sent[0].allowedMentions.roles, [C.staffRoleId]);
+    assert.ok(text(sent[0]).includes('<@u1>') && text(sent[0]).includes('<#5>'));
+    assert.ok(!/cdn\.discordapp|a\.png/.test(JSON.stringify(sent[0])) && !sent[0].files && !text(sent[0]).includes('"image"'));
+  });
+  await t('ten in a row: every one deleted, one mention', async () => {
+    const ms = []; for (let i = 0; i < 10; i++) { ms.push(msg(room('5'), '', { files: [pic(`n${i}.png`)] })); await mod.onMessage(ms[i]); }
+    assert.ok(ms.every((m) => m.deleted)); assert.strictEqual(sent.length, 10); assert.strictEqual(sent.filter((s) => s.content).length, 1);
+  });
+  await t('delete not possible: staff are told to do it now', async () => { await mod.onMessage(msg(room('5'), '', { files: [pic()], cantDelete: true })); assert.ok(/could NOT delete/.test(text(sent[0]))); });
+  await t('a forum post is deleted as a whole', async () => { const ch = room('77', { thread: true, parentId: '7' }); await mod.onMessage(msg(ch, '', { id: '77', files: [pic()] })); assert.ok(ch.deleted); });
+  await t('not sure: stays up, staff get the link', async () => { scans({ action: 'alert', kind: 'possible loli/shota', score: 0.4 }); const m = msg(room('5'), '', { files: [pic()] }); await mod.onMessage(m); assert.ok(!m.deleted && /discord\.com\/channels/.test(text(sent[0]))); });
+  await t('automatic deleting off: the post stays, staff are told to delete it', async () => {
+    C.media.deleteAutomatically = false; scans((i) => (i.url.includes('sure') ? { action: 'delete', kind: 'loli', score: 0.6 } : { action: 'alert', kind: 'possible loli/shota', score: 0.9 }));
+    const m = msg(room('5'), '', { files: [pic('sure.png'), pic('b.png')] });
+    try { await mod.onMessage(m); } finally { C.media.deleteAutomatically = true; }
+    assert.ok(!m.deleted && sent.length === 1 && sent[0].content && /please check and delete it/.test(text(sent[0])) && /automatic deleting is off/.test(text(sent[0])));
+  });
+  await t('could not be read, or fine: nothing happens', async () => { scans(null); const m = msg(room('5'), '', { files: [pic()] }); await mod.onMessage(m); assert.ok(!m.deleted && !sent.length); });
+  await t('a preview that loads later is checked once; the bot\'s repost names the member', async () => {
+    const calls = scans({ action: 'ok' }); const m = msg(room('5'), 'x', { files: [pic()] }); await mod.onMessage(m);
+    m.embeds = [{ thumbnail: { proxyURL: 'https://images-ext-1.discordapp.net/external/late.png' } }]; await mod.onEdit({ content: 'x' }, m); await mod.onEdit({ content: 'x' }, m);
+    assert.strictEqual(calls.length, 2);
+    scans({ action: 'delete', kind: 'loli', score: 0.9 }); const r = msg(room('5'), '', { files: [pic()], user: 'BOT', bot: true });
+    await mod.onRepost(r, 'u9'); assert.ok(r.deleted && text(sent[0]).includes('<@u9>'));
+  });
+  scans({ action: 'ok' });
+
+  console.log('Flagged words → staff');
+  await t('harmful mentions staff with the text, message stays', async () => {
+    label('harmful'); const m = msg(room('5'), 'ابي ط ف ل https://evil.com/x'); await mod.onMessage(m);
+    assert.ok(!m.deleted && sent[0].content && text(sent[0]).includes('ابي ط ف ل') && !text(sent[0]).includes('evil'));
+  });
+  await t('harmless: sent without a mention; staff and the staff room are skipped', async () => {
+    label('harmless'); await mod.onMessage(msg(room('5'), 'عندي طفل صغير بالبيت')); assert.ok(sent.length === 1 && !sent[0].content); sent.length = 0;
+    await mod.onMessage(msg(room('5'), 'طفل', { roles: [C.staffRoleId] })); await mod.onMessage(msg(room(C.staffChannelId), 'طفل')); assert.strictEqual(sent.length, 0);
+  });
+  await t('no AI: staff still get it, with a mention', async () => { answer(() => ({ status: 500 })); await mod.onMessage(msg(room('5'), 'ورعان')); assert.ok(sent[0].content && /not available/.test(text(sent[0]))); });
+
+  console.log('Newcomers');
+  await t('gets a DM with the age lock steps, once', async () => {
+    label('wants_adult_rooms'); const ch = room('5'), a = msg(ch, 'وين القى المحتوى', { joinedDays: 0 }), b = msg(ch, 'وين المحتوى؟', { joinedDays: 0 });
+    await mod.onMessage(a); await mod.onMessage(b);
+    assert.strictEqual(a.dms.length, 1); assert.strictEqual(b.dms.length, 0); assert.strictEqual(a.replies.length, 0);
+    assert.ok(a.dms[0].content.includes('<#1357384022388379891>') && a.dms[0].content.includes('تفعيل الفساد') && a.dms[0].content.includes('انزل'));
+  });
+  await t('DMs closed: a button only they can open', async () => {
+    label('wants_adult_rooms'); const m = msg(room('5'), 'وين المحتوى', { joinedDays: 0, dmsClosed: true }); await mod.onMessage(m);
+    assert.ok(!m.replies[0].content.includes('18')); const id = m.replies[0].components[0].toJSON().components[0].custom_id;
+    const press = (user) => { const out = []; return { customId: id, user: { id: user }, out, reply: async (p) => out.push(p), message: { delete: async () => {} } }; };
+    const other = press('zz'), own = press('u1'); await mod.handleButton(other); await mod.handleButton(own);
+    assert.ok(!other.out[0].content.includes('تفعيل') && own.out[0].content.includes('تفعيل الفساد') && own.out[0].flags === 64);
+  });
+  await t('says they are under 18: no guide ever, staff told', async () => {
+    label('wants_adult_rooms'); const m = msg(room('5'), 'عمري 15 وين المحتوى', { joinedDays: 0 }); await mod.onMessage(m);
+    assert.ok(!m.dms.length && /under 18/.test(text(sent[0])));
+    const later = msg(room('5'), 'طيب وين المحتوى', { joinedDays: 0 }); await mod.onMessage(later); assert.strictEqual(later.dms.length, 0);
+    assert.strictEqual(state.claimGuide('u1', 7, Date.now() + 60 * 86400000), false, 'still not two months later');
+    label('wants_adult_rooms', { minor: true }); const ai2 = msg(room('5'), 'وين المحتوى توني ثالث متوسط', { joinedDays: 0, user: 'u2' }); await mod.onMessage(ai2); assert.ok(!ai2.dms.length && sent.length === 2);
+  });
+  await t('old members, other questions and staff get nothing', async () => {
+    label('other'); const a = msg(room('5'), 'وين المحتوى', { joinedDays: 30 }), b = msg(room('5'), 'كيف العب؟', { joinedDays: 0 }); await mod.onMessage(a); await mod.onMessage(b);
+    assert.ok(!a.dms.length && !b.dms.length); assert.strictEqual(requests.length, 1);
+  });
+
+  console.log('Source room');
+  await t('off topic is deleted quietly; sources, files and links stay without asking the AI', async () => {
+    label('off_topic'); const ch = room(SOURCE), off = msg(ch, 'هلا كيفكم اليوم'); await mod.onMessage(off); assert.ok(off.deleted && !sent.length && !off.dms.length);
+    label('off_topic'); for (const m of [msg(ch, 'سورس؟'), msg(ch, 'هذا', { files: [pic()] }), msg(ch, 'https://x.com/a/1'), msg(ch, '😂'), msg(ch, 'هلا', { roles: [C.staffRoleId] })]) { await mod.onMessage(m); assert.ok(!m.deleted, m.content); }
+    assert.strictEqual(requests.length, 0);
+    const other = msg(room('5'), 'هلا كيفكم'); await mod.onMessage(other); assert.ok(!other.deleted);
+  });
+  await t('the AI sees what is being answered; no AI = nothing deleted', async () => {
+    label('keep'); const ch = room(SOURCE), q = msg(ch, 'سورس هالصورة'), a = msg(ch, 'اظن انه جديد', { replyTo: q.id }); await mod.onMessage(a);
+    assert.ok(!a.deleted && requests[0].messages[1].content.includes('سورس هالصورة'));
+    answer(() => ({ status: 429, headers: { 'retry-after': '3600' } })); const m = msg(ch, 'كلام عادي'); await mod.onMessage(m); assert.ok(!m.deleted);
+  });
+
+  console.log('Text AI');
+  await t('no names, IDs or links leave the bot', () => assert.strictEqual(ai.clean('<@123456789012345678> شوف https://x.com/secret <#123456789012345678>'), '@someone شوف [link: x.com] #room'));
+  await t('messages are sent together; unknown answers are ignored', async () => {
+    answer((items) => [...items.map((i) => ({ id: i.id, label: i.text === 'c' ? 'delete_everything' : 'keep' })), { id: 999999, label: 'off_topic' }]);
+    const r = await Promise.all(['a', 'b', 'c'].map((x) => ai.ask({ task: 'source', text: x }))); assert.strictEqual(requests.length, 1); assert.deepStrictEqual(r.map((x) => x && x.label), ['keep', 'keep', null]);
+  });
+  await t('next model when one is refused; stops at the free daily limit', async () => {
+    answer((items, b) => (b.model === C.text.providers[0].models[0].id ? { status: 429, headers: { 'retry-after': '600' } } : items.map((i) => ({ id: i.id, label: 'keep' }))));
+    assert.strictEqual((await ai.ask({ task: 'source', text: 'x' })).label, 'keep'); assert.strictEqual(requests.length, 2); assert.strictEqual(ai.available().length, 2);
+    for (const m of C.text.providers[0].models) for (let i = 0; i < m.perDay; i++) state.usage()[m.id] = m.perDay;
+    assert.strictEqual(await ai.ask({ task: 'source', text: 'x' }), null); assert.strictEqual(requests.length, 2);
+  });
+
+  console.log('/aimod rooms');
+  await t('lists every room by category', () => {
+    const c = (id, name, type, o = {}) => [id, { id, name, type, rawPosition: o.pos || 0, parentId: o.parent || null, nsfw: !!o.nsfw, topic: o.topic, isThread: () => false }];
+    const g = { name: 'S', channels: { cache: new Collection([c('1', 'CHAT', ChannelType.GuildCategory), c(SOURCE, 'السورس', ChannelType.GuildText, { parent: '1', pos: 2, topic: 'اسأل\nهنا' }), c('3', 'vc', ChannelType.GuildVoice, { parent: '1', pos: 1 }), c('4', 'rules', ChannelType.GuildText)]) } };
+    const r = u('commands/admin/aimod.js').roomList(g); assert.strictEqual(r.count, 3);
+    assert.ok(/No category ==\n1\. rules[\s\S]*CHAT ==\n2\. السورس \| text \| 1562287532820009021 \| AI rule: source\n\s+topic: اسأل هنا\n3\. vc/.test(r.text), r.text);
+  });
+
+  fs.rmSync(process.env.BL_AI_MOD_FILE, { force: true });
+  console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
+})();

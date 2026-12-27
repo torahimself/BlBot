@@ -187,4 +187,66 @@ module.exports = {
     // reverted. true = it also fires the rule; false = revert and log only.
     punishRoleEdits: true,
   },
+
+  // AI moderator (utils/aiMod/). /aimod status shows if it works, /aimod rooms makes a list of every room.
+  // It never warns or punishes anyone: it deletes, or tells staff.
+  aiMod: {
+    enabled: true,
+    serverId: "1357219315820269578",
+    // Alerts go here and mention this role.
+    staffChannelId: "1357219316302610580",
+    staffRoleId: "1408975467540779088",
+    // Their text is not checked (administrators' neither). Pictures and videos are checked for everyone.
+    exemptRoleIds: ["1408975467540779088"],
+    // Rooms where text is not checked (the staff channel above never is).
+    ignoreChannelIds: ["1357315018408071178"],
+
+    // Underage content in pictures, GIFs, stickers, videos and link previews. Checked on the bot's own machine.
+    media: {
+      enabled: true,
+      deleteAutomatically: false,    // false = only tell staff (trial). true = delete at once
+      videoFrames: 8,                // pictures looked at in each GIF or video
+      minFreeMb: 900,                // with less free memory it stays off, so the bot itself never crashes
+      // How sure it must be, 0 to 1. Lower = catches more, but more mistakes.
+      // drawn: loli/shota. child: a child in a sexual drawing. photo: a child in a sexual photo.
+      // teen and maybe: only tell staff.
+      limits: { drawn: 0.55, child: 0.5, photo: 0.6, teen: 0.85, maybe: 0.35 },
+    },
+
+    // Free text AI. Keys go in .env. The next model is used when one has no free requests left today.
+    // perDay is a little under each free limit (Groq, December 2026: 100 requests a day per model).
+    text: {
+      waitMs: 6000,                  // messages are collected this long and sent together
+      groupSize: 10,
+      providers: [
+        { name: "Groq", keyEnv: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/chat/completions", models: [
+          { id: "openai/gpt-oss-120b", perDay: 95, extra: { reasoning_effort: "low" } },
+          { id: "qwen/qwen3.8-27b", perDay: 95, extra: { reasoning_effort: "none", reasoning_format: "hidden" } },
+          { id: "openai/gpt-oss-20b", perDay: 95, extra: { reasoning_effort: "low" } },
+        ] },
+      ],
+    },
+    contextMessages: 4,              // earlier messages shown to the AI with each one
+
+    // Words sent to staff as evidence. Disguised spellings (ط.ف.ل, طفففل, ط ف ل) are found by themselves.
+    words: {
+      enabled: true,
+      list: ["طفل", "اطفال", "طفله", "ورع", "ورعان", "بزر", "بزران", "بزارين", "لولي", "شوتا", "loli", "shota", "wr3an", "bzran", "tfl"],
+      reportHarmless: true,          // also send the ones that look harmless, without a mention
+    },
+
+    // New members asking for the +18 rooms get a private guide.
+    newcomers: {
+      enabled: true,
+      days: 7,                       // "new" = joined in the last 7 days
+      repeatDays: 7,                 // the guide is sent once in this time
+      ageLockChannelId: "1357384022388379891",
+      buttonMinutes: 5,
+    },
+
+    // Rooms with one purpose: messages that don't belong are deleted.
+    rooms: {
+      "1562287532820009021": { task: "source" },
+    },
+  },
 };

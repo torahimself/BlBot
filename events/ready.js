@@ -93,6 +93,13 @@ module.exports = {
       console.error('❌ Error starting anti-nuke guard:', error);
     }
 
+    // AI moderator (config.aiMod)
+    try {
+      require('../utils/aiMod').start();
+    } catch (error) {
+      console.error('❌ Error starting the AI moderator:', error);
+    }
+
     console.log('🤖 Bot is fully operational!');
   },
 };

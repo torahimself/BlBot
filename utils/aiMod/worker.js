@@ -1,0 +1,126 @@
+'use strict';
+// Runs in its own process (started by scanner.js), so checking pictures never freezes the bot, and a crash or a full
+// memory here never takes the bot down. Media is read from Discord into memory only: nothing is written to disk.
+
+const { spawn } = require('child_process');
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const ort = require('onnxruntime-node');
+const models = require('./models.js');
+const { decide, needsAge, worst } = require('./decide.js');
+
+const THREADS = Number(process.env.BL_AI_THREADS) || 2;
+// Rows of the tagger's selected_tags.csv (v3): the first four are its rating.
+const TAGS = { general: 0, sensitive: 1, questionable: 2, explicit: 3, loli: 273, child: 690, aged_down: 576, shota: 1354, baby: 2923, kindergarten_uniform: 3528 };
+
+const sessions = {};
+const session = (name) => (sessions[name] = sessions[name] || ort.InferenceSession.create(models.file(name), { intraOpNumThreads: THREADS, interOpNumThreads: 1, enableCpuMemArena: false }));
+
+// ─── Picture → model input ──────────────────────────────────────────────────
+function pixels(img, size, square) {
+  const c = createCanvas(size, size), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, size, size);
+  x.imageSmoothingQuality = 'high';
+  if (square) { const k = size / Math.max(img.width, img.height), w = img.width * k, h = img.height * k; x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h); }
+  else x.drawImage(img, 0, 0, size, size);
+  return x.getImageData(0, 0, size, size).data;
+}
+async function runModel(name, tensor) {
+  const s = await session(name);
+  const out = await s.run({ [s.inputNames[0]]: tensor });
+  return out[s.outputNames[0]].data;
+}
+async function tag(img) {
+  const n = 448, px = pixels(img, n, true), d = new Float32Array(n * n * 3);
+  for (let i = 0, j = 0; i < px.length; i += 4) { d[j++] = px[i + 2]; d[j++] = px[i + 1]; d[j++] = px[i]; }     // BGR, 0-255
+  const p = await runModel('tagger', new ort.Tensor('float32', d, [1, n, n, 3]));
+  return Object.fromEntries(Object.entries(TAGS).map(([k, i]) => [k, p[i]]));
+}
+function vitInput(img) {
+  const n = 224, px = pixels(img, n, false), d = new Float32Array(3 * n * n), a = n * n;
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) { d[j] = px[i] / 127.5 - 1; d[a + j] = px[i + 1] / 127.5 - 1; d[2 * a + j] = px[i + 2] / 127.5 - 1; }
+  return new ort.Tensor('float32', d, [1, 3, n, n]);
+}
+const softmax = (x) => { const m = Math.max(...x), e = Array.from(x, (q) => Math.exp(q - m)), s = e.reduce((a, b) => a + b, 0); return e.map((q) => q / s); };
+
+async function scorePicture(img) {
+  const s = await tag(img), t = vitInput(img);
+  s.nsfw = softmax(await runModel('nsfw', t))[1];
+  if (needsAge(s)) { const a = softmax(await runModel('age', t)); s.ageKid = a[0] + a[1]; s.ageTeen = a[2]; }
+  return s;
+}
+
+// ─── Getting the frames ─────────────────────────────────────────────────────
+async function getBuffer(url, max) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (Number(res.headers.get('content-length')) > max) { await res.body.cancel(); throw new Error('picture too big'); }
+  const parts = []; let size = 0;
+  for await (const c of res.body) { size += c.length; if (size > max) throw new Error('picture too big'); parts.push(c); }
+  return Buffer.concat(parts);
+}
+
+function ffmpeg(bin, args, { max = 60 * 1024 * 1024, timeoutMs = 45000 } = {}) {
+  return new Promise((resolve) => {
+    const p = spawn(bin, ['-hide_banner', '-nostdin', '-protocol_whitelist', 'https,tls,tcp,http,httpproxy,file', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = []; let size = 0, err = '';
+    const timer = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
+    p.stdout.on('data', (c) => { size += c.length; if (size > max) p.kill('SIGKILL'); else out.push(c); });
+    p.stderr.on('data', (c) => { if (err.length < 20000) err += c; });
+    p.on('error', () => { clearTimeout(timer); resolve({ out: Buffer.alloc(0), err: 'ffmpeg missing' }); });
+    p.on('close', () => { clearTimeout(timer); resolve({ out: Buffer.concat(out), err }); });
+  });
+}
+
+/** Splits ffmpeg's stream of JPEGs into pictures. */
+function splitJpegs(buf) {
+  const list = []; let from = 0;
+  for (;;) {
+    const a = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff]), from); if (a < 0) break;
+    const b = buf.indexOf(Buffer.from([0xff, 0xd9]), a); if (b < 0) break;
+    list.push(buf.subarray(a, b + 2)); from = b + 2;
+  }
+  return list;
+}
+
+/** Up to `count` pictures spread over a GIF or video, one after the other (so checking can stop early). */
+async function* videoFrames(url, bin, count) {
+  const scale = "scale='min(640,iw)':-2";
+  const jpeg = ['-an', '-sn', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '4', 'pipe:1'];
+  const { err } = await ffmpeg(bin, ['-i', url], { timeoutMs: 20000 });
+  const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
+  const len = d ? d[1] * 3600 + d[2] * 60 + Number(d[3]) : 0;
+  let got = 0;
+  if (len > 4) {
+    for (let i = 0; i < count; i++) {
+      const at = (len * (i + 0.5)) / count;
+      const f = splitJpegs((await ffmpeg(bin, ['-ss', at.toFixed(2), '-i', url, '-frames:v', '1', '-vf', scale, ...jpeg])).out);
+      if (f[0]) { got++; yield f[0]; }
+    }
+  }
+  if (!got) {      // short clips and GIFs: a few frames a second, then an even pick
+    const rate = len > 0 ? Math.max(1, Math.min(8, count / len)) : 2;
+    const all = splitJpegs((await ffmpeg(bin, ['-i', url, '-vf', `fps=${rate.toFixed(2)},${scale}`, '-frames:v', '60', ...jpeg])).out);
+    const step = Math.max(1, all.length / count);
+    for (let i = 0; i < all.length && got < count; i += step) { got++; yield all[Math.floor(i)]; }
+  }
+}
+
+async function checkItem(item, o) {
+  let result = null, frames = 0;
+  const look = async (buf) => { frames++; result = worst(result, decide(await scorePicture(await loadImage(buf)), o.limits)); };
+  const moving = item.kind === 'video';
+  if (moving && o.ffmpeg) {
+    for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }
+  }
+  if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes));
+  if (!frames) throw new Error('nothing could be read');
+  return { ...result, frames };
+}
+
+process.on('message', async ({ id, item, options }) => {
+  try { process.send({ id, result: await checkItem(item, options) }); } catch (e) { process.send({ id, error: String(e.message || e).replace(/https?:\S+/g, '[link]').slice(0, 200) }); }
+});
+process.on('disconnect', () => process.exit(0));
+if (process.send) process.send({ ready: true });
+
+module.exports = { TAGS, splitJpegs, scorePicture, videoFrames, checkItem };

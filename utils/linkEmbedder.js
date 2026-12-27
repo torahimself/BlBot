@@ -506,9 +506,10 @@ async function handleLinkEmbed(message) {
         ...(i === 0 && replyTo ? { reply: { messageReference: replyTo, failIfNotExists: false } } : {}),
       };
       try {
-        await message.channel.send(opts);
-        if (i === 0 && own && own.files.length) await message.channel.send({ files: own.files, allowedMentions: { parse: [] } });
-        for (const next of more) await message.channel.send({ ...next, allowedMentions: { parse: [] } });
+        const post = async (p) => require('./aiMod').onRepost(await message.channel.send(p), message.author.id);   // checked for underage content like any message
+        void await post(opts);
+        if (i === 0 && own && own.files.length) await post({ files: own.files, allowedMentions: { parse: [] } });
+        for (const next of more) await post({ ...next, allowedMentions: { parse: [] } });
         console.log(`[LinkEmbed] ✅ ${det.platform} sent for ${message.author.username}`);
       } catch (err) {
         console.error(`[LinkEmbed] ❌ ${det.platform} send failed: ${err.message}`);

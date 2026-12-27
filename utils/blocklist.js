@@ -17,7 +17,7 @@ const _set = (arr) => { ids = new Set(arr.map(String)); };
 // Staff tools. A blocked member who is staff can still use these (their own permission checks still apply).
 const STAFF_COMMANDS = new Set([
   'warn', 'jail', 'unjail', 'userhistory', 'jailhistory', 'givecoins', 'removecoins',
-  'econdebug', 'counter-status', 'rotation-status', 'embed', 'xaccounts', 'eventstart',
+  'econdebug', 'counter-status', 'rotation-status', 'embed', 'xaccounts', 'aimod', 'eventstart',
 ]);
 const STAFF_PREFIXES = ['warnhist_', 'jailhist:', 'emb:'];
 
