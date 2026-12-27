@@ -222,8 +222,8 @@ module.exports = {
     // Free text AI. Keys go in .env. The next model is used when one has no free requests left today.
     // perDay is a little under each free limit (Groq, December 2026: 100 requests a day per model).
     text: {
-      waitMs: 6000,                  // messages are collected this long and sent together
-      groupSize: 10,
+      waitMs: 6000,                  // source room and flagged words wait this long, the rest 10 times longer; more when the free requests go too fast
+      groupSize: 20,                 // messages in one request
       providers: [
         { name: "Groq", keyEnv: "GROQ_API_KEY", url: "https://api.groq.com/openai/v1/chat/completions", models: [
           { id: "openai/gpt-oss-120b", perDay: 95, extra: { reasoning_effort: "low" } },

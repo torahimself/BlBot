@@ -64,7 +64,7 @@ async function call({ provider, model, key }, items, own = false) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: model.id, temperature: 0, max_completion_tokens: 1500, response_format: { type: 'json_object' }, ...(model.extra || {}),
+      model: model.id, temperature: 0, max_completion_tokens: 2000, response_format: { type: 'json_object' }, ...(model.extra || {}),
       messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ items }) }],
     }),
     signal: AbortSignal.timeout(cfg().timeoutMs || 25000),
@@ -115,39 +115,55 @@ async function probe() {
 }
 
 // ─── Grouping ───────────────────────────────────────────────────────────────
-let waiting = [], timer = null, seq = 0, running = Promise.resolve();
+// The free plans allow a few hundred requests a day for thousands of messages, so one request carries many messages.
+// Source room messages and flagged words can't wait long; the rest waits longer and travels along with them.
+const URGENT = new Set(['source', 'word']);
+let waiting = [], timer = null, timerAt = 0, seq = 0, running = Promise.resolve();
 
-/** How long to collect messages: short while the free quota is fresh, longer when most of it is used. */
-function delay() {
-  const used = state.usage(); let total = 0, spent = 0;
-  for (const p of cfg().providers || []) if (process.env[p.keyEnv]) for (const m of p.models) { total += m.perDay; spent += Math.min(m.perDay, used[m.id] || 0); }
-  const share = total ? spent / total : 0;
-  return (cfg().waitMs || 6000) * (share > 0.8 ? 10 : share > 0.5 ? 4 : 1);
+/** Today's free requests: { total, spent, share } (share 0 to 1) */
+function budget(now = Date.now()) {
+  const used = state.usage(now); let total = 0, spent = 0;
+  for (const p of cfg().providers || []) if (String(process.env[p.keyEnv] || '').trim()) for (const m of p.models) { total += m.perDay; spent += Math.min(m.perDay, used[m.id] || 0); }
+  return { total, spent, share: total ? spent / total : 0 };
+}
+/** How long a message may wait. Much longer when the requests go faster than the day does, so that they last until midnight UTC. */
+function delay(task = 'source', now = Date.now()) {
+  const { share } = budget(now), day = (now % 86400000) / 86400000, fast = share > day + 0.1 || share > 0.9;
+  const base = cfg().waitMs || 6000;
+  return URGENT.has(task) ? base * (fast ? 5 : 1) : base * (fast ? 50 : 10);
+}
+
+function schedule() {
+  if (!waiting.length) return;
+  const at = Math.min(...waiting.map((w) => w.due));
+  if (timer && timerAt <= at) return;
+  clearTimeout(timer); timerAt = at; timer = setTimeout(flush, Math.max(0, at - Date.now()));
 }
 
 function flush() {
   clearTimeout(timer); timer = null;
+  waiting.sort((a, b) => a.due - b.due);                 // the most urgent first, the others fill the request
   const group = waiting.splice(0, cfg().groupSize || 10);
   if (!group.length) return running;
-  if (waiting.length) timer = setTimeout(flush, 1000);
+  schedule();
   running = running.then(() => classify(group.map((g) => g.item))).catch(() => new Map())
     .then((verdicts) => { for (const g of group) g.resolve(verdicts.get(String(g.item.id)) || null); });
   return running;
 }
 
 /** Asks about one message. → { label, minor }, or null when no AI is available. */
-function ask({ task, text, replyingTo, before, conversation, newMembers }) {
+function ask({ task, text, replyingTo, before, conversation, newMembers, now = false }) {
   if (!available().length) return Promise.resolve(null);
+  if (!now && !URGENT.has(task) && budget().share > 0.85) return Promise.resolve(null);       // the last ones are kept for the urgent checks
   const item = { id: ++seq, task };
   if (conversation) item.conversation = conversation.map((l) => `${l.who}: ${clean(l.text, 160)}`); else item.text = clean(text);
   if (newMembers && newMembers.length) item.new_members = newMembers;
   if (replyingTo) item.replying_to = clean(replyingTo, 200);
   if (before && before.length) item.before = before.map((b) => clean(b, 120));
   return new Promise((resolve) => {
-    waiting.push({ item, resolve });
-    if (waiting.length >= (cfg().groupSize || 10)) flush();
-    else if (!timer) timer = setTimeout(flush, delay());
+    waiting.push({ item, resolve, due: Date.now() + (now ? 0 : delay(task)) });
+    if (waiting.length >= (cfg().groupSize || 10)) flush(); else schedule();
   });
 }
 
-module.exports = { lastAnswer: () => lastAnswer, ask, probe, clean, parse, classify, available, configured, flush, delay, SYSTEM, _reset: () => { blockedUntil.clear(); waiting = []; clearTimeout(timer); timer = null; } };
+module.exports = { lastAnswer: () => lastAnswer, ask, probe, clean, parse, classify, available, configured, flush, delay, budget, SYSTEM, _reset: () => { blockedUntil.clear(); waiting = []; clearTimeout(timer); timer = null; } };

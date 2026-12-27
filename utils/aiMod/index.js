@@ -359,8 +359,8 @@ const CONVERSATION = { off_topic_conversation: '💬 Everyday small talk in the 
 async function tryText(text) {
   const tasks = [['source', 'Source room'], ['newcomer', 'New member'], ['word', 'Flagged word']];
   const lines = text.split('|').map((s) => s.trim()).filter(Boolean);
-  const asks = tasks.map(([task]) => textAi.ask({ task, text }));
-  if (lines.length >= 4) { tasks.push(['chat', 'Naughty chat'], ['clean', 'Clean chat']); const conversation = lines.map((t, i) => ({ who: 'AB'[i % 2], text: t })); asks.push(textAi.ask({ task: 'chat', conversation }), textAi.ask({ task: 'clean', conversation })); }
+  const asks = tasks.map(([task]) => textAi.ask({ task, text, now: true }));
+  if (lines.length >= 4) { tasks.push(['chat', 'Naughty chat'], ['clean', 'Clean chat']); const conversation = lines.map((t, i) => ({ who: 'AB'[i % 2], text: t })); asks.push(textAi.ask({ task: 'chat', conversation, now: true }), textAi.ask({ task: 'clean', conversation, now: true })); }
   const r = await Promise.all(asks);
   return { word: words.findFlagged(text, (cfg().words || {}).list), answers: tasks.map(([, name], i) => [name, r[i] ? r[i].label : null]) };
 }

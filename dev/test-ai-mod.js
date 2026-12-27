@@ -280,6 +280,14 @@ const SOURCE = '1562287532820009021';
     global.fetch = async () => new Response(JSON.stringify({ error: { message: 'model `x` does not exist', code: 'model_not_found' } }), { status: 404 }); all.clear(); ai._reset();
     const bad = await run(); assert.ok(/NO text AI openai\/gpt-oss-120b: HTTP 404 \(model `x` does not exist\)/.test(bad) && /NO room 1562287532820009021 \(source\): the bot can't see it/.test(bad), bad);
   });
+  await t('less urgent questions wait and travel along; waits get longer when the requests go too fast; the last ones are for urgent checks', async () => {
+    const at = (h) => Date.UTC(2026, 0, 5, h), use = (share, now) => { for (const m of C.text.providers[0].models) state.usage(now)[m.id] = Math.round(m.perDay * share); };
+    assert.ok(ai.delay('source', at(12)) === C.text.waitMs && ai.delay('chat', at(12)) === C.text.waitMs * 10);
+    use(0.4, at(12)); assert.strictEqual(ai.delay('source', at(12)), C.text.waitMs, 'on pace'); use(0.4, at(2)); assert.strictEqual(ai.delay('source', at(2)), C.text.waitMs * 5); assert.strictEqual(ai.delay('newcomer', at(2)), C.text.waitMs * 50);
+    state._reset(); label((i) => (i.task === 'source' ? 'keep' : 'fine')); const slow = ai.ask({ task: 'chat', conversation: [{ who: 'A', text: 'x' }] }), quick = ai.ask({ task: 'source', text: 'x' });
+    assert.ok((await slow).label === 'fine' && (await quick).label === 'keep' && requests.length === 1, 'one request for both');
+    use(0.9); assert.strictEqual(await ai.ask({ task: 'clean', conversation: [{ who: 'A', text: 'x' }] }), null); assert.strictEqual((await ai.ask({ task: 'source', text: 'x' })).label, 'keep');
+  });
 
   console.log('/aimod rooms');
   await t('lists every room by category', () => {
