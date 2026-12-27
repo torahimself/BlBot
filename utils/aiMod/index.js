@@ -52,11 +52,12 @@ async function tellStaff(client, { title, color, lines, text, footer, ping = tru
   if (!channel) { console.error(`[AiMod] staff channel not found: ${cfg().staffChannelId}`); return false; }
   const now = Date.now();
   if (ping && pingKey) { if (now - (lastPing.get(pingKey) || 0) < 60000) ping = false; else { if (lastPing.size > 5000) lastPing.clear(); lastPing.set(pingKey, now); } }
-  const role = ping && cfg().staffRoleId;
+  const users = ping ? cfg().mentionUserIds || [] : [];
+  const roles = ping && !users.length && cfg().staffRoleId ? [cfg().staffRoleId] : [];
   return channel.send({
-    content: role ? `<@&${role}>` : undefined,
+    content: [...users.map((id) => `<@${id}>`), ...roles.map((id) => `<@&${id}>`)].join(' ') || undefined,
     embeds: [staff.card({ title, color, lines, text, footer })],
-    allowedMentions: { parse: [], roles: role ? [role] : [] },
+    allowedMentions: { parse: [], users, roles },
   }).then(() => true).catch((e) => { console.error('[AiMod] could not tell staff:', e.message); return false; });
 }
 
@@ -137,7 +138,7 @@ async function checkMedia(message, { userId = message.author.id, repost = false 
   for (const item of items) {
     const r = await scanner.check(item);
     if (r) log({ author: { id: userId }, channel: message.channel, channelId: message.channelId }, `${item.what} checked: ${{ ok: 'fine', alert: 'not sure', delete: 'underage' }[r.action]}${r.frames > 1 ? ` (${r.frames} frames)` : ''}`);
-    if (r && r.action === 'ok' && !nude && r.sexual >= 0.8 && (roomRule(message.channel) || {}).cleanPictures) nude = { item, r };
+    if (r && r.action === 'ok' && !nude && r.sexual >= (c.sure || 0.9) && (roomRule(message.channel) || {}).cleanPictures) nude = { item, r };
     if (!r || r.action === 'ok') continue;
     if (r.action === 'delete' && c.deleteAutomatically !== false) { await onUnderage(message, item, r, userId, repost); return 'deleted'; }
     if (!maybe || worst(maybe.r, r) === r) maybe = { item, r };
@@ -153,7 +154,7 @@ async function checkMedia(message, { userId = message.author.id, repost = false 
   if (!maybe) return 'ok';
   const sure = maybe.r.action === 'delete';       // only here while deleteAutomatically is off
   await tellStaff(message.client, {
-    title: sure ? '🚨 Underage content: please check and delete it' : '⚠️ Please check: possible underage content', color: sure ? staff.COLORS.red : staff.COLORS.orange, pingKey: `maybe:${userId}`,
+    title: sure ? '🚨 Underage content: please check and delete it' : '⚠️ Please check: maybe underage content', color: sure ? staff.COLORS.red : staff.COLORS.orange, pingKey: `maybe:${userId}`,
     lines: [['Member', staff.who(userId)], ['Channel', `<#${message.channelId}>`], ['Message', message.url], ['What', maybe.item.what], ['Looks like', maybe.r.kind], ['How sure', `${Math.round(maybe.r.score * 100)}%`]],
     footer: sure ? 'Not deleted: automatic deleting is off for now.' : 'Not deleted, because the AI is not sure. Delete it yourself if it breaks the rules.',
   });

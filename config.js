@@ -193,9 +193,10 @@ module.exports = {
   aiMod: {
     enabled: true,
     serverId: "1357219315820269578",
-    // Alerts go here and mention this role.
+    // Alerts go here and mention this role, or only these members while testing. Empty mentionUserIds to mention the role.
     staffChannelId: "1357219316302610580",
     staffRoleId: "1408975467540779088",
+    mentionUserIds: ["1498610562819690616"],
     // Their text is not checked (administrators' neither). Pictures and videos are checked for everyone.
     exemptRoleIds: ["1408975467540779088"],
     // While testing: these members are treated like normal members, even as administrators (the server owner).
@@ -214,10 +215,8 @@ module.exports = {
       deleteAutomatically: false,    // false = only tell staff (trial). true = delete at once
       videoFrames: 8,                // pictures looked at in each GIF or video
       minFreeMb: 500,                // with less free memory, files wait until there is enough
-      // How sure it must be, 0 to 1. Lower = catches more, but more mistakes.
-      // drawn: loli/shota. child: a child in a sexual drawing. photo: a child in a sexual photo.
-      // teen and maybe: only tell staff.
-      limits: { drawn: 0.55, child: 0.5, photo: 0.6, teen: 0.85, maybe: 0.35 },
+      // How sure it must be before staff hear about it, 0 to 1. Lower = catches more, but more mistakes.
+      sure: 0.9,
     },
 
     // Free text AI. Keys go in .env. The next model is used when one has no free requests left today.

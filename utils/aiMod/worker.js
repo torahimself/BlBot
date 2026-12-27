@@ -9,7 +9,7 @@ const { spawn } = require('child_process');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const ort = require('onnxruntime-node');
 const models = require('./models.js');
-const { decide, needsAge, worst } = require('./decide.js');
+const { decide, needsStyle, needsAge, worst } = require('./decide.js');
 
 const THREADS = Number(process.env.BL_AI_THREADS) || 2;
 // Rows of the tagger's selected_tags.csv (v3): the first four are its rating.
@@ -51,16 +51,18 @@ async function tag(img) {
   const p = await runModel('tagger', new ort.Tensor('float32', d, [1, n, n, 3]));
   return Object.fromEntries(Object.entries(TAGS).map(([k, i]) => [k, p[i]]));
 }
-function vitInput(img) {
-  const n = 224, px = pixels(img, n, false), d = new Float32Array(3 * n * n), a = n * n;
+/** RGB from -1 to 1, one colour after the other */
+function rgbInput(img, n) {
+  const px = pixels(img, n, false), d = new Float32Array(3 * n * n), a = n * n;
   for (let i = 0, j = 0; i < px.length; i += 4, j++) { d[j] = px[i] / 127.5 - 1; d[a + j] = px[i + 1] / 127.5 - 1; d[2 * a + j] = px[i + 2] / 127.5 - 1; }
   return new ort.Tensor('float32', d, [1, 3, n, n]);
 }
 const softmax = (x) => { const m = Math.max(...x), e = Array.from(x, (q) => Math.exp(q - m)), s = e.reduce((a, b) => a + b, 0); return e.map((q) => q / s); };
 
-async function scorePicture(img) {
-  const s = await tag(img), t = vitInput(img);
+async function scorePicture(img, sure) {
+  const s = await tag(img), t = rgbInput(img, 224);
   s.nsfw = softmax(await runModel('nsfw', t))[1];
+  if (needsStyle(s, sure)) s.real = (await runModel('style', rgbInput(img, 384)))[1];
   if (needsAge(s)) { const a = softmax(await runModel('age', t)); s.ageKid = a[0] + a[1]; s.ageTeen = a[2]; }
   return s;
 }
@@ -157,7 +159,7 @@ async function* framesOf(url, bin, count) {
 
 async function checkItem(item, o) {
   let result = null, frames = 0, sexual = 0;
-  const look = async (buf) => { frames++; const scores = await scorePicture(await loadImage(buf)); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.limits), scores }); };
+  const look = async (buf) => { frames++; const scores = await scorePicture(await loadImage(buf), o.sure); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.sure), scores }); };
   const moving = item.kind === 'video'; lastProblem = '';
   if (moving && o.ffmpeg) {
     for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }

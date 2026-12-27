@@ -112,7 +112,7 @@ function next() {
   if (!current) { idle = setTimeout(stopChild, (cfg().idleMinutes || 10) * 60000); idle.unref(); return; }
   if (!child) startChild();
   current.timer = setTimeout(() => { stopChild(); finish(null, 'took too long'); }, cfg().timeoutMs || 180000);
-  child.send({ id: current.id, item: current.item, options: { ffmpeg, frames: cfg().videoFrames || 8, limits: cfg().limits || {}, maxImageBytes: 60 * MB } }, (e) => { if (e && current) finish(null, e.message); });
+  child.send({ id: current.id, item: current.item, options: { ffmpeg, frames: cfg().videoFrames || 8, sure: cfg().sure || 0.9, maxImageBytes: 60 * MB } }, (e) => { if (e && current) finish(null, e.message); });
 }
 
 const key = (url) => String(url).split('?')[0];

@@ -7,7 +7,7 @@ process.env.GROQ_API_KEY = 'test-key';
 const { Collection, ChannelType } = require('discord.js');
 const u = (p) => require(path.join(__dirname, '..', p));
 const config = u('config.js'), words = u('utils/aiMod/words.js'), ai = u('utils/aiMod/textAi.js'), state = u('utils/aiMod/state.js');
-const { decide, worst, needsAge } = u('utils/aiMod/decide.js'), scanner = u('utils/aiMod/scanner.js'), mod = u('utils/aiMod/index.js');
+const { decide, worst, needsStyle, needsAge } = u('utils/aiMod/decide.js'), scanner = u('utils/aiMod/scanner.js'), mod = u('utils/aiMod/index.js');
 const C = config.aiMod; C.text.waitMs = 5; C.media.deleteAutomatically = true;
 
 let passed = 0, failed = 0;
@@ -68,16 +68,28 @@ const SOURCE = '1562287532820009021';
   const base = { general: 0, sensitive: 0, questionable: 0, explicit: 0, loli: 0, shota: 0, child: 0, nsfw: 0 };
   await t('delete, alert, or fine', () => {
     const d = (s) => decide({ ...base, ...s }).action;
-    assert.strictEqual(d({ explicit: 0.9, loli: 0.8 }), 'delete');
-    assert.strictEqual(d({ sensitive: 0.7, shota: 0.7 }), 'delete');
-    assert.strictEqual(d({ explicit: 0.8, child: 0.6 }), 'delete');
-    assert.strictEqual(d({ nsfw: 0.95, ageKid: 0.8 }), 'delete');
-    assert.strictEqual(d({ explicit: 0.8, shota: 0.4 }), 'alert');
-    assert.strictEqual(d({ nsfw: 0.95, ageTeen: 0.9 }), 'alert');
-    assert.strictEqual(d({ explicit: 0.99, nsfw: 0.99, ageTeen: 0.2 }), 'ok', 'adult content is allowed here');
+    assert.strictEqual(d({ explicit: 0.9, loli: 0.95 }), 'delete');
+    assert.strictEqual(d({ sensitive: 0.7, shota: 0.92 }), 'delete');
+    assert.strictEqual(d({ explicit: 0.8, child: 0.95 }), 'delete');
+    assert.strictEqual(d({ explicit: 0.99, nsfw: 0.99, real: 1, ageTeen: 0.2 }), 'ok', 'adult content is allowed here');
     assert.strictEqual(d({ general: 0.95, child: 0.95 }), 'ok', 'a normal picture of a child');
-    assert.strictEqual(d({ general: 0.9, loli: 0.6 }), 'ok');
-    assert.strictEqual(needsAge({ ...base, general: 0.9 }), false);
+    assert.strictEqual(d({ general: 0.9, loli: 0.95 }), 'ok');
+  });
+  await t('under 90% sure: nobody hears about it', () => {
+    for (const s of [{ explicit: 0.9, loli: 0.55 }, { explicit: 0.9, loli: 0.89 }, { explicit: 0.9, child: 0.8 }, { nsfw: 0.95, real: 1, ageKid: 0.8 }, { nsfw: 0.95, real: 1, ageTeen: 0.85 }]) assert.strictEqual(decide({ ...base, ...s }).action, 'ok', JSON.stringify(s));
+    assert.strictEqual(decide({ ...base, explicit: 0.9, loli: 0.6 }, 0.5).action, 'delete', 'the limit in config.js counts');
+  });
+  await t('loli and shota are only drawn or 3D, real people are "underage person"', () => {
+    const r = (s) => decide({ ...base, ...s });
+    assert.strictEqual(r({ explicit: 0.9, loli: 0.99, real: 0.9, ageTeen: 0.1 }).action, 'ok', 'a real adult is never loli');
+    assert.ok(/^loli/.test(r({ explicit: 0.9, loli: 0.99, real: 0.1 }).kind) && /^shota/.test(r({ explicit: 0.9, shota: 0.99 }).kind));
+    const kid = r({ nsfw: 0.95, loli: 0.99, real: 0.9, ageKid: 0.95 }), teen = r({ nsfw: 0.95, real: 0.9, ageTeen: 0.95 });
+    assert.ok(kid.action === 'delete' && teen.action === 'alert' && /underage person/.test(kid.kind) && /underage person/.test(teen.kind));
+    assert.strictEqual(r({ explicit: 0.9, nsfw: 0.9, real: 0.1, ageKid: 0.99 }).action, 'ok', 'the age model is only for photos');
+    assert.ok(needsStyle({ ...base, explicit: 0.9 }) && !needsStyle({ ...base, general: 0.9 }));
+    assert.ok(needsAge({ ...base, explicit: 0.9, real: 0.9 }) && !needsAge({ ...base, explicit: 0.9, real: 0.1 }) && !needsAge({ ...base, general: 0.9, real: 1 }));
+  });
+  await t('the worst frame of a video counts', () => {
     assert.strictEqual(worst({ action: 'alert', score: 0.9 }, { action: 'delete', score: 0.6 }).action, 'delete');
   });
 
@@ -98,13 +110,18 @@ const SOURCE = '1562287532820009021';
     const m = msg(room('5'), 'look', { files: [pic()], admin: true });          // administrators too
     await mod.onMessage(m);
     assert.ok(m.deleted); assert.strictEqual(sent.length, 1);
-    assert.strictEqual(sent[0].content, `<@&${C.staffRoleId}>`); assert.deepStrictEqual(sent[0].allowedMentions.roles, [C.staffRoleId]);
+    assert.strictEqual(sent[0].content, `<@${C.mentionUserIds[0]}>`); assert.deepStrictEqual(sent[0].allowedMentions, { parse: [], users: C.mentionUserIds, roles: [] });
     assert.ok(text(sent[0]).includes('<@u1>') && text(sent[0]).includes('<#5>'));
     assert.ok(!/cdn\.discordapp|a\.png/.test(JSON.stringify(sent[0])) && !sent[0].files && !text(sent[0]).includes('"image"'));
   });
   await t('ten in a row: every one deleted, one mention', async () => {
     const ms = []; for (let i = 0; i < 10; i++) { ms.push(msg(room('5'), '', { files: [pic(`n${i}.png`)] })); await mod.onMessage(ms[i]); }
     assert.ok(ms.every((m) => m.deleted)); assert.strictEqual(sent.length, 10); assert.strictEqual(sent.filter((s) => s.content).length, 1);
+  });
+  await t('the staff role is mentioned once the test list is empty', async () => {
+    const ids = C.mentionUserIds; C.mentionUserIds = []; scans({ action: 'delete', kind: 'loli', score: 0.95 });
+    try { await mod.onMessage(msg(room('5'), '', { files: [pic()] })); } finally { C.mentionUserIds = ids; }
+    assert.strictEqual(sent[0].content, `<@&${C.staffRoleId}>`); assert.deepStrictEqual(sent[0].allowedMentions, { parse: [], users: [], roles: [C.staffRoleId] });
   });
   await t('delete not possible: staff are told to do it now', async () => { await mod.onMessage(msg(room('5'), '', { files: [pic()], cantDelete: true })); assert.ok(/could NOT delete/.test(text(sent[0]))); });
   await t('a forum post is deleted as a whole', async () => { const ch = room('77', { thread: true, parentId: '7' }); await mod.onMessage(msg(ch, '', { id: '77', files: [pic()] })); assert.ok(ch.deleted); });
