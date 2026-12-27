@@ -2,7 +2,7 @@
 // Scores of one picture (or one video frame) → 'delete' | 'alert' | 'ok'. Numbers are 0 to 1.
 //   s = { general, sensitive, questionable, explicit,          rating of the drawing model
 //         loli, shota, child, toddler, baby, aged_down, kindergarten_uniform,
-//         nsfw,                                                 second opinion on nudity (photos)
+//         nsfw,                                                 nudity in photos, when both nudity models see it
 //         real,                                                 1 = real people, 0 = drawn or 3D (only filled when it matters)
 //         ageKid, ageTeen }                                     looks 0-9 / looks 10-19 (only filled for sexual photos)
 // "loli" and "shota" are only ever drawn or 3D characters. Real people are judged by their apparent age instead, because the

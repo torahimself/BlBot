@@ -1,5 +1,5 @@
 'use strict';
-// The four free picture models, downloaded once from Hugging Face into data/ai-models (about 290 MB in all).
+// The five free picture models, downloaded once from Hugging Face into data/ai-models (about 370 MB in all).
 // Each version is pinned and its checksum verified, so a changed or broken file is never loaded.
 
 const fs = require('fs');
@@ -16,6 +16,8 @@ const MODELS = {
   tagger: { file: 'tagger.onnx', size: 111103266, sha256: '1de64bf089c186a342a27c7a48c17390e5bed0bc4aed8ae0450f356c6af05bca', url: `${HF}/Smashinfries/wd-convnext-tagger-v3-onnx-mobile/resolve/f574b1b7c24a41b275fa0169f5a6905402f58870/wd-convnext-tagger-v3-quint8.onnx` },
   // Nudity in photos (Falconsai).
   nsfw: { file: 'nsfw.onnx', size: 87333629, sha256: 'd9afb1e057104e6cc8616d174f0f6a8b8b0389c839eea7d5efa4bdf1a77efd27', url: `${HF}/onnx-community/nsfw_image_detection-ONNX/resolve/1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5/onnx/model_quantized.onnx` },
+  // Second opinion when the one above sees nudity: it takes close-ups of skin, fur or bed sheets for nudity (AdamCodd, Apache 2.0).
+  nsfw2: { file: 'nsfw2.onnx', size: 88500985, sha256: '432763a6899ebc418c55f784b98f90565e5fc694c778d2ffcb0294b12f6a7404', url: `${HF}/AdamCodd/vit-base-nsfw-detector/resolve/8587de998f441aac03fdd57a85d2e4cb808c7d64/onnx/model_quantized.onnx` },
   // Drawing or real photo (deepghs anime_real_cls, mobilenetv3 v1.4, OpenRAIL).
   style: { file: 'style.onnx', size: 16821153, sha256: 'c02d68cc7f56dbcbcd4f41a10df190385c1f963f22c4eefb8d162869800ed3b0', url: `${HF}/deepghs/anime_real_cls/resolve/097a6c1e9e62866a435810c883a45a7cb2c7077d/mobilenetv3_v1.4_dist/model.onnx` },
   // Apparent age in photos (FairFace groups).

@@ -62,6 +62,7 @@ const softmax = (x) => { const m = Math.max(...x), e = Array.from(x, (q) => Math
 async function scorePicture(img, sure) {
   const s = await tag(img), t = rgbInput(img, 224);
   s.nsfw = softmax(await runModel('nsfw', t))[1];
+  if (s.nsfw >= 0.5) s.nsfw = Math.min(s.nsfw, softmax(await runModel('nsfw2', rgbInput(img, 384)))[1]);      // both must see it
   if (needsStyle(s, sure)) s.real = (await runModel('style', rgbInput(img, 384)))[1];
   if (needsAge(s)) { const a = softmax(await runModel('age', t)); s.ageKid = a[0] + a[1]; s.ageTeen = a[2]; }
   return s;
