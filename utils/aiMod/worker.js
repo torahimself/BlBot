@@ -12,8 +12,21 @@ const THREADS = Number(process.env.BL_AI_THREADS) || 2;
 // Rows of the tagger's selected_tags.csv (v3): the first four are its rating.
 const TAGS = { general: 0, sensitive: 1, questionable: 2, explicit: 3, loli: 273, child: 690, aged_down: 576, shota: 1354, baby: 2923, kindergarten_uniform: 3528 };
 
-const sessions = {};
-const session = (name) => (sessions[name] = sessions[name] || ort.InferenceSession.create(models.file(name), { intraOpNumThreads: THREADS, interOpNumThreads: 1, enableCpuMemArena: false }));
+// If the server ever runs out of memory, the system should stop this process (and its ffmpeg), never the bot.
+try { require('fs').writeFileSync('/proc/self/oom_score_adj', '1000'); } catch (_) { /* not Linux */ }
+
+// Only one model is in memory at a time (about 330 MB at most, instead of 600). Loading one again takes a fraction of a second.
+let loaded = null;                      // { name, session }
+async function session(name) {
+  if (loaded && loaded.name === name) return loaded.session;
+  if (loaded) { const old = loaded; loaded = null; await old.session.release(); }
+  const s = await ort.InferenceSession.create(models.file(name), {
+    intraOpNumThreads: THREADS, interOpNumThreads: 1, enableCpuMemArena: false, enableMemPattern: false,
+    extra: { session: { disable_prepacking: '1', use_device_allocator_for_initializers: '1' } },
+  });
+  loaded = { name, session: s };
+  return s;
+}
 
 // ─── Picture → model input ──────────────────────────────────────────────────
 function pixels(img, size, square) {
@@ -61,7 +74,7 @@ async function getBuffer(url, max) {
 
 function ffmpeg(bin, args, { max = 60 * 1024 * 1024, timeoutMs = 45000 } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(bin, ['-hide_banner', '-nostdin', '-protocol_whitelist', 'https,tls,tcp,http,httpproxy,file', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(bin, ['-hide_banner', '-nostdin', '-threads', '1', '-protocol_whitelist', 'https,tls,tcp,http,httpproxy,file', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     const out = []; let size = 0, err = '';
     const timer = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
     p.stdout.on('data', (c) => { size += c.length; if (size > max) p.kill('SIGKILL'); else out.push(c); });
@@ -112,7 +125,7 @@ async function checkItem(item, o) {
   if (moving && o.ffmpeg) {
     for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }
   }
-  if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes));
+  if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes).catch((e) => { if (!item.full) throw e; return getBuffer(item.full, o.maxImageBytes); }));
   if (!frames) throw new Error('nothing could be read');
   return { ...result, sexual, frames };
 }

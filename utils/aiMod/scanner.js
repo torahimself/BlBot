@@ -10,6 +10,7 @@ const models = require('./models.js');
 
 const cfg = () => (config.aiMod && config.aiMod.media) || {};
 const MB = 1048576;
+let lowMemory = false, retry = null;
 let status = 'off', child = null, idle = null, queue = [], current = null, seq = 0, ffmpeg = null, crashes = 0;
 const seen = new Map();                 // address without its expiring part → result (memory only)
 const stats = { checked: 0, failed: 0, skipped: 0, last: 0 };
@@ -48,7 +49,6 @@ async function start() {
     if (!installed()) { console.error(`[AiMod] the install failed, so pictures are NOT checked: ${problem || 'npm did not say why'}`); return (status = 'onnxruntime-node could not be installed (see the console)'); }
     console.log('[AiMod] onnxruntime-node is installed');
   }
-  if (freeMemory() < (cfg().minFreeMb || 900)) { console.error(`[AiMod] only ${freeMemory()} MB of memory free, ${cfg().minFreeMb || 900} MB needed: pictures are NOT checked.`); return (status = `not enough memory (${freeMemory()} MB free, ${cfg().minFreeMb || 900} MB needed)`); }
   status = 'downloading models';
   try { await models.ensure(); } catch (e) {
     console.error('[AiMod] model download failed, trying again in 30 minutes:', e.message);
@@ -65,10 +65,16 @@ async function start() {
 function stopChild() { const c = child; child = null; clearTimeout(idle); if (c) c.kill('SIGKILL'); }
 
 function startChild() {
-  child = fork(path.join(__dirname, 'worker.js'), [], { env: { ...process.env, BOT_TOKEN: '', BL_AI_THREADS: String(cfg().threads || 2) }, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  child = fork(path.join(__dirname, 'worker.js'), [], { env: { ...process.env, BOT_TOKEN: '', BL_AI_THREADS: String(cfg().threads || 2),
+    // Gives memory back to the system right after each picture instead of keeping it (half the use, measured).
+    MALLOC_ARENA_MAX: '1', MALLOC_TRIM_THRESHOLD_: '131072', MALLOC_MMAP_THRESHOLD_: '131072' }, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const mine = child;
   mine.on('message', (m) => { if (mine === child && current && m.id === current.id) finish(m.error ? null : m.result, m.error); });
-  const gone = () => { if (mine !== child) return; child = null; crashes++; if (current) finish(null, 'the checker stopped'); };
+  const gone = () => { if (mine !== child) return; child = null; crashes++;
+    if (!current) return;
+    // Stopped halfway (usually to free memory): the file gets one more try.
+    if (!current.again && crashes < 5) { const job = current; current = null; clearTimeout(job.timer); job.again = true; queue.unshift(job); setTimeout(next, 3000); } else finish(null, 'the checker stopped');
+  };
   mine.on('exit', gone); mine.on('error', gone);
 }
 
@@ -89,6 +95,18 @@ function finish(result, error) {
 
 function next() {
   if (current || status !== 'on') return;
+  // The checker only starts when there is room for it; until then files wait here.
+  if (queue.length && !child) {
+    const free = freeMemory(), need = cfg().minFreeMb || 500;
+    if (free < need) {
+      if (!lowMemory) console.warn(`[AiMod] only ${free} MB of memory free, ${need} MB needed: pictures wait until there is more.`);
+      lowMemory = true;
+      if (!retry) { retry = setTimeout(() => { retry = null; next(); }, 30000); retry.unref(); }
+      return;
+    }
+    if (lowMemory) console.log('[AiMod] enough memory again, checking the waiting pictures');
+    lowMemory = false;
+  }
   current = queue.shift() || null;
   clearTimeout(idle);
   if (!current) { idle = setTimeout(stopChild, (cfg().idleMinutes || 10) * 60000); idle.unref(); return; }
@@ -107,5 +125,5 @@ function check(item) {
   return new Promise((resolve) => { queue.push({ id: ++seq, item, resolve }); next(); });
 }
 
-const info = () => ({ status, waiting: queue.length + (current ? 1 : 0), ffmpeg: !!ffmpeg, ...stats });
+const info = () => ({ status: lowMemory ? `waiting for free memory (${freeMemory()} MB free, ${cfg().minFreeMb || 500} MB needed)` : status, waiting: queue.length + (current ? 1 : 0), ffmpeg: !!ffmpeg, ...stats });
 module.exports = { start, check, info, freeMemory, stop: stopChild };

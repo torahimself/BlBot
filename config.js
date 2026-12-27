@@ -210,7 +210,7 @@ module.exports = {
       enabled: true,
       deleteAutomatically: false,    // false = only tell staff (trial). true = delete at once
       videoFrames: 8,                // pictures looked at in each GIF or video
-      minFreeMb: 900,                // with less free memory it stays off, so the bot itself never crashes
+      minFreeMb: 500,                // with less free memory, files wait until there is enough
       // How sure it must be, 0 to 1. Lower = catches more, but more mistakes.
       // drawn: loli/shota. child: a child in a sexual drawing. photo: a child in a sexual photo.
       // teen and maybe: only tell staff.

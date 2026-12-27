@@ -72,6 +72,16 @@ const fromDiscord = (url) => { try { const u = new URL(url); return u.protocol =
 const EXT = { image: /\.(?:png|jpe?g|webp|avif|bmp)$/i, video: /\.(?:gif|mp4|mov|webm|mkv|m4v|avi)$/i };
 const asStill = (url) => { try { const u = new URL(url); u.hostname = 'media.discordapp.net'; u.searchParams.set('format', 'jpeg'); return u.toString(); } catch (_) { return null; } };
 
+/** Discord's own smaller copy of a very large picture (opening the original could take hundreds of MB). */
+function smaller(a) {
+  if (!(a.width * a.height > 4e6)) return null;
+  try {
+    const u = new URL(a.proxyURL || a.url), k = 1280 / Math.max(a.width, a.height);
+    u.hostname = 'media.discordapp.net'; u.searchParams.set('width', String(Math.round(a.width * k))); u.searchParams.set('height', String(Math.round(a.height * k)));
+    return u.toString();
+  } catch (_) { return null; }
+}
+
 /** Everything to look at in a message: [{ kind: 'image'|'video', url, still, what }] */
 function mediaOf(message) {
   const list = [];
@@ -83,7 +93,11 @@ function mediaOf(message) {
     const path = String(a.name || '');
     if (type === 'image/gif' || /\.gif$/i.test(path)) add('video', a.url, a.url, 'GIF');
     else if (type.startsWith('video/') || EXT.video.test(path)) add('video', a.url, asStill(a.proxyURL || a.url), 'video');
-    else if (type.startsWith('image/') || EXT.image.test(path)) add('image', a.url, null, 'picture');
+    else if (type.startsWith('image/') || EXT.image.test(path)) {
+      const small = smaller(a);
+      add('image', small || a.url, null, 'picture');
+      if (small && list.length) list[list.length - 1].full = a.url;
+    }
   }
   for (const s of each(message.stickers)) if (s.format !== StickerFormatType.Lottie) add(s.format === StickerFormatType.GIF ? 'video' : 'image', s.url, s.url, 'sticker');
   for (const e of each(message.embeds)) {

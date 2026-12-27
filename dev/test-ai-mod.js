@@ -88,6 +88,11 @@ const SOURCE = '1562287532820009021';
     m.messageSnapshots = new Collection([['f', { attachments: new Collection([['0', pic('fw.jpg', 'image/jpeg')]]), embeds: [] }]]);
     assert.deepStrictEqual(mod.mediaOf(m).map((i) => i.kind + ':' + i.url.split('/').pop().split('?')[0]), ['image:a.png', 'video:b.gif', 'video:c.mp4', 'image:1.png', 'video:v.mp4', 'image:fw.jpg']);
   });
+  await t('a huge picture is read in a smaller size, with the original as a fallback', () => {
+    const [i] = mod.mediaOf(msg(room('1'), '', { files: [{ ...pic(), width: 8000, height: 4000 }] }));
+    assert.ok(/^https:\/\/media\.discordapp\.net\/.*ex=1&width=1280&height=640$/.test(i.url) && i.full.startsWith('https://cdn.discordapp.com/'));
+    assert.strictEqual(mod.mediaOf(msg(room('1'), '', { files: [{ ...pic(), width: 800, height: 600 }] }))[0].full, undefined);
+  });
   await t('underage: deleted, staff mentioned, who and where, never the media', async () => {
     scans({ action: 'delete', kind: 'loli', score: 0.9 });
     const m = msg(room('5'), 'look', { files: [pic()], admin: true });          // administrators too
