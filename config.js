@@ -7,13 +7,6 @@ module.exports = {
   // Gets the private records by DM: /givecoins and /removecoins, and the end of an event or seasonal shop.
   ownerUserId: '1498610562819690616',
 
-  // The bot reacts with 🔥 to a member's first message of the day (utils/streakReply.js).
-  // enabled: false turns it off. It never reacts in skipChannelIds (or their threads).
-  streakReplies: {
-    enabled: true,
-    skipChannelIds: ['1562287693533290586'],
-  },
-
   // Every Sunday (Riyadh) a summary of the week's warnings and jails is posted here (utils/weeklySummary.js).
   weeklySummary: {
     enabled: true,

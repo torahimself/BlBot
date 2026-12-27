@@ -17,7 +17,7 @@ module.exports = {
     const r = await daily.begin(interaction.user.id, { noWait });
     if (r.state === 'wait') {
       const left = timeLeft(r.until - Date.now(), lang), at = `<t:${Math.floor(r.until / 1000)}:t>`;
-      return interaction.editReply(T(`⏰ Your next adventure is in **${left}** (${at}).`, `⏰ مغامرتك القادمة بعد **${left}** (${at}).`));
+      return interaction.editReply(T(`⏰ You played today. Your next adventure is in **${left}**.\nA new one every day at ${at}`, `⏰ لعبت اليوم. مغامرتك القادمة بعد **${left}**\nمغامرة جديدة كل يوم الساعة ${at}`));
     }
     await interaction.editReply(daily.question(interaction.user.id, r, lang));
   },

@@ -37,8 +37,6 @@ module.exports = {
     try { embedded = await handleLinkEmbed(message); } catch (err) { console.error('[Embed] link embed failed:', err); }
     if (embedded) return;
 
-    require('../utils/streakReply.js').onMessage(message);        // first message of the day → 🔥 (never throws)
-
     // ── Economy: eligible typing earns coins (filters, caps, boosts, drops,
     // milestones and event points are all handled inside the engine) ───────
     try { await activity.onMessage(message, message.client); } catch (err) { console.error('[Economy] message activity failed:', err); }

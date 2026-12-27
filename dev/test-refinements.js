@@ -1,5 +1,5 @@
 'use strict';
-// /daily, /quest, /trade, /topcoins, the streak 🔥, the weekly summary, cleaning old records, refunds after a
+// /daily, /quest, /trade, /topcoins, renewing a streak, the weekly summary, cleaning old records, refunds after a
 // restart, the /commands themselves. Everything in memory.
 //   node dev/test-refinements.js
 process.env.BL_ECONOMY_DB = ':memory:';
@@ -9,7 +9,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path');
 const u = (p) => require(path.join(__dirname, '..', p));
 const db = u('utils/economy/database.js'), dbx = u('utils/economy/engine/dbx.js'), time = u('utils/economy/engine/time.js');
 const daily = u('utils/economy/daily.js'), trades = u('utils/economy/trades.js');
-const quests = u('utils/economy/engine/quests.js'), streak = u('utils/streakReply.js'), { timeLeft } = u('utils/timeLeft.js');
+const quests = u('utils/economy/engine/quests.js'), { timeLeft } = u('utils/timeLeft.js');
 
 let passed = 0, failed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '\n     ', e.stack.split('\n').slice(0, 4).join('\n      ')); } };
@@ -29,16 +29,16 @@ const DAY = 86400000;
   await t('no scenario repeats for a member before all were seen', () => {
     const n = daily.scenarios().length; assert.strictEqual(new Set(Array.from({ length: n }, (_, i) => daily.pick('123456789', i))).size, n);
   });
-  await t('best pays 2,000 and worst 50, once; then 24 hours of waiting; administrators do not wait', async () => {
+  await t('best pays 2,000 and worst 50, once; the next one from midnight (Riyadh); administrators do not wait', async () => {
     for (const [rank, prize] of [[0, 2000], [4, 50]]) {
       await setBal('D', 0); await dbx.run('DELETE FROM daily_state').catch(() => {});
-      const now = Date.now(), q = await daily.begin('D', { now });
+      const midnight = time.startOfDayTs(time.addDays(time.dayKey(Date.now()), 1)), now = midnight - 3600000, q = await daily.begin('D', { now });
       assert.deepStrictEqual(await daily.begin('D', { now: now + 1000 }), q, 'asking again shows the same scenario');
       const slot = q.ord.indexOf(String(rank));
       const both = await Promise.all([daily.answer('D', q.scenario, slot), daily.answer('D', q.scenario, slot)]);
       assert.strictEqual(both.filter(Boolean).length, 1, 'a double click pays once'); assert.strictEqual(await bal('D'), prize);
-      assert.strictEqual((await daily.begin('D', { now: now + DAY - 1000 })).state, 'wait');
-      assert.strictEqual((await daily.begin('D', { now: now + DAY + 1000 })).state, 'play');
+      assert.deepStrictEqual(await daily.begin('D', { now: midnight - 1000 }), { state: 'wait', until: midnight });
+      assert.strictEqual((await daily.begin('D', { now: midnight + 1000 })).state, 'play');
     }
     await setBal('Adm', 0); const a = await daily.begin('Adm', { noWait: true }); await daily.answer('Adm', a.scenario, 0);
     assert.strictEqual((await daily.begin('Adm', { noWait: true })).state, 'play');
@@ -80,14 +80,6 @@ const DAY = 86400000;
     const wrong = q.kind === 'chars' ? 'voice' : 'chars'; await quests.add('Q', wrong, 9999, { now }); assert.strictEqual(await bal('Q'), 0);
     await quests.add('Q', q.kind, q.goal, { now }); await quests.add('Q', q.kind, q.goal, { now }); assert.strictEqual(await bal('Q'), quests.REWARD);
     assert((await quests.today('Q', now)).done);
-  });
-  await t('streak: a 🔥 on the first message of the day only, never in the chosen channel, nothing written', async () => {
-    const now = Date.now(), said = []; const m = (id, channelId) => ({ guild: {}, author: { id }, channelId, channel: { id: channelId }, react: async (e) => said.push(e), reply: async () => said.push('reply') });
-    assert.strictEqual(await streak.onMessage(m('S1', '1562287693533290586'), now), false);
-    assert.strictEqual(await streak.onMessage(m('S1', '5'), now), true); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 5000), false);
-    streak._forget(); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 6000), false, 'also after a restart');
-    assert.strictEqual(await streak.onMessage(m('S1', '5'), now + DAY), true); await streak.onMessage(m('S2', '5'), now);
-    assert.deepStrictEqual(said, ['🔥', '🔥', '🔥']);
   });
 
   await t('a lost streak can be renewed in /buy for 5,000: once, after one missed day, on the next day only', async () => {

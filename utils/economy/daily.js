@@ -3,18 +3,18 @@
 // The scenarios are in utils/economy/dailyScenarios/*.txt (format in read() below). In the files the options are
 // written from best to worst; the member sees them shuffled.
 //
-// The 24 hours start when a scenario is shown, and that scenario is saved: closing Discord, a restart or running
-// /daily again brings the same one back, so nobody can skip one they don't like. (users.lastWorkTime is the old
+// One scenario per calendar day (a new one from midnight, Riyadh time, like the streaks). The one shown is saved: closing
+// Discord, a restart or running /daily again brings the same one back, so nobody can skip one they don't like. (users.lastWorkTime is the old
 // /work clock, kept so nobody gets paid twice on the day of the change.)
 
 const fs = require('fs');
 const path = require('path');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 const dbx = require('./engine/dbx.js');
+const time = require('./engine/time.js');
 const i18n = require('../i18n.js');
 
 const PRIZES = [2000, 800, 400, 150, 50];
-const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const PREFIX = 'daily:';
 const DIR = path.join(__dirname, 'dailyScenarios');
 
@@ -76,8 +76,8 @@ function begin(userId, { noWait = false, now = Date.now() } = {}) {
 
     await dbx.run('INSERT OR IGNORE INTO users (userId, balance, lastWorkTime) VALUES (?, 0, 0)', [userId]);
     const user = await dbx.get('SELECT lastWorkTime FROM users WHERE userId = ?', [userId]);
-    const until = (user.lastWorkTime || 0) + COOLDOWN_MS;
-    if (!noWait && until > now) return { state: 'wait', until };
+    const today = time.dayKey(now);
+    if (!noWait && time.dayKey(user.lastWorkTime || 0) === today) return { state: 'wait', until: time.startOfDayTs(time.addDays(today, 1)) };
 
     const plays = saved ? saved.plays : 0, scenario = pick(userId, plays), ord = shuffled(), u = dbx.lit(userId);
     await dbx.atomic(`UPDATE users SET lastWorkTime = ${now} WHERE userId = ${u};
@@ -130,7 +130,7 @@ function result({ rank, prize, scenario }, lang) {
         en ? o.outEn : o.outAr,
         ...(rank ? ['', `-# ${T('The best choice was:', 'أفضل خيار كان:')} ${en ? best.en : best.ar}`] : []),
       ].join('\n'))
-      .setFooter({ text: T('Come back in 24 hours for another one', 'عد بعد 24 ساعة لمغامرة أخرى') })],
+      .setFooter({ text: T('Come back tomorrow for a new one', 'عد غدًا لمغامرة جديدة') })],
     components: [],
     allowedMentions: { parse: [] },
   };
@@ -149,4 +149,4 @@ async function handleButton(interaction) {
   return interaction.editReply(result(r, lang));
 }
 
-module.exports = { PRIZES, COOLDOWN_MS, PREFIX, scenarios, read, pick, begin, answer, question, result, handleButton };
+module.exports = { PRIZES, PREFIX, scenarios, read, pick, begin, answer, question, result, handleButton };
