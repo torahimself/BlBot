@@ -200,6 +200,10 @@ module.exports = {
     exemptRoleIds: ["1408975467540779088"],
     // Rooms where text is not checked (the staff channel above never is).
     ignoreChannelIds: ["1357315018408071178"],
+    // Nor in any room of these categories (part of the name is enough): tickets, staff and logs stay private.
+    ignoreCategoryNames: ["ᴛɪᴄᴋᴇᴛ", "Admins", "Office", "Logs"],
+    // When someone's DMs are closed they get a button only they can open. It disappears after this long.
+    buttonMinutes: 5,
 
     // Underage content in pictures, GIFs, stickers, videos and link previews. Checked on the bot's own machine.
     media: {
@@ -232,7 +236,8 @@ module.exports = {
     words: {
       enabled: true,
       list: ["طفل", "اطفال", "طفله", "ورع", "ورعان", "بزر", "بزران", "بزارين", "لولي", "شوتا", "loli", "shota", "wr3an", "bzran", "tfl"],
-      reportHarmless: true,          // also send the ones that look harmless, without a mention
+      reportHarmless: true,          // also send the ones that look harmless to the AI
+      mentionHarmless: true,         // and mention staff for those too (test phase)
     },
 
     // New members asking for the +18 rooms get a private guide.
@@ -241,12 +246,27 @@ module.exports = {
       days: 7,                       // "new" = joined in the last 7 days
       repeatDays: 7,                 // the guide is sent once in this time
       ageLockChannelId: "1357384022388379891",
-      buttonMinutes: 5,
     },
 
-    // Rooms with one purpose: messages that don't belong are deleted.
+    // Rooms with one purpose.
     rooms: {
+      // Source room: messages that don't belong are deleted.
       "1562287532820009021": { task: "source" },
+      // The daily naughty chat (followed to its new ID every morning): staff are told, with a mention, when people keep
+      // up a conversation that is neither role play nor adult. Nothing is deleted and nobody is warned.
+      daily: {
+        task: "chat",
+        minMessages: 10,             // new messages before the AI reads along
+        minPeople: 2,
+        minMessagesEach: 3,          // someone with fewer only made a comment
+        everyMinutes: 12,            // at most one look in this time (saves the free limit)
+        repeatHours: 3,              // the same people are reported once in this time
+      },
+      // 🍁chat: jokes, flirting and light NSFW talk are fine. Staff are told about extreme talk (stricter for new
+      // members) and NSFW pictures.
+      "1494784455871565904": { task: "clean", minMessages: 10, minPeople: 1, minMessagesEach: 3, everyMinutes: 15, repeatHours: 3, cleanPictures: true },
+      // 🍁profile: staff are told about NSFW pictures.
+      "1524029928285274112": { cleanPictures: true },
     },
   },
 };

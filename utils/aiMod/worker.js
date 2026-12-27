@@ -106,15 +106,15 @@ async function* videoFrames(url, bin, count) {
 }
 
 async function checkItem(item, o) {
-  let result = null, frames = 0;
-  const look = async (buf) => { frames++; result = worst(result, decide(await scorePicture(await loadImage(buf)), o.limits)); };
+  let result = null, frames = 0, sexual = 0;
+  const look = async (buf) => { frames++; const scores = await scorePicture(await loadImage(buf)); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.limits), scores }); };
   const moving = item.kind === 'video';
   if (moving && o.ffmpeg) {
     for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }
   }
   if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes));
   if (!frames) throw new Error('nothing could be read');
-  return { ...result, frames };
+  return { ...result, sexual, frames };
 }
 
 process.on('message', async ({ id, item, options }) => {

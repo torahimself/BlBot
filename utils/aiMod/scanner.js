@@ -12,7 +12,7 @@ const cfg = () => (config.aiMod && config.aiMod.media) || {};
 const MB = 1048576;
 let status = 'off', child = null, idle = null, queue = [], current = null, seq = 0, ffmpeg = null, crashes = 0;
 const seen = new Map();                 // address without its expiring part → result (memory only)
-const stats = { checked: 0, failed: 0, skipped: 0 };
+const stats = { checked: 0, failed: 0, skipped: 0, last: 0 };
 
 /** Memory this server may still use, in MB (host's container limit when there is one). */
 function freeMemory() {
@@ -56,7 +56,7 @@ function startChild() {
 function finish(result, error) {
   const job = current; if (!job) return;
   current = null; clearTimeout(job.timer);
-  if (result) { crashes = 0; stats.checked++; if (seen.size > 5000) seen.clear(); seen.set(key(job.item.url), result); }
+  if (result) { crashes = 0; stats.checked++; stats.last = Date.now(); if (seen.size > 5000) seen.clear(); seen.set(key(job.item.url), result); }
   else { stats.failed++; console.warn(`[AiMod] a file could not be checked: ${error}`); }
   job.resolve(result);
   if (crashes >= 5) {

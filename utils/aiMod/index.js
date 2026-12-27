@@ -7,7 +7,9 @@
 //   2. Flagged words (طفل, ورعان, بزران…, disguised spellings too): the text goes to staff as evidence.
 //   3. Newcomers asking where the +18 rooms are get a private guide to the age lock. Someone who says they are under
 //      18 never gets it: staff are told instead.
-//   4. Rooms with a purpose (config.aiMod.rooms, like the source room): messages that don't belong are deleted.
+//   4. Rooms with a purpose (config.aiMod.rooms). The source room: messages that don't belong are deleted. The daily
+//      naughty chat: staff hear about a conversation that is neither role play nor adult. Clean rooms: staff hear
+//      about extreme NSFW talk and NSFW pictures.
 //
 // No warnings and no punishments are given here. When the AI can't answer, nothing is deleted because of text.
 
@@ -31,7 +33,13 @@ function isExempt(message) {
   if (m.permissions && m.permissions.has && m.permissions.has('Administrator')) return true;
   return (cfg().exemptRoleIds || []).some((id) => m.roles && m.roles.cache && m.roles.cache.has(id));
 }
-const isStaffRoom = (ch) => [cfg().staffChannelId, ...(cfg().ignoreChannelIds || [])].some((id) => id && (ch.id === id || parentOf(ch) === id));
+// Tickets, staff and log categories, by name: private matters there are never sent to the text AI.
+const plain = (s) => String(s || '').normalize('NFKC').toLowerCase();
+const inPrivateCategory = (ch) => {
+  const top = ch.isThread && ch.isThread() ? ch.parent : ch, name = plain(top && top.parent && top.parent.name);
+  return !!name && (cfg().ignoreCategoryNames || []).some((n) => name.includes(plain(n)));
+};
+const isStaffRoom = (ch) => inPrivateCategory(ch) || [cfg().staffChannelId, ...(cfg().ignoreChannelIds || [])].some((id) => id && (ch.id === id || parentOf(ch) === id));
 
 // ─── Telling staff ──────────────────────────────────────────────────────────
 const lastPing = new Map();             // member + reason → ms: ten files in a row ping once
@@ -107,12 +115,21 @@ async function checkMedia(message, { userId = message.author.id, repost = false 
   if (!c || !c.enabled) return 'off';
   const items = mediaOf(message).filter((i) => { const k = message.id + i.url.split('?')[0]; if (done.has(k)) return false; done.add(k); return true; });
   if (done.size > 20000) done.clear();
-  let maybe = null;
+  let maybe = null, nude = null;
   for (const item of items) {
     const r = await scanner.check(item);
+    if (r && r.action === 'ok' && !nude && r.sexual >= 0.8 && (roomRule(message.channel) || {}).cleanPictures) nude = { item, r };
     if (!r || r.action === 'ok') continue;
     if (r.action === 'delete' && c.deleteAutomatically !== false) { await onUnderage(message, item, r, userId, repost); return 'deleted'; }
     if (!maybe || worst(maybe.r, r) === r) maybe = { item, r };
+  }
+  if (!maybe && nude) {
+    await tellStaff(message.client, {
+      title: '🔞 NSFW picture in a clean room', color: staff.COLORS.orange, pingKey: `nude:${userId}`,
+      lines: [['Member', staff.who(userId)], ['Channel', `<#${message.channelId}>`], ['Message', message.url], ['What', nude.item.what], ['How sure', `${Math.round(nude.r.sexual * 100)}%`]],
+      footer: 'Nothing was deleted and nobody was warned.',
+    });
+    return 'alerted';
   }
   if (!maybe) return 'ok';
   const sure = maybe.r.action === 'delete';       // only here while deleteAutomatically is off
@@ -150,7 +167,7 @@ async function checkWords(message, text) {
   await tellStaff(message.client, {
     title: label === 'harmful' ? '🚩 Flagged word: looks harmful' : '🚩 Flagged word',
     color: label === 'harmful' ? staff.COLORS.red : label === 'harmless' ? staff.COLORS.grey : staff.COLORS.orange,
-    ping: label !== 'harmless', pingKey: `word:${message.author.id}`,
+    ping: label !== 'harmless' || c.mentionHarmless === true, pingKey: `word:${message.author.id}`,
     lines: [['Member', staff.who(message.author.id)], ['Channel', `<#${message.channelId}>`], ['Message', message.url], ['Word', word],
       ['AI', { harmful: 'looks harmful', harmless: 'looks harmless', unclear: 'not sure, please read it', none: 'not available, please read it' }[label]]],
     text: `\`\`\`\n${words.evidence(text)}\n\`\`\``,
@@ -190,15 +207,21 @@ const guideText = () => [
 ].join('\n');
 
 async function sendGuide(message) {
-  const n = cfg().newcomers;
-  if (!state.claimGuide(message.author.id, n.repeatDays || 7)) return 'already';
-  const sent = await message.author.send({ content: guideText(), allowedMentions: { parse: [] } }).then(() => true).catch(() => false);
+  if (!state.claimGuide(message.author.id, cfg().newcomers.repeatDays || 7)) return 'already';
+  const how = await sendPrivately(message, 'guide', guideText());
+  if (how === 'failed') state.releaseGuide(message.author.id);
+  return how;
+}
+
+/** Private text for a member: a DM, or a button only they can open. 'dm' | 'button' | 'failed' */
+async function sendPrivately(message, kind, content) {
+  const sent = await message.author.send({ content, allowedMentions: { parse: [] } }).then(() => true).catch(() => false);
   if (sent) return 'dm';
-  // Their DMs are closed: a small button in the room. Only they can open it, and only they see the guide.
-  const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`aimod:guide:${message.author.id}`).setLabel('افتح الرد الخاص').setEmoji('📩').setStyle(ButtonStyle.Primary));
+  // Their DMs are closed: a small button in the room. Only they can open it, and only they see the text.
+  const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`aimod:${kind}:${message.author.id}`).setLabel('افتح الرد الخاص').setEmoji('📩').setStyle(ButtonStyle.Primary));
   const note = await message.reply({ content: 'عندك رد خاص من البوت، ما يشوفه غيرك 👇', components: [row], allowedMentions: { parse: [], repliedUser: true } }).catch(() => null);
-  if (!note) { state.releaseGuide(message.author.id); return 'failed'; }
-  setTimeout(() => note.delete().catch(() => {}), (n.buttonMinutes || 5) * 60000).unref();
+  if (!note) return 'failed';
+  setTimeout(() => note.delete().catch(() => {}), (cfg().buttonMinutes || 5) * 60000).unref();
   return 'button';
 }
 
@@ -230,17 +253,73 @@ async function checkNewcomer(message, text) {
 }
 
 // ─── 4. Rooms with a purpose ────────────────────────────────────────────────
-const roomRule = (ch) => { const r = cfg().rooms || {}; return r[ch.id] || r[parentOf(ch)] || null; };
+/** The daily chat gets a new ID every morning: its rule is under "daily" and follows it. */
+function isDailyChat(ch) {
+  try { const now = require('../rotationSystem.js').getCurrentChannel(ch.guild); return !!now && (now.id === ch.id || now.id === parentOf(ch)); } catch (_) { return false; }
+}
+const roomRule = (ch) => { const r = cfg().rooms || {}; return r[ch.id] || r[parentOf(ch)] || (r.daily && isDailyChat(ch) ? r.daily : null); };
 
 async function checkRoom(message, text) {
   const rule = roomRule(message.channel);
-  if (!rule || isExempt(message)) return null;
+  if (!rule) return null;
+  if (rule.task === 'chat' || rule.task === 'clean') return checkConversation(message, text, rule);
+  if (rule.task !== 'source' || isExempt(message)) return null;
   // Files, stickers and links are part of asking for or giving a source, and so is naming one: no AI needed.
   if (mediaOf(message).length || (message.attachments && message.attachments.size) || words.looksLikeSource(text)) return 'keep';
   if (!/[\p{L}\p{N}]/u.test(words.stripMarkup(text))) return null;                      // only an emoji
   const verdict = await textAi.ask({ task: rule.task, text, ...(await context(message)) });
   if (!verdict || verdict.label !== 'off_topic') return 'keep';
   return remove(message, `Not a source question or answer (auto)`);
+}
+
+// Naughty chat and the clean rooms: single comments are always fine. Only a lively stretch of messages is read, all of it together, and at
+// most once every few minutes. The last messages are kept in memory only.
+const talks = new Map();                // room → { lines: [{ user, text, at, message }], fresh, checkedAt }
+async function checkConversation(message, text, rule, now = Date.now()) {
+  const room = message.channelId, talk = talks.get(room) || { lines: [], fresh: 0, checkedAt: 0 };
+  if (!talks.has(room)) { if (talks.size > 20) talks.clear(); talks.set(room, talk); }
+  if (!/\p{L}{2}/u.test(words.stripMarkup(text))) return null;                           // emoji and reactions don't make a conversation
+  if (talk.lines.some((l) => l.message.id === message.id)) return null;                  // an edit
+  talk.lines = [...talk.lines, { user: message.author.id, text, at: now, message }].filter((l) => now - l.at < (rule.windowMinutes || 15) * 60000).slice(-25);
+  talk.fresh++;
+  const count = {}; for (const l of talk.lines) count[l.user] = (count[l.user] || 0) + 1;
+  const need = rule.minMessagesEach || 3;
+  if (talk.lines.length < (rule.minMessages || 10) || talk.fresh < (rule.minMessages || 10)) return null;
+  if (Object.values(count).filter((n) => n >= need).length < (rule.minPeople || 2) || now - talk.checkedAt < (rule.everyMinutes || 8) * 60000) return null;
+  talk.checkedAt = now; talk.fresh = 0;
+
+  const lines = talk.lines, users = [...new Set(lines.map((l) => l.user))], letter = (id) => String.fromCharCode(65 + users.indexOf(id));
+  const verdict = await textAi.ask({ task: rule.task, conversation: lines.map((l) => ({ who: letter(l.user), text: l.text })),
+    newMembers: rule.task === 'clean' ? users.filter((id) => isNewcomer(lines.find((l) => l.user === id).message)).map(letter) : null });
+  const kind = verdict && CONVERSATION[verdict.label];
+  if (!kind) return 'fine';
+  const who = users.filter((id) => count[id] >= need && verdict.writers.includes(letter(id)) && !isExempt(lines.find((l) => l.user === id).message));
+  // Staff hear about the same people in the same room once in a while, not every few minutes.
+  const fresh = who.filter((id) => now - (reported.get(room + id) || 0) >= (rule.repeatHours || 3) * 3600000);
+  if (!fresh.length) return 'fine';
+  if (reported.size > 5000) reported.clear();
+  for (const id of who) reported.set(room + id, now);
+  const theirs = lines.filter((l) => who.includes(l.user));
+  await tellStaff(message.client, {
+    title: kind, color: staff.COLORS.orange,
+    lines: [['Members', who.map(staff.who).join(', ')], ['Channel', `<#${room}>`], ['Last message', theirs[theirs.length - 1].message.url]],
+    text: `\`\`\`\n${theirs.slice(-8).map((l) => `${letter(l.user)}: ${words.evidence(l.text, 200)}`).join('\n')}\n\`\`\``,
+    footer: 'Nothing was deleted and nobody was warned. The AI can be wrong, so please read it first.',
+  });
+  return who;
+}
+const reported = new Map();              // room + member → when staff last heard about them
+const CONVERSATION = { off_topic_conversation: '💬 Off-topic conversation', nsfw_talk: '🔞 Extreme NSFW talk in the general chat' };
+
+// ─── Trying it out (/aimod test) ────────────────────────────────────────────
+/** Asks the AI what it thinks of a text, for every task. Nothing is deleted or sent. */
+async function tryText(text) {
+  const tasks = [['source', 'Source room'], ['newcomer', 'New member'], ['word', 'Flagged word']];
+  const lines = text.split('|').map((s) => s.trim()).filter(Boolean);
+  const asks = tasks.map(([task]) => textAi.ask({ task, text }));
+  if (lines.length >= 4) { tasks.push(['chat', 'Naughty chat'], ['clean', 'Clean chat']); const conversation = lines.map((t, i) => ({ who: 'AB'[i % 2], text: t })); asks.push(textAi.ask({ task: 'chat', conversation }), textAi.ask({ task: 'clean', conversation })); }
+  const r = await Promise.all(asks);
+  return { word: words.findFlagged(text, (cfg().words || {}).list), answers: tasks.map(([, name], i) => [name, r[i] ? r[i].label : null]) };
 }
 
 // ─── Entry points ───────────────────────────────────────────────────────────
@@ -279,5 +358,5 @@ function start() {
   if (!textAi.configured()) console.warn('[AiMod] No free AI key in .env (GROQ_API_KEY): the source room is not filtered, and newcomers and flagged words use simple rules only.');
 }
 
-module.exports = { start, onMessage, onEdit, onRepost, handleButton, guideText, mediaOf, roomRule,
-  _test: { checkMedia, checkWords, checkNewcomer, checkRoom, lastPing, done } };
+module.exports = { tryText, start, onMessage, onEdit, onRepost, handleButton, guideText, mediaOf, roomRule,
+  _test: { checkMedia, checkWords, checkNewcomer, checkRoom, checkConversation, talks, reported, lastPing, done } };

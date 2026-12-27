@@ -125,8 +125,9 @@ const SOURCE = '1562287532820009021';
     label('harmful'); const m = msg(room('5'), 'ابي ط ف ل https://evil.com/x'); await mod.onMessage(m);
     assert.ok(!m.deleted && sent[0].content && text(sent[0]).includes('ابي ط ف ل') && !text(sent[0]).includes('evil'));
   });
-  await t('harmless: sent without a mention; staff and the staff room are skipped', async () => {
-    label('harmless'); await mod.onMessage(msg(room('5'), 'عندي طفل صغير بالبيت')); assert.ok(sent.length === 1 && !sent[0].content); sent.length = 0;
+  await t('harmless: a mention only while config says so; staff and the staff room are skipped', async () => {
+    label('harmless'); await mod.onMessage(msg(room('5'), 'عندي طفل صغير بالبيت')); assert.ok(sent.length === 1 && sent[0].content); sent.length = 0; mod._test.lastPing.clear();
+    C.words.mentionHarmless = false; await mod.onMessage(msg(room('5'), 'عندي طفل صغير بالبيت')); C.words.mentionHarmless = true; assert.ok(sent.length === 1 && !sent[0].content); sent.length = 0;
     await mod.onMessage(msg(room('5'), 'طفل', { roles: [C.staffRoleId] })); await mod.onMessage(msg(room(C.staffChannelId), 'طفل')); assert.strictEqual(sent.length, 0);
   });
   await t('no AI: staff still get it, with a mention', async () => { answer(() => ({ status: 500 })); await mod.onMessage(msg(room('5'), 'ورعان')); assert.ok(sent[0].content && /not available/.test(text(sent[0]))); });
@@ -168,6 +169,54 @@ const SOURCE = '1562287532820009021';
     label('keep'); const ch = room(SOURCE), q = msg(ch, 'سورس هالصورة'), a = msg(ch, 'اظن انه جديد', { replyTo: q.id }); await mod.onMessage(a);
     assert.ok(!a.deleted && requests[0].messages[1].content.includes('سورس هالصورة'));
     answer(() => ({ status: 429, headers: { 'retry-after': '3600' } })); const m = msg(ch, 'كلام عادي'); await mod.onMessage(m); assert.ok(!m.deleted);
+  });
+
+  console.log('Naughty chat');
+  const rot = u('utils/rotationSystem.js'), DAILY = room('daily-now'); rot.getCurrentChannel = () => DAILY;
+  const talk = async (n, users, o = {}) => { const ms = []; for (let i = 0; i < n; i++) { ms.push(msg(o.ch || DAILY, `كلام رقم ${i}`, { user: users[i % users.length], ...o })); await mod.onMessage(ms[i]); } return ms; };
+  const reset = () => { mod._test.talks.clear(); mod._test.reported.clear(); };
+  const offTopic = (writers) => label('off_topic_conversation', { writers });
+  await t('a long off-topic conversation: staff are mentioned once with who and what; nobody is messaged, nothing deleted', async () => {
+    reset(); offTopic(['A', 'B']); const ms = await talk(12, ['a', 'b']);
+    assert.strictEqual(sent.length, 1); assert.ok(sent[0].content && /<@a>/.test(text(sent[0])) && /<@b>/.test(text(sent[0])) && /كلام رقم/.test(text(sent[0])));
+    assert.ok(ms.every((m) => !m.deleted && !m.dms.length && !m.replies.length)); assert.strictEqual(requests.length, 1);
+    assert.ok(JSON.parse(requests[0].messages[1].content).items[0].conversation[1].startsWith('B: '));
+  });
+  await t('someone who only commented, and staff, are not named', async () => {
+    reset(); offTopic(['A', 'B', 'C', 'D']); await mod.onMessage(msg(DAILY, 'تعليق واحد', { user: 'c' }));
+    await talk(6, ['a', 'b']); await talk(4, ['s'], { roles: [C.staffRoleId] });
+    assert.strictEqual(sent.length, 1); assert.ok(!/<@c>|<@s>/.test(text(sent[0])));
+  });
+  await t('clean rooms: NSFW talk and pictures go to staff, normal ones do not', async () => {
+    const CLEAN = '1494784455871565904'; reset(); label('nsfw_talk', { writers: ['A'] }); const ms = await talk(10, ['a', 'b'], { ch: room(CLEAN) });
+    assert.ok(sent.length === 1 && sent[0].content && /<@a>/.test(text(sent[0])) && !/<@b>/.test(text(sent[0])) && ms.every((m) => !m.deleted)); sent.length = 0;
+    assert.strictEqual(JSON.parse(requests[0].messages[1].content).items[0].new_members, undefined);
+    reset(); label('fine'); await talk(5, ['old'], { ch: room(CLEAN) }); mod._test.talks.clear(); const mixed = room(CLEAN); for (let i = 0; i < 10; i++) await mod.onMessage(msg(mixed, `كلام ${i}`, { user: i % 2 ? 'new' : 'old', joinedDays: i % 2 ? 1 : 400 }));
+    assert.deepStrictEqual(JSON.parse(requests[0].messages[1].content).items.find((i) => i.task === 'clean').new_members, ['B']);
+    reset(); label('fine'); await talk(10, ['a', 'b'], { ch: room(CLEAN) }); assert.strictEqual(sent.length, 0);
+    scans({ action: 'ok', score: 0, sexual: 0.95 }); const p = msg(room('1524029928285274112'), 'هلا', { files: [pic()] }); await mod.onMessage(p); assert.ok(sent.length === 1 && sent[0].content && !p.deleted); sent.length = 0;
+    await mod.onMessage(msg(room('5'), '', { files: [pic('z.png')] })); assert.strictEqual(sent.length, 0, 'allowed elsewhere');
+    scans({ action: 'ok', score: 0, sexual: 0.1 }); await mod.onMessage(msg(room('1524029928285274112'), '', { files: [pic('y.png')] })); assert.strictEqual(sent.length, 0); scans({ action: 'ok' });
+  });
+  await t('few messages, one person alone, role play, no AI, other rooms: nothing', async () => {
+    reset(); offTopic(['A', 'B']); await talk(6, ['a', 'b']); await talk(15, ['a'], { ch: room('x') }); assert.strictEqual(requests.length, 0);
+    reset(); await talk(15, ['a']); assert.strictEqual(requests.length, 0);
+    reset(); label('fine'); await talk(12, ['a', 'b']); assert.strictEqual(sent.length, 0); assert.strictEqual(requests.length, 1);
+    reset(); answer(() => ({ status: 500 })); await talk(12, ['a', 'b']); assert.strictEqual(sent.length, 0);
+  });
+  await t('a room with only a picture rule never touches text', async () => { label('off_topic'); const m = msg(room('1524029928285274112'), 'هلا كيفكم'); await mod.onMessage(m); assert.ok(!m.deleted && !requests.length); });
+  await t('tickets, staff and log categories never reach the text AI', async () => {
+    label('harmful'); for (const n of ['🆘．ᴛɪᴄᴋᴇᴛ．ʜᴇʟᴘ', '🔸 𝐀𝐝𝐦𝐢𝐧𝐬 ・الادارة🔸', '◌ 𝐋𝐨𝐠𝐬 🪵']) { const ch = room('t'); ch.parent = { name: n }; await mod.onMessage(msg(ch, 'وين المحتوى طفل', { joinedDays: 0 })); }
+    assert.ok(!requests.length && !sent.length);
+    const ch = room('t'); ch.parent = { name: '🍁Social・العام🍁' }; await mod.onMessage(msg(ch, 'طفل')); assert.strictEqual(sent.length, 1);
+  });
+
+  console.log('/aimod test');
+  await t('shows the real answers, or says that something is wrong', async () => {
+    const run = async (message, picture) => { let out; await u('commands/admin/aimod.js').execute({ member: { permissions: { has: () => true } }, options: { getSubcommand: () => 'test', getString: () => message, getAttachment: () => picture }, editReply: async (p) => { out = p; } }); return text(out); };
+    label((i) => ({ source: 'off_topic', newcomer: 'other', word: 'harmless', chat: 'fine', clean: 'fine' }[i.task])); scans({ action: 'ok', frames: 1, sexual: 0.02, scores: { questionable: 0, explicit: 0, nsfw: 0.02, loli: 0, shota: 0, child: 0 } });
+    const good = await run('a | b | c | d', pic()); assert.ok(/The AI answered/.test(good) && /would be deleted/.test(good) && /Naughty chat/.test(good) && /2%/.test(good), good);
+    answer(() => ({ status: 401 })); assert.ok(/not working/.test(await run('hello', null))); scans({ action: 'ok' });
   });
 
   console.log('Text AI');
