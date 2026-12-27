@@ -340,16 +340,16 @@ const settings = {
           qualifyAt: 40,
         },
         // Cumulative, like Halloween: reaching Gold pays Bronze + Silver + Gold to everyone with 40+ Cookies.
-        // Server-wide targets (sum of every member's Cookies). Sized for ~1,000–4,000 daily active members:
-        // about 1,500 taking part at ~35 Cookies on average ≈ 50,000. Bronze = 30%, Silver = 50%, Gold = 100%.
+        // Server-wide targets (sum of every member's Cookies). Lowered from 15,000 / 25,000 / 50,000 on day 3 of the event:
+        // 4,317 Cookies after 51 hours is about 2,000 a day, or 16,000 in 8 days if nobody slows down.
         tiers: [
-          { key: 'bronze', label: 'Bronze', emoji: '🥉', target: 15000,
+          { key: 'bronze', label: 'Bronze', emoji: '🥉', target: 6000,
             coins: 9500,  textPotions: 1, voicePotions: 1,
             title: { id: 'event_christmas2026_bronze', name: 'Gingerbread Pal', emoji: 'ico:xm_t1' } },
-          { key: 'silver', label: 'Silver', emoji: '🥈', target: 25000,
+          { key: 'silver', label: 'Silver', emoji: '🥈', target: 10000,
             coins: 15000, textPotions: 1, voicePotions: 1,
             title: { id: 'event_christmas2026_silver', name: 'Snow Buddy',      emoji: 'ico:xm_t2' } },
-          { key: 'gold',   label: 'Gold',   emoji: '🥇', target: 50000,
+          { key: 'gold',   label: 'Gold',   emoji: '🥇', target: 15000,
             coins: 30000, textPotions: 2, voicePotions: 2,
             title: { id: 'event_christmas2026_gold',   name: 'Wreath Keeper',   emoji: 'ico:xm_t3' } },
         ],
