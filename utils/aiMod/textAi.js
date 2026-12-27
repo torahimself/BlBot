@@ -9,7 +9,7 @@ const state = require('./state.js');
 
 const cfg = () => (config.aiMod && config.aiMod.text) || {};
 const blockedUntil = new Map();           // model → ms
-const LABELS = { source: ['keep', 'off_topic'], newcomer: ['wants_adult_rooms', 'other'], word: ['harmful', 'harmless', 'unclear'], chat: ['fine', 'off_topic_conversation'], clean: ['fine', 'nsfw_talk'] };
+const LABELS = { source: ['keep', 'off_topic'], newcomer: ['wants_adult_rooms', 'other'], word: ['harmful', 'harmless', 'unclear'], chat: ['fine', 'off_topic_conversation'] };
 let lastAnswer = 0;
 
 const SYSTEM = `You sort messages from an Arabic Discord server for its moderators. Most messages are in Arabic dialects (Gulf, Egyptian, Levantine) with slang, typos and Arabizi (Arabic in Latin letters and digits); some are in English.
@@ -19,9 +19,9 @@ Each item has a "task". Give exactly one label for it:
 - task "source": the message was posted in a room that is only for asking for, or giving, the source of a picture, video, comic or show (its name, artist, account or link).
   "keep" = asks for a source, gives or guesses one, adds detail that helps to find it, or is a short answer or thanks inside such an exchange (see "replying_to" and "before").
   "off_topic" = clearly anything else: greetings, chatting, jokes, questions about the server, asking for content rather than its source. When unsure, use "keep".
-- task "newcomer": the writer joined recently.
-  "wants_adult_rooms" = asks where or how to find, open or unlock the +18 / age-restricted / NSFW rooms or content of this server.
-  "other" = anything else.
+- task "newcomer": the writer may be looking for the adult rooms of this server.
+  "wants_adult_rooms" = they ask, for themselves, where or how to find, open or unlock the +18 / age-restricted / NSFW rooms or content of this server, or ask for adult content.
+  "other" = anything else: explaining it to someone else, joking, or only talking about adult things.
 - task "word": the message has a word for a child ("طفل", "ورع", "بزر" or similar).
   "harmful" = sexual or romantic talk about children, asking for, offering or hinting at such content, or an adult approaching a child.
   "harmless" = ordinary talk (family, childhood, news), an insult like calling someone childish, objecting to such content, or another meaning of the word (seeds, piety).
@@ -31,13 +31,10 @@ Each item has a "task". Give exactly one label for it:
   "off_topic_conversation" = two or more people keep up plain everyday small talk with each other as themselves ("how are you", "are you fine", "what are you doing today", school, work, games, news, the server) and nothing in the whole conversation is role play, adult, flirting, teasing or about a posted picture or video.
   "fine" = everything else: role play in any form, also indirect or without saying so (speaking as a character, pet names, acting out a scene or a relationship, caring or bossy lines between partners, even when they contain "how are you"); looking for a role play partner; adult talk; flirting; reactions to and talk about a picture or video; a few passing comments, greetings, questions or jokes. When unsure, use "fine".
   For "off_topic_conversation" also give "writers": the letters of those who are carrying on that conversation. Leave out people who role play or only made a passing comment.
-- task "clean": "conversation" holds the latest messages, oldest first, from the general chat of an adult community. Joking, teasing, flirting, innuendo, swearing and sexual topics are all normal there.
-  "nsfw_talk" = only one of these: someone harasses a person sexually (keeps pushing sexual talk or requests on someone who does not want it, sexual threats or humiliation), or someone writes truly disgusting content (graphic, detailed descriptions of sexual acts sent to the chat, or rape, incest, animals, bodily waste described with approval). For the writers listed in "new_members" (they just joined) also when they ask for or offer sexual content or a sexual chat. Give "writers": the letters of those who do it.
-  "fine" = everything else. Talking about hentai, adult manga, episodes, characters, who had a child with whom, plots, kinks or porn as a topic, giving opinions on them or recommending them is "fine", even over many messages and also for new members. Example of "fine": "I read a lot of hentai manga and liked it, but why do they always put cheating in it", "I saw a hentai episode of these two characters, now I know how they had their son". When unsure, use "fine".
 
 Also set "minor": true if the writer says that they themselves are under 18, otherwise false.
 
-Answer with JSON only: {"results":[{"id":<id>,"label":"<label>","minor":<true|false>}]} with one entry for every item. Tasks "chat" and "clean" add "writers":["A"] to their entry.`;
+Answer with JSON only: {"results":[{"id":<id>,"label":"<label>","minor":<true|false>}]} with one entry for every item. Task "chat" adds "writers":["A"] to its entry.`;
 
 /** What leaves the bot: no names, no IDs, no links. */
 function clean(text, max = 400) {
@@ -89,7 +86,7 @@ function parse(content, items) {
   const tasks = new Map(items.map((i) => [String(i.id), i.task])), out = new Map();
   for (const r of Array.isArray(data.results) ? data.results : []) {
     const task = tasks.get(String(r && r.id));
-    if (task && LABELS[task].includes(r.label)) out.set(String(r.id), { label: r.label, minor: r.minor === true, ...(task === 'chat' || task === 'clean' ? { writers: (Array.isArray(r.writers) ? r.writers : []).map(String) } : {}) });
+    if (task && LABELS[task].includes(r.label)) out.set(String(r.id), { label: r.label, minor: r.minor === true, ...(task === 'chat' ? { writers: (Array.isArray(r.writers) ? r.writers : []).map(String) } : {}) });
   }
   if (!out.size) throw new Error('answer has no usable labels');
   lastAnswer = Date.now();
@@ -152,12 +149,11 @@ function flush() {
 }
 
 /** Asks about one message. → { label, minor }, or null when no AI is available. */
-function ask({ task, text, replyingTo, before, conversation, newMembers, now = false }) {
+function ask({ task, text, replyingTo, before, conversation, now = false }) {
   if (!available().length) return Promise.resolve(null);
   if (!now && !URGENT.has(task) && budget().share > 0.85) return Promise.resolve(null);       // the last ones are kept for the urgent checks
   const item = { id: ++seq, task };
   if (conversation) item.conversation = conversation.map((l) => `${l.who}: ${clean(l.text, 160)}`); else item.text = clean(text);
-  if (newMembers && newMembers.length) item.new_members = newMembers;
   if (replyingTo) item.replying_to = clean(replyingTo, 200);
   if (before && before.length) item.before = before.map((b) => clean(b, 120));
   return new Promise((resolve) => {

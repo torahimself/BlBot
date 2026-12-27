@@ -25,7 +25,7 @@ function roomList(guild) {
 
 const ago = (ms) => (ms ? `<t:${Math.floor(ms / 1000)}:R>` : 'none since the restart');
 const pct = (n) => `${Math.round((n || 0) * 100)}%`;
-const SAYS = { keep: 'belongs there, kept', off_topic: 'off topic, would be deleted', wants_adult_rooms: 'wants the +18 rooms, would get the guide', other: 'something else, nothing happens', harmful: 'looks harmful', harmless: 'looks harmless', unclear: 'not sure', fine: 'fine, nothing happens', off_topic_conversation: 'everyday small talk, staff would be told', nsfw_talk: 'harassment or disgusting talk, staff would be told' };
+const SAYS = { keep: 'belongs there, kept', off_topic: 'off topic, would be deleted', wants_adult_rooms: 'wants the +18 rooms, would get the guide', other: 'something else, nothing happens', harmful: 'looks harmful', harmless: 'looks harmless', unclear: 'not sure', fine: 'fine, nothing happens', off_topic_conversation: 'everyday small talk, staff would be told' };
 
 /** /aimod test: what the AI really answers, right now. */
 async function runTest(interaction) {

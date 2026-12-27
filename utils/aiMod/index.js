@@ -5,11 +5,11 @@
 //      Underage sexual content (drawn or real) is deleted at once; staff are told who and where. The media itself is
 //      never saved, copied or shown again.
 //   2. Flagged words (طفل, ورعان, بزران…, disguised spellings too): the text goes to staff as evidence.
-//   3. Newcomers asking where the +18 rooms are get a private guide to the age lock. Someone who says they are under
-//      18 never gets it: staff are told instead.
+//   3. Anyone asking where the +18 rooms are gets a private guide to the age lock. Someone who says they are under 18
+//      never gets it: staff are told instead.
 //   4. Rooms with a purpose (config.aiMod.rooms). The source room: messages that don't belong are deleted. The daily
 //      naughty chat: staff hear about a conversation that is neither role play nor adult. Clean rooms: staff hear
-//      about sexual harassment, disgusting talk and NSFW pictures.
+//      about NSFW pictures; what people write there is not read.
 //
 // No warnings and no punishments are given here. When the AI can't answer, nothing is deleted because of text.
 
@@ -259,20 +259,32 @@ async function handleButton(interaction) {
 
 async function tellMinor(message, text) {
   await tellStaff(message.client, {
-    title: '🔞 A new member may be under 18', color: staff.COLORS.orange, pingKey: `minor:${message.author.id}`,
+    title: '🔞 A member may be under 18', color: staff.COLORS.orange, pingKey: `minor:${message.author.id}`,
     lines: [['Member', staff.who(message.author.id)], ['Channel', `<#${message.channelId}>`], ['Message', message.url], ['Joined', `<t:${Math.floor(message.member.joinedTimestamp / 1000)}:R>`]],
     text: `\`\`\`\n${words.evidence(text)}\n\`\`\``, footer: 'The bot did not send them the age lock steps.',
   });
   state.neverGuide(message.author.id);
 }
 
+/** The +18 rooms are already open for them, so they don't need the guide. */
+function hasAdultRooms(message) {
+  if (isDailyChat(message.channel)) return true;
+  if ((cfg().testUserIds || []).includes(message.author.id)) return false;
+  try {
+    const ch = require('../rotationSystem.js').getCurrentChannel(message.guild), can = (who) => ch.permissionsFor(who).has('ViewChannel');
+    return !can(message.guild.roles.everyone) && can(message.member);
+  } catch (_) { return false; }
+}
+
 async function checkNewcomer(message, text) {
   const n = cfg().newcomers;
-  if (!n || !n.enabled || isExempt(message) || !isNewcomer(message)) return null;
+  if (!n || !n.enabled || isExempt(message)) return null;
+  // New members are read more closely. The others only when they clearly ask for adult content and don't have the rooms yet.
+  if (!isNewcomer(message) && (!words.clearlyWantsAdult(text) || hasAdultRooms(message))) return null;
   if (words.saysMinor(text)) { await tellMinor(message, text); return 'minor'; }
-  if (!words.maybeLost(text)) return null;
+  if (!words.maybeLost(text) || hasAdultRooms(message)) return null;
   const verdict = await textAi.ask({ task: 'newcomer', text, ...(await context(message)) });
-  log(message, `new member: ${verdict ? verdict.label : 'no AI answer'}`);
+  log(message, `+18 rooms question: ${verdict ? verdict.label : 'no AI answer'}`);
   if (verdict && verdict.minor) { await tellMinor(message, text); return 'minor'; }
   if (verdict ? verdict.label === 'wants_adult_rooms' : words.clearlyWantsAdult(text)) return sendGuide(message);
   return null;
@@ -288,7 +300,7 @@ const roomRule = (ch) => { const r = cfg().rooms || {}; return r[ch.id] || r[par
 async function checkRoom(message, text) {
   const rule = roomRule(message.channel);
   if (!rule) return null;
-  if (rule.task === 'chat' || rule.task === 'clean') return checkConversation(message, text, rule);
+  if (rule.task === 'chat') return checkConversation(message, text, rule);
   if (rule.task !== 'source') return null;
   const skip = exemptReason(message);
   if (skip) { log(message, `source room: skipped, the writer has the ${skip === 'administrator' ? 'Administrator permission' : 'staff role'} (add their ID to testUserIds in config.js to test)`); return null; }
@@ -302,7 +314,7 @@ async function checkRoom(message, text) {
   return how;
 }
 
-// Naughty chat and the clean rooms: single comments are always fine. Only a lively stretch of messages is read, all of it together, and at
+// Naughty chat: single comments are always fine. Only a lively stretch of messages is read, all of it together, and at
 // most once every few minutes. The last messages are kept in memory only.
 const talks = new Map();                // room → { lines: [{ user, text, at, message }], fresh, checkedAt }
 /** The talk as the AI sees it. Pictures and videos in between are marked, so a reaction to one doesn't look like small talk. */
@@ -331,8 +343,7 @@ async function checkConversation(message, text, rule, now = Date.now()) {
   talk.checkedAt = now; talk.fresh = 0;
 
   const lines = talk.lines, users = [...new Set(lines.map((l) => l.user))], letter = (id) => String.fromCharCode(65 + users.indexOf(id));
-  const verdict = await textAi.ask({ task: rule.task, conversation: transcript(lines, message.channel, letter),
-    newMembers: rule.task === 'clean' ? users.filter((id) => isNewcomer(lines.find((l) => l.user === id).message)).map(letter) : null });
+  const verdict = await textAi.ask({ task: rule.task, conversation: transcript(lines, message.channel, letter) });
   log(message, `conversation: ${verdict ? verdict.label : 'no AI answer'}`);
   const kind = verdict && CONVERSATION[verdict.label];
   if (!kind) return 'fine';
@@ -352,15 +363,15 @@ async function checkConversation(message, text, rule, now = Date.now()) {
   return who;
 }
 const reported = new Map();              // room + member → when staff last heard about them
-const CONVERSATION = { off_topic_conversation: '💬 Everyday small talk in the naughty chat', nsfw_talk: '🔞 Sexual harassment or disgusting talk in the general chat' };
+const CONVERSATION = { off_topic_conversation: '💬 Everyday small talk in the naughty chat' };
 
 // ─── Trying it out (/aimod test) ────────────────────────────────────────────
 /** Asks the AI what it thinks of a text, for every task. Nothing is deleted or sent. */
 async function tryText(text) {
-  const tasks = [['source', 'Source room'], ['newcomer', 'New member'], ['word', 'Flagged word']];
+  const tasks = [['source', 'Source room'], ['newcomer', 'Asks for the +18 rooms'], ['word', 'Flagged word']];
   const lines = text.split('|').map((s) => s.trim()).filter(Boolean);
   const asks = tasks.map(([task]) => textAi.ask({ task, text, now: true }));
-  if (lines.length >= 4) { tasks.push(['chat', 'Naughty chat'], ['clean', 'Clean chat']); const conversation = lines.map((t, i) => ({ who: 'AB'[i % 2], text: t })); asks.push(textAi.ask({ task: 'chat', conversation, now: true }), textAi.ask({ task: 'clean', conversation, now: true })); }
+  if (lines.length >= 4) { tasks.push(['chat', 'Naughty chat']); const conversation = lines.map((t, i) => ({ who: 'AB'[i % 2], text: t })); asks.push(textAi.ask({ task: 'chat', conversation, now: true })); }
   const r = await Promise.all(asks);
   return { word: words.findFlagged(text, (cfg().words || {}).list), answers: tasks.map(([, name], i) => [name, r[i] ? r[i].label : null]) };
 }
@@ -416,7 +427,7 @@ async function textReport(client) {
 function start(client) {
   if (!cfg().enabled) return;
   scanner.start().catch((e) => console.error('[AiMod] start failed:', e.message));
-  if (!textAi.configured()) console.warn('[AiMod] No free AI key in .env (GROQ_API_KEY): the source room is not filtered, and newcomers and flagged words use simple rules only.');
+  if (!textAi.configured()) console.warn('[AiMod] No free AI key in .env (GROQ_API_KEY): the source room is not filtered, and the +18 guide and flagged words use simple rules only.');
   if (client) textReport(client).then((list) => { for (const r of list) (r.ok ? console.log : console.warn)(`[AiMod] ${r.line}`); }).catch((e) => console.error('[AiMod] text self-check failed:', e.message));
 }
 

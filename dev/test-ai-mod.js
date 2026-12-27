@@ -182,8 +182,18 @@ const SOURCE = '1562287532820009021';
     assert.strictEqual(state.claimGuide('u1', 7, Date.now() + 60 * 86400000), false, 'still not two months later');
     label('wants_adult_rooms', { minor: true }); const ai2 = msg(room('5'), 'وين المحتوى توني ثالث متوسط', { joinedDays: 0, user: 'u2' }); await mod.onMessage(ai2); assert.ok(!ai2.dms.length && sent.length === 2);
   });
-  await t('old members, other questions and staff get nothing', async () => {
-    label('other'); const a = msg(room('5'), 'وين المحتوى', { joinedDays: 30 }), b = msg(room('5'), 'كيف ادخل اللعبه؟', { joinedDays: 0 }); await mod.onMessage(a); await mod.onMessage(b);
+  await t('older members get the guide too, unless the +18 rooms are already open for them', async () => {
+    const rot = u('utils/rotationSystem.js'), before = rot.getCurrentChannel, everyone = {}; guild.roles = { everyone }; let open = false;
+    rot.getCurrentChannel = () => ({ permissionsFor: (who) => ({ has: () => (who === everyone ? false : open) }) }); label('wants_adult_rooms');
+    try {
+      const no = msg(room('5'), 'وين المحتوى الاباحي', { user: 'o1' }); await mod.onMessage(no); assert.strictEqual(no.dms.length, 1); requests.length = 0;
+      open = true; const has = msg(room('5'), 'وين المحتوى الاباحي', { user: 'o2' }); await mod.onMessage(has); open = false;
+      const chat = msg(room('5'), 'البارح حاط صورته على ممثله هههه', { user: 'o4' }); await mod.onMessage(chat);
+      assert.ok(!has.dms.length && !chat.dms.length && !requests.length);
+    } finally { rot.getCurrentChannel = before; }
+  });
+  await t('other questions and staff get nothing', async () => {
+    label('other'); const a = msg(room('5'), 'وين الشات', { joinedDays: 30 }), b = msg(room('5'), 'كيف ادخل اللعبه؟', { joinedDays: 0 }); await mod.onMessage(a); await mod.onMessage(b);
     assert.ok(!a.dms.length && !b.dms.length); assert.strictEqual(requests.length, 1);
   });
 
@@ -220,13 +230,9 @@ const SOURCE = '1562287532820009021';
     await talk(6, ['a', 'b']); await talk(4, ['s'], { roles: [C.staffRoleId] });
     assert.strictEqual(sent.length, 1); assert.ok(!/<@c>|<@s>/.test(text(sent[0])));
   });
-  await t('clean rooms: NSFW talk and pictures go to staff, normal ones do not', async () => {
-    const CLEAN = '1494784455871565904'; reset(); label('nsfw_talk', { writers: ['A'] }); const ms = await talk(10, ['a', 'b'], { ch: room(CLEAN) });
-    assert.ok(sent.length === 1 && sent[0].content && /<@a>/.test(text(sent[0])) && !/<@b>/.test(text(sent[0])) && ms.every((m) => !m.deleted)); sent.length = 0;
-    assert.strictEqual(JSON.parse(requests[0].messages[1].content).items[0].new_members, undefined);
-    reset(); label('fine'); await talk(5, ['old'], { ch: room(CLEAN) }); mod._test.talks.clear(); const mixed = room(CLEAN); for (let i = 0; i < 10; i++) await mod.onMessage(msg(mixed, `كلام ${i}`, { user: i % 2 ? 'new' : 'old', joinedDays: i % 2 ? 1 : 400 }));
-    assert.deepStrictEqual(JSON.parse(requests[0].messages[1].content).items.find((i) => i.task === 'clean').new_members, ['B']);
-    reset(); label('fine'); await talk(10, ['a', 'b'], { ch: room(CLEAN) }); assert.strictEqual(sent.length, 0);
+  await t('clean rooms: conversations are never read, NSFW pictures go to staff', async () => {
+    const CLEAN = '1494784455871565904'; reset(); label('off_topic_conversation', { writers: ['A', 'B'] }); await talk(30, ['a', 'b'], { ch: room(CLEAN) }); assert.ok(!requests.length && !sent.length);
+    scans({ action: 'ok', score: 0, sexual: 0.95 }); await mod.onMessage(msg(room(CLEAN), '', { files: [pic('c.png')] })); assert.strictEqual(sent.length, 1); sent.length = 0; mod._test.lastPing.clear();
     scans({ action: 'ok', score: 0, sexual: 0.95 }); const p = msg(room('1524029928285274112'), 'هلا', { files: [pic()] }); await mod.onMessage(p); assert.ok(sent.length === 1 && sent[0].content && !p.deleted); sent.length = 0;
     await mod.onMessage(msg(room('5'), '', { files: [pic('z.png')] })); assert.strictEqual(sent.length, 0, 'allowed elsewhere');
     scans({ action: 'ok', score: 0, sexual: 0.1 }); await mod.onMessage(msg(room('1524029928285274112'), '', { files: [pic('y.png')] })); assert.strictEqual(sent.length, 0); scans({ action: 'ok' });
@@ -254,7 +260,7 @@ const SOURCE = '1562287532820009021';
   console.log('/aimod test');
   await t('shows the real answers, or says that something is wrong', async () => {
     const run = async (message, picture) => { let out; await u('commands/admin/aimod.js').execute({ member: { permissions: { has: () => true } }, options: { getSubcommand: () => 'test', getString: () => message, getAttachment: () => picture }, editReply: async (p) => { out = p; } }); return text(out); };
-    label((i) => ({ source: 'off_topic', newcomer: 'other', word: 'harmless', chat: 'fine', clean: 'fine' }[i.task])); scans({ action: 'ok', frames: 1, sexual: 0.02, scores: { questionable: 0, explicit: 0, nsfw: 0.02, loli: 0, shota: 0, child: 0 } });
+    label((i) => ({ source: 'off_topic', newcomer: 'other', word: 'harmless', chat: 'fine' }[i.task])); scans({ action: 'ok', frames: 1, sexual: 0.02, scores: { questionable: 0, explicit: 0, nsfw: 0.02, loli: 0, shota: 0, child: 0 } });
     const good = await run('a | b | c | d', pic()); assert.ok(/The AI answered/.test(good) && /would be deleted/.test(good) && /Naughty chat/.test(good) && /2%/.test(good), good);
     answer(() => ({ status: 401 })); assert.ok(/not working/.test(await run('hello', null))); scans({ action: 'ok' });
   });
@@ -273,10 +279,10 @@ const SOURCE = '1562287532820009021';
   });
   await t('the self-check says what is wrong with each model and room', async () => {
     const ch = (id, name, no = []) => [id, { ...room(id), name, guild: { members: { me: {} } }, permissionsFor: () => ({ has: (p) => !no.includes(p) }) }];
-    const all = new Map([ch(SOURCE, 'sources', ['ManageMessages']), ch('1494784455871565904', 'chat')]), c = { channels: { cache: all, fetch: async () => null } };
+    const all = new Map([ch(SOURCE, 'sources', ['ManageMessages']), ch('55', 'naughty')]), c = { channels: { cache: all, fetch: async () => null } };
     const run = async () => (await mod.textReport(c)).map((r) => `${r.ok ? 'ok' : 'NO'} ${r.line}`).join('\n');
     label('off_topic'); const good = await run();
-    assert.ok(/ok text AI openai\/gpt-oss-120b: works/.test(good) && /NO room #sources \(source\): .*Manage Messages/.test(good) && /ok room #chat \(clean\): being read/.test(good), good);
+    assert.ok(/ok text AI openai\/gpt-oss-120b: works/.test(good) && /NO room #sources \(source\): .*Manage Messages/.test(good) && !/1494784455871565904/.test(good), good);
     global.fetch = async () => new Response(JSON.stringify({ error: { message: 'model `x` does not exist', code: 'model_not_found' } }), { status: 404 }); all.clear(); ai._reset();
     const bad = await run(); assert.ok(/NO text AI openai\/gpt-oss-120b: HTTP 404 \(model `x` does not exist\)/.test(bad) && /NO room 1562287532820009021 \(source\): the bot can't see it/.test(bad), bad);
   });
@@ -286,7 +292,7 @@ const SOURCE = '1562287532820009021';
     use(0.4, at(12)); assert.strictEqual(ai.delay('source', at(12)), C.text.waitMs, 'on pace'); use(0.4, at(2)); assert.strictEqual(ai.delay('source', at(2)), C.text.waitMs * 5); assert.strictEqual(ai.delay('newcomer', at(2)), C.text.waitMs * 50);
     state._reset(); label((i) => (i.task === 'source' ? 'keep' : 'fine')); const slow = ai.ask({ task: 'chat', conversation: [{ who: 'A', text: 'x' }] }), quick = ai.ask({ task: 'source', text: 'x' });
     assert.ok((await slow).label === 'fine' && (await quick).label === 'keep' && requests.length === 1, 'one request for both');
-    use(0.9); assert.strictEqual(await ai.ask({ task: 'clean', conversation: [{ who: 'A', text: 'x' }] }), null); assert.strictEqual((await ai.ask({ task: 'source', text: 'x' })).label, 'keep');
+    use(0.9); assert.strictEqual(await ai.ask({ task: 'chat', conversation: [{ who: 'A', text: 'x' }] }), null); assert.strictEqual((await ai.ask({ task: 'source', text: 'x' })).label, 'keep');
   });
 
   console.log('/aimod rooms');

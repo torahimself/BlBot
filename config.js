@@ -242,10 +242,10 @@ module.exports = {
       mentionHarmless: true,         // and mention staff for those too (test phase)
     },
 
-    // New members asking for the +18 rooms get a private guide.
+    // Anyone who asks for the +18 rooms and can't see them yet gets a private guide.
     newcomers: {
       enabled: true,
-      days: 7,                       // "new" = joined in the last 7 days
+      days: 7,                       // joined in the last 7 days = "new": the AI also reads their less clear questions
       repeatDays: 7,                 // the guide is sent once in this time
       ageLockChannelId: "1357384022388379891",
     },
@@ -264,10 +264,8 @@ module.exports = {
         everyMinutes: 15,            // at most one look in this time (saves the free limit)
         repeatHours: 3,              // the same people are reported once in this time
       },
-      // 🍁chat: jokes, flirting and talk about NSFW topics are fine. Staff are told about sexual harassment, truly
-      // disgusting talk, new members asking for sexual content, and NSFW pictures.
-      "1494784455871565904": { task: "clean", minMessages: 10, minPeople: 1, minMessagesEach: 3, everyMinutes: 20, repeatHours: 3, cleanPictures: true },
-      // 🍁profile: staff are told about NSFW pictures.
+      // 🍁chat and 🍁profile: only pictures, stickers, GIFs and videos. Staff are told about NSFW ones; conversations are not read.
+      "1494784455871565904": { cleanPictures: true },
       "1524029928285274112": { cleanPictures: true },
     },
   },
