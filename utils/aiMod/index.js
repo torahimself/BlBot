@@ -5,6 +5,8 @@
 //      Underage sexual content (drawn or real) is deleted at once; staff are told who and where. The media itself is
 //      never saved, copied or shown again.
 //   2. Flagged words (طفل, ورعان, بزران…, disguised spellings too): the text goes to staff as evidence.
+//      Names of custom emojis and stickers are checked against a word list too (config.aiMod.names); an emoji with an
+//      unclear name is checked as a picture.
 //   3. Anyone asking where the +18 rooms are gets a private guide to the age lock. Someone who says they are under 18
 //      never gets it: staff are told instead.
 //   4. Rooms with a purpose (config.aiMod.rooms). The source room: messages that don't belong are deleted. The daily
@@ -136,7 +138,7 @@ const done = new Set();                 // message + file already looked at (an 
 async function checkMedia(message, { userId = message.author.id, repost = false } = {}) {
   const c = cfg().media;
   if (!c || !c.enabled) return 'off';
-  const items = mediaOf(message).filter((i) => { const k = message.id + i.url.split('?')[0]; if (done.has(k)) return false; done.add(k); return true; });
+  const items = [...mediaOf(message), ...unclearEmojis(message, userId)].filter((i) => { const k = message.id + i.url.split('?')[0]; if (done.has(k)) return false; done.add(k); return true; });
   if (done.size > 20000) done.clear();
   let maybe = null, nude = null;
   for (const item of items) {
@@ -215,6 +217,42 @@ async function context(message) {
       .map((m) => m.content || (mediaOf(m).length ? '[picture or video]' : '')).filter(Boolean);
   }
   return out;
+}
+
+// ─── Emoji and sticker names ────────────────────────────────────────────────
+const namesTold = new Map();            // member + name → ms
+/** Emojis with an unclear name, as pictures to check. At most 3 in a message; the same one from the same member once in a while. */
+function unclearEmojis(message, userId, now = Date.now()) {
+  const c = cfg().names;
+  if (!c || !c.enabled || !(c.unclear || []).length) return [];
+  const clean = (roomRule(message.channel) || {}).cleanPictures, wait = (c.repeatHours || 3) * 3600000;
+  const list = words.emojis(message.content).filter((e) => words.findInName(e.name, { part: c.unclear }) && !words.findInName(e.name, c.underage) && !(clean && words.findInName(e.name, c.nsfw)))
+    .filter((e) => now - (namesTold.get(userId + e.id) || 0) >= wait).slice(0, 3);
+  if (namesTold.size > 5000) namesTold.clear();
+  return list.map((e) => {
+    namesTold.set(userId + e.id, now);
+    const url = (ext) => `https://cdn.discordapp.com/emojis/${e.id}.${ext}?size=128`;
+    return { kind: e.animated ? 'video' : 'image', url: url(e.animated ? 'gif' : 'png'), still: url('png'), what: `emoji \`:${e.name}:\`` };
+  });
+}
+async function checkNames(message, now = Date.now()) {
+  const c = cfg().names;
+  if (!c || !c.enabled || isExempt(message)) return null;
+  const stickers = message.stickers ? [...message.stickers.values()].map((s) => s.name) : [], clean = (roomRule(message.channel) || {}).cleanPictures;
+  const all = [...words.emojis(message.content).map(({ name }) => ({ name, what: 'emoji' })), ...stickers.map((name) => ({ name, what: 'sticker' }))]
+    .map((n) => ({ ...n, underage: !!words.findInName(n.name, c.underage) })).filter((n) => n.underage || (clean && words.findInName(n.name, c.nsfw)));
+  const fresh = all.filter((n) => now - (namesTold.get(message.author.id + n.name) || 0) >= (c.repeatHours || 3) * 3600000);
+  if (!fresh.length) return null;
+  if (namesTold.size > 5000) namesTold.clear();
+  for (const n of fresh) namesTold.set(message.author.id + n.name, now);
+  const underage = fresh.some((n) => n.underage);
+  log(message, `emoji or sticker name: ${underage ? 'underage word' : 'NSFW word'}`);
+  await tellStaff(message.client, {
+    title: underage ? '🚨 Emoji or sticker with an underage name' : '🔞 NSFW emoji or sticker in a clean room', color: underage ? staff.COLORS.red : staff.COLORS.orange, pingKey: `name:${message.author.id}`,
+    lines: [['Member', staff.who(message.author.id)], ['Channel', `<#${message.channelId}>`], ['Message', message.url], ['Name', fresh.map((n) => `\`${words.evidence(n.name, 60)}\` (${n.what})`).join(', ')]],
+    footer: 'Found by the name only. Nothing was deleted and nobody was warned.',
+  });
+  return fresh.map((n) => n.name);
 }
 
 // ─── 3. Newcomers ───────────────────────────────────────────────────────────
@@ -384,6 +422,7 @@ function onMessage(message, { edited = false } = {}) {
   const c = cfg();
   if (!c.enabled || !message.guild || message.guild.id !== c.serverId || !message.author || message.author.bot || message.system) return null;
   const jobs = [quiet('media check', checkMedia(message))];
+  if (!isStaffRoom(message.channel)) jobs.push(quiet('name check', checkNames(message)));
   const text = isStarter(message) ? `${message.channel.name || ''}\n${message.content || ''}` : (message.content || '');
   if (text.trim() && !isStaffRoom(message.channel)) {
     jobs.push(quiet('word check', checkWords(message, text)), quiet('room check', checkRoom(message, text)));
@@ -432,4 +471,4 @@ function start(client) {
 }
 
 module.exports = { tryText, textReport, start, onMessage, onEdit, onRepost, handleButton, guideText, mediaOf, roomRule,
-  _test: { checkMedia, checkWords, checkNewcomer, checkRoom, checkConversation, talks, reported, lastPing, done } };
+  _test: { checkMedia, checkWords, checkNewcomer, checkRoom, checkConversation, talks, reported, namesTold, lastPing, done } };

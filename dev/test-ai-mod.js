@@ -50,6 +50,15 @@ const SOURCE = '1562287532820009021';
   });
   await t('evidence never carries a link', () => assert.ok(!/http|evil/.test(words.evidence('طفل https://evil.com/a.png'))));
 
+  await t('emoji and sticker names: spellings are found, innocent names are not', () => {
+    const { nsfw, underage } = C.names;
+    for (const s of ['boobs', 'BOOBS', 'b00bs', 'boobs2', 'BigBoobs', 'big_boobs', 'animeboobs', 'boooobs', 'cum', 'cat_cum', 'c0ck', 'Hentai1', 'pus5y', 'ahegao_face', 'p0rn', 'سكس']) assert.ok(words.findInName(s, nsfw), s);
+    for (const s of ['document', 'cucumber', 'peacock', 'cocktail', 'analysis', 'canal', 'titan', 'class', 'sussex', 'dickens', 'nudge', 'accumulate', 'hug', 'pepe_happy', 'KEKW', '100', 'BlackCat', 'panik', 'مكسور']) assert.strictEqual(words.findInName(s, nsfw), null, s);
+    for (const s of ['loli', 'Loli_dance', 'l0li', 'loli2', 'cuteLoli', 'shota', 'sh0ta', 'lolicon']) assert.ok(words.findInName(s, underage), s);
+    for (const s of ['lollipop', 'lolipop', 'lol', 'LOLimdead', 'screenshot_a', 'screenshotapp', 'shot']) assert.strictEqual(words.findInName(s, underage), null, s);
+    assert.deepStrictEqual(words.emojis('هلا <:boobs:123456789012345678> <a:hi:123456789012345679> <:boobs:123456789012345678> :text:').map((e) => e.name + e.animated), ['boobsfalse', 'hitrue']);
+  });
+
   console.log('Under 18, newcomers and sources, without AI');
   await t('"I am under 18"', () => {
     for (const s of ['عمري 15', 'عمري ١٦ سنة', 'انا 14 سنه', 'أنا قاصر', "i'm 16", 'im 15 yo', 'I am a minor']) assert.ok(words.saysMinor(s), s);
@@ -243,6 +252,23 @@ const SOURCE = '1562287532820009021';
     for (let i = 0; i < 9; i++) await mod.onMessage(msg(ch, `كلام ${i}`, { user: i % 2 ? 'a' : 'b', replyTo: i ? null : post.id }));
     const seen = JSON.parse(requests[0].messages[1].content).items[0].conversation;
     assert.deepStrictEqual(seen.slice(0, 4), ['A: هلا', 'post: [picture or video]', 'B: (reply to a picture or video) كلام 0', 'A: كلام 1']);
+  });
+  await t('NSFW emoji names go to staff in clean rooms only, underage ones everywhere, once', async () => {
+    mod._test.namesTold.clear(); const CLEAN = '1494784455871565904', boobs = '<:boobs:123456789012345678>';
+    await mod.onMessage(msg(room('5'), boobs)); assert.strictEqual(sent.length, 0);
+    const m = msg(room(CLEAN), boobs); await mod.onMessage(m); await mod.onMessage(msg(room(CLEAN), boobs)); await mod.onMessage(msg(room(CLEAN), boobs, { roles: [C.staffRoleId], user: 'st' }));
+    assert.ok(sent.length === 1 && sent[0].content && /boobs/.test(text(sent[0])) && !m.deleted); sent.length = 0;
+    await mod.onMessage(msg(room('5'), '<a:l0li:123456789012345678>', { user: 'u7' })); assert.ok(sent.length === 1 && /underage/.test(text(sent[0]))); sent.length = 0;
+    scans({ action: 'ok' }); const s = msg(room(CLEAN), '', { user: 'u8' }); s.stickers = new Collection([['s', { name: 'Hentai', format: 1, url: 'https://cdn.discordapp.com/stickers/1.png' }]]); await mod.onMessage(s); assert.ok(sent.length === 1 && /sticker/.test(text(sent[0])));
+    assert.strictEqual(requests.filter((r) => /boobs|l0li/.test(JSON.stringify(r.messages[1]))).length, 0);
+  });
+  await t('an emoji with an unclear name is checked as a picture; only a bad one is reported, once', async () => {
+    mod._test.namesTold.clear(); const CLEAN = '1494784455871565904', e = (name, id, a = '') => `<${a}:${name}:1234567890123456${id}>`;
+    let calls = scans({ action: 'ok', score: 0, sexual: 0.1 }); await mod.onMessage(msg(room(CLEAN), `${e('lollipop', '01')} ${e('b00', '02', 'a')} ${e('pepe', '03')} ${e('boobs', '04')}`));
+    assert.deepStrictEqual(calls.map((i) => `${i.kind} ${i.url}`), ['image https://cdn.discordapp.com/emojis/123456789012345601.png?size=128', 'video https://cdn.discordapp.com/emojis/123456789012345602.gif?size=128']);
+    assert.ok(sent.length === 1 && /boobs/.test(text(sent[0])) && !/lollipop|b00/.test(text(sent[0]))); sent.length = 0; mod._test.lastPing.clear();
+    calls = scans({ action: 'ok', score: 0, sexual: 0.95 }); for (let i = 0; i < 2; i++) await mod.onMessage(msg(room(CLEAN), e('b00', '05'), { user: 'u9' })); assert.ok(calls.length === 1 && sent.length === 1 && /b00/.test(text(sent[0]))); sent.length = 0;
+    await mod.onMessage(msg(room('5'), e('b00', '05'), { user: 'u9b' })); assert.strictEqual(sent.length, 0, 'NSFW is fine in other rooms'); scans({ action: 'ok' });
   });
   await t('few messages, one person alone, role play, no AI, other rooms: nothing', async () => {
     reset(); offTopic(['A', 'B']); await talk(6, ['a', 'b']); await talk(15, ['a'], { ch: room('x') }); assert.strictEqual(requests.length, 0);

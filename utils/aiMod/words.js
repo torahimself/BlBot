@@ -75,10 +75,24 @@ const clearlyWantsAdult = (text) => { const t = normalize(stripMarkup(text)); re
 const SOURCE = /(?<!\p{L})(?:ال|لل|بال|و)?(?:سورس|سورسه|سورسات|صورس|مصدر|مصدره|مصدرها|مصادر|اسم|اسمه|اسمها|وش\s*اسم|source|sauce|src|name|title|artist|author)(?!\p{L})/u;
 const looksLikeSource = (text) => /https?:\/\//i.test(text || '') || SOURCE.test(normalize(stripMarkup(text)));
 
+// ─── Emoji and sticker names ────────────────────────────────────────────────
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
+/** Custom emojis in a text, each once: [{ name, id, animated }] */
+const emojis = (text) => [...new Map([...String(text || '').matchAll(/<(a?):(\w+):(\d+)>/g)].map((m) => [m[3], { name: m[2], id: m[3], animated: !!m[1] }])).values()];
+
+/** The first word of the list ({ whole, part }) found in an emoji or sticker name, or null. */
+function findInName(name, list) {
+  if (!list) return null;
+  const parts = normalize(String(name || '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/(\p{L})\1{2,}/gu, '$1$1').trim().split(' ');
+  const plain = parts.map((p) => p.replace(/^\d+|\d+$/g, '')), read = parts.map((p) => (/[a-z]/.test(p) ? p.replace(/\d/g, (d) => LEET[d] || d) : p));      // boobs2, b00bs
+  const all = [...plain, ...read, ...plain.map((p) => p.replace(/\d/g, (d) => LEET[d] || d))], joined = [plain.join(''), read.join('')];
+  return (list.whole || []).find((w) => all.includes(normalize(w))) || (list.part || []).find((w) => joined.some((j) => j.includes(normalize(w)))) || null;
+}
+
 /** Evidence text for staff: links are taken out, so nothing in it can open or preview media. */
 const evidence = (text, max = 900) => {
   const t = String(text || '').replace(/(?:https?:\/\/|www\.|discord\.gg\/)\S+/gi, '[link removed]').replace(/`/g, 'ˋ').trim();
   return t.length > max ? t.slice(0, max - 1) + '…' : t;
 };
 
-module.exports = { normalize, findFlagged, saysMinor, maybeLost, clearlyWantsAdult, looksLikeSource, evidence, stripMarkup };
+module.exports = { normalize, findFlagged, saysMinor, maybeLost, clearlyWantsAdult, looksLikeSource, evidence, emojis, findInName, stripMarkup };

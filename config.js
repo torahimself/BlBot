@@ -235,6 +235,25 @@ module.exports = {
       mentionHarmless: true,         // and mention staff for those too (test phase)
     },
 
+    // Names of custom emojis (:boobs:) and stickers. b00bs, BigBoobs and boooobs are found by themselves. No AI needed.
+    // whole: the word must stand alone (so "cum" is not found in "document"). part: found inside longer names too.
+    names: {
+      enabled: true,
+      repeatHours: 3,                // the same member with the same emoji is reported once in this time
+      // Told to staff only in the clean rooms (cleanPictures below).
+      nsfw: {
+        whole: ["tits", "dick", "dicks", "cock", "cocks", "cum", "cumming", "sex", "anal", "nude", "nudes", "milf", "clit", "bj", "kos", "zeb", "سكس", "كس", "زب", "طيز", "نودز", "نيك"],
+        part: ["boob", "titties", "titty", "pussy", "penis", "vagina", "hentai", "blowjob", "handjob", "dildo", "nipple", "cumshot", "creampie", "ahegao", "orgasm", "masturbat", "porn", "nsfw", "deepthroat", "paizuri", "bigdick", "bigass", "nakadashi"],
+      },
+      // Told to staff in every room.
+      underage: {
+        whole: ["loli", "lolis", "shota", "shotas", "لولي", "شوتا"],
+        part: ["lolicon", "shotacon", "toddlercon", "jailbait"],
+      },
+      // Unclear names (:lollipop:, :b00:): the emoji's picture is checked like any other picture, and only a bad one is reported.
+      unclear: ["loli", "lolli", "shota", "boo", "tit", "cum", "cock", "dick", "anal", "sex", "ass", "nud", "naked", "milf", "pus", "peni", "vag", "hent", "nip", "breast", "oppai", "lewd", "horny", "ecchi", "booty", "butt", "suck", "lick", "moan", "xxx", "18", "bdsm", "kos", "teez", "zeb"],
+    },
+
     // Anyone who asks for the +18 rooms and can't see them yet gets a private guide.
     newcomers: {
       enabled: true,
