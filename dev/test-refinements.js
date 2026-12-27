@@ -90,6 +90,22 @@ const DAY = 86400000;
     assert.deepStrictEqual(said, ['🔥', '🔥', '🔥']);
   });
 
+  await t('a lost streak can be renewed in /buy for 5,000: once, after one missed day, on the next day only', async () => {
+    const st = u('utils/economy/engine/streaks.js'), d0 = Date.now(), at = (n) => d0 + n * DAY, days = async (id, to) => { for (let i = 0; i <= to; i++) await st.touch(id, at(i)); };
+    await days('L', 9); await setBal('L', 12000); assert.strictEqual(await st.lost('L', at(10)), null, 'nothing lost yet');
+    assert.strictEqual((await st.lost('L', at(11))).count, 10, 'known before they are back');
+    await st.touch('L', at(11)); assert.deepStrictEqual([(await st.lost('L', at(11))).count, (await st.lost('L', at(11))).after], [10, 11]);
+    const r = await Promise.all([st.renew('L', at(11)), st.renew('L', at(11))]);
+    assert.strictEqual(r.filter((x) => x.ok).length, 1); assert.strictEqual(await bal('L'), 7000);
+    await st.touch('L', at(12)); assert.strictEqual((await st.get('L', at(12))).current, 12, 'and it goes on');
+    await days('M', 4); await setBal('M', 9000); await st.touch('M', at(6)); assert.strictEqual((await st.renew('M', at(7))).why, 'none', 'one day later is too late');
+    await days('N', 4); await setBal('N', 9000); assert.strictEqual((await st.renew('N', at(7))).why, 'none', 'two missed days');
+    await days('O', 4); await setBal('O', 4999); assert.strictEqual((await st.renew('O', at(6))).why, 'coins'); assert.deepStrictEqual([await bal('M'), await bal('N'), await bal('O')], [9000, 9000, 4999]);
+    const menu = u('utils/economy/buyMenu.js'); st._forget(); await dbx.run("UPDATE streaks SET lastDay=?, current=8, lostCount=0 WHERE userId='M'", [time.dayKey(at(-2))]);
+    const json = (p) => JSON.stringify(p.components.map((c) => c.toJSON())); assert(json(await menu.home('M', d0, 'en')).includes('shop:streak:M')); assert(!json(await menu.home('Z9', d0, 'ar')).includes('shop:streak'));
+    const it = press('M', 'shop:renew:M'); await menu.handle(it); assert(/9 (days|أيام)/.test(it.out[0][1].content), it.out[0][1].content); assert.strictEqual(await bal('M'), 4000);
+  });
+
   console.log('other');
   await t('/topcoins hides members who left and shows your own rank', async () => {
     await dbx.run('DELETE FROM users'); for (let i = 1; i <= 14; i++) await setBal(String(i), 1000 - i);

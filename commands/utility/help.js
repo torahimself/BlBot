@@ -85,7 +85,7 @@ function sections(lang) {
       id: 'shop', emoji: '🛒', name: T('Shop & your role', 'المتجر ورتبتك'),
       tagline: T('Buy, gift and trade', 'الشراء والإهداء والتبادل'),
       items: [
-        ['/buy', T('Your own custom role, card cosmetics and the seasonal shop.', 'رتبتك الخاصة وزينة البطاقة والمتجر الموسمي.')],
+        ['/buy', T('Your own custom role, card cosmetics, the seasonal shop, and renewing a lost streak.', 'رتبتك الخاصة وزينة البطاقة والمتجر الموسمي وتجديد الستريك.')],
         ['/gift', T('Send someone a potion, a card colour, a background, a frame or a title.', 'أهدِ أحدًا جرعة أو لون بطاقة أو خلفية أو إطارًا أو لقبًا.')],
         ['/trade', T('Give or swap coins, up to 50,000 a week.', 'أعطِ عملات أو بادلها، حتى 50,000 في الأسبوع.')],
         ['/myrole · /editrole · /rolecolor', T('See and change your role: name, icon and colour.', 'اعرض رتبتك وعدّلها: الاسم والأيقونة واللون.')],

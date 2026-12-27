@@ -2,8 +2,9 @@
 // /buy — one place for everything that costs coins:
 //   🎭 Custom role  (instant, same flow as the old /buyrole)
 //   🍂 Seasonal shop (time-limited; see seasonalShop.js)
+//   🔥 Renew streak  (brings back a streak after one missed day; see engine/streaks.js)
 //   🎨 Cosmetics     (always open: card colours, backgrounds, avatar frames; see ui/cosmetics.js)
-// custom ids (all start with "shop:"):  shop:home|role|ss|pick|buy|cos|cpick|cbuy:<userId>[:<itemId>]
+// custom ids (all start with "shop:"):  shop:home|role|ss|pick|buy|cos|cpick|cbuy|streak|renew:<userId>[:<itemId>]
 
 const {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
@@ -17,7 +18,8 @@ const shopManager = require('./shopManager');
 const cosmetics = require('../ui/cosmetics');
 const dbx = require('./engine/dbx');
 const i18n = require('../i18n.js');
-const { timeLeft } = require('../timeLeft.js');
+const { timeLeft, count, UNITS } = require('../timeLeft.js');
+const streaks = require('./engine/streaks');
 const { nameOf, blurbOf, localise } = require('./shopText');
 const preview = require('../ui/shopPreview');
 const L = (userId, lang) => lang || i18n.of(userId);
@@ -68,6 +70,10 @@ async function home(userId, now = Date.now(), lang = null) {
     T(`🎭 **Custom role** — **${num(shopManager.ROLE_PRICE)}** coins. Your own role, created instantly.`, `🎭 **رتبة خاصة** — **${num(shopManager.ROLE_PRICE)}** عملة. رتبتك الخاصة، تُنشأ فورًا.`),
     T(`🎨 **Cosmetics** — card colours, backgrounds and avatar frames. Always open.`, `🎨 **التجميل** — ألوان وخلفيات البطاقة وإطارات الصورة. مفتوح دائمًا.`),
   ];
+  const lost = await streaks.lost(userId, now);
+  const days = (n) => count(n, UNITS.day, lang), price = num(streaks.RENEW.price);
+  lines.push(!lost ? T(`🔥 **Streak renewal** — **${price}** coins. If you miss one day, you can bring your streak back on the next day only.`, `🔥 **تجديد الستريك** — **${price}** عملة. إذا فاتك يوم واحد تستطيع استرجاع الستريك في اليوم التالي فقط.`)
+    : T(`🔥 **Streak renewal** — **${price}** coins. Get back the **${days(lost.count)}** you lost. Only today: ${timeLeft(lost.endsAt - now, lang)} left.`, `🔥 **تجديد الستريك** — **${price}** عملة. استرجع الستريك الذي فقدته (**${days(lost.count)}**). اليوم فقط، المتبقي ${timeLeft(lost.endsAt - now, lang)}.`));
   const sName = s ? ((lang === 'ar' && s.nameAr) || s.name) : '';
   let ssLabel = T('Seasonal shop', 'المتجر الموسمي'), ssDisabled = true;
   if (s && ph === 'open') {
@@ -93,6 +99,7 @@ async function home(userId, now = Date.now(), lang = null) {
     new ButtonBuilder().setCustomId(`shop:cos:${userId}`).setLabel(T('Cosmetics', 'التجميل')).setEmoji('🎨').setStyle(ButtonStyle.Primary),
     withEmoji(new ButtonBuilder().setCustomId(`shop:ss:${userId}`).setLabel(ssLabel.slice(0, 80)).setStyle(ButtonStyle.Success).setDisabled(ssDisabled), s ? s.emoji : null),
   );
+  if (lost) row.addComponents(new ButtonBuilder().setCustomId(`shop:streak:${userId}`).setLabel(T('Renew streak', 'تجديد الستريك')).setEmoji('🔥').setStyle(ButtonStyle.Primary));
   return { content: '', embeds: [embed], components: [row], files: [], attachments: [], allowedMentions: { parse: [] } };
 }
 
@@ -191,6 +198,23 @@ function confirmPage(userId, item, bal, buyAction = 'buy', backAction = 'ss', la
   };
 }
 
+/** The lost streak before paying; null when there is nothing to renew (any more). */
+async function streakPage(userId, lang) {
+  const T = i18n.T(lang), o = await streaks.lost(userId);
+  if (!o) return null;
+  const bal = await shopManager.getBalance(userId), can = bal >= o.price, days = (n) => count(n, UNITS.day, lang), left = timeLeft(o.endsAt - Date.now(), lang);
+  const embed = new EmbedBuilder().setColor(can ? 0x57F287 : 0xED4245).setTitle(T('🔥 Renew your streak', '🔥 تجديد الستريك'))
+    .setDescription(T(`You lost a streak of **${days(o.count)}**. Renew it and your streak becomes **${days(o.after)}**.\nOnly today: ${left} left.\n**Price:** ${num(o.price)} coins · **Your coins:** ${num(bal)}${can ? '' : '\n❌ You do not have enough coins.'}`,
+      `فقدت الستريك (**${days(o.count)}**). إذا جددته يصبح الستريك **${days(o.after)}**.\nاليوم فقط، المتبقي ${left}.\n**السعر:** ${num(o.price)} عملة · **عملاتك:** ${num(bal)}${can ? '' : '\n❌ ليس لديك عملات كافية.'}`));
+  return {
+    content: '', embeds: [embed], files: [], attachments: [], allowedMentions: { parse: [] },
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`shop:renew:${userId}`).setLabel(T(`Renew for ${num(o.price)}`, `جدد بـ ${num(o.price)}`)).setStyle(ButtonStyle.Success).setDisabled(!can),
+      new ButtonBuilder().setCustomId(`shop:home:${userId}`).setLabel(T('Cancel', 'إلغاء')).setStyle(ButtonStyle.Secondary),
+    )],
+  };
+}
+
 const HOW_TO_USE_AR = { title: 'يظهر الآن بجانب اسمك — اختر الألقاب المعروضة من **/profile ← تخصيص**.', theme: 'استخدمه من **/profile ← تخصيص ← الثيم**.', background: 'استخدمها من **/profile ← تخصيص ← الخلفية**.', extra: 'ضعه على بطاقتك من **/profile ← تخصيص ← الملصق**.', frame: 'استخدمه من **/profile ← تخصيص ← الصورة والإطار**.' };
 const HOW_TO_USE = { title: 'It now shows next to your name — pick which titles to display in **/profile → Customize**.', theme: 'Equip it in **/profile → Customize → Theme**.', background: 'Equip it in **/profile → Customize → Background**.', extra: 'Wear it on your card in **/profile → Customize → Sticker**.', frame: 'Equip it in **/profile → Customize → Avatar & frame**.' };
 
@@ -216,6 +240,20 @@ async function handle(interaction) {
 
     await interaction.deferUpdate();
     if (action === 'home') return void await interaction.editReply(await home(ownerId, Date.now(), lang)), true;
+    if (action === 'streak' || action === 'renew') {
+      const gone = T('❌ There is no streak to renew right now.', '❌ لا يوجد ستريك لتجديده الآن.');
+      let note = gone;
+      if (action === 'streak') {
+        const page = await streakPage(ownerId, lang);
+        if (page) { await interaction.editReply(page); return true; }
+      } else {
+        const r = await streaks.renew(ownerId);
+        if (r.ok) note = T(`✅ Your streak is back: 🔥 **${count(r.current, UNITS.day, lang)}**`, `✅ رجع الستريك: 🔥 **${count(r.current, UNITS.day, lang)}**`);
+        else if (r.why === 'coins') note = T('❌ You do not have enough coins.', '❌ ليس لديك عملات كافية.');
+      }
+      await interaction.editReply({ ...(await home(ownerId, Date.now(), lang)), content: note });
+      return true;
+    }
     if (action === 'ss') return void await interaction.editReply(await shopPage(ownerId, '', Date.now(), lang)), true;
     if (action === 'pick') {
       const s = seasonal.current();
@@ -253,4 +291,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { msgAr, home, shopPage, confirmPage, cosmeticsPage, buyCosmetic, handle };
+module.exports = { msgAr, home, shopPage, confirmPage, cosmeticsPage, streakPage, buyCosmetic, handle };
