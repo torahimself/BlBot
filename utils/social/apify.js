@@ -2,12 +2,14 @@
 
 // Instagram posts through Apify's Instagram scraper (https://apify.com/apify/instagram-scraper), which needs no
 // Instagram login. Used when APIFY_TOKEN is set in .env. Public posts only.
+// YouTube Shorts too (https://apify.com/marielise.dev/youtube-video-downloader), for when YouTube refuses the bot's own
+// server ("Sign in to confirm you're not a bot"). No YouTube login either.
 
 const ig = require('./instagram.js');
 
-const API = 'https://api.apify.com/v2/actors/apify~instagram-scraper/run-sync-get-dataset-items';
-const RUN_TIMEOUT_S = 90;
-const MAX_CHARGE_USD = 0.01;   // safety cap for one link (a post costs $0.0027 on the free plan)
+// timeoutS: how long one run may take. maxUsd: safety cap for one link.
+const INSTAGRAM = { actor: 'apify~instagram-scraper', timeoutS: 90, maxUsd: 0.01 };                 // a post costs $0.0027 on the free plan
+const YOUTUBE = { actor: 'marielise.dev~youtube-video-downloader', timeoutS: 120, maxUsd: 0.07 };   // $0.02 per started minute at 720p, and Shorts are 3 minutes at most
 
 const token = () => (process.env.APIFY_TOKEN || '').trim();
 const enabled = () => !!token();
@@ -38,16 +40,28 @@ function apiError(status, json) {
   return err;
 }
 
+/** Runs an Apify actor and returns its result rows, or throws. */
+async function run({ actor, timeoutS, maxUsd }, input) {
+  const { status, json } = await ig.request(`https://api.apify.com/v2/actors/${actor}/run-sync-get-dataset-items?timeout=${timeoutS}&maxTotalChargeUsd=${maxUsd}`, {
+    method: 'POST', body: JSON.stringify(input), timeoutMs: (timeoutS + 15) * 1000,
+    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+  });
+  if (!Array.isArray(json)) throw apiError(status, json);
+  return json;
+}
+
+/** Downloads a YouTube Short on Apify's side → { url, uploader, title }, url being the finished mp4. Or throws. */
+async function fetchShort(videoId) {
+  const [row] = await run(YOUTUBE, { urls: [{ url: `https://www.youtube.com/shorts/${videoId}` }], quality: '720', residentialProxyMode: 'disabled' });
+  if (!row || row.status !== 'success' || !row.downloadUrl) throw new Error(`Apify could not download the Short (${(row && (row.error || row.errorCode)) || 'empty answer'})`);
+  return { url: row.downloadUrl, uploader: row.uploader, title: row.title };
+}
+
 /** Fetches a post's info through Apify, or throws. */
 async function fetchPost(url) {
   const code = ig.shortcodeOf(url);
   if (!code) throw new Error('not an Instagram post link');
-  const body = JSON.stringify({ directUrls: [`https://www.instagram.com/p/${code}/`], resultsType: 'posts', resultsLimit: 1 });
-  const { status, json } = await ig.request(`${API}?timeout=${RUN_TIMEOUT_S}&maxTotalChargeUsd=${MAX_CHARGE_USD}`, {
-    method: 'POST', body, timeoutMs: (RUN_TIMEOUT_S + 15) * 1000,
-    headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-  });
-  if (!Array.isArray(json)) throw apiError(status, json);
+  const json = await run(INSTAGRAM, { directUrls: [`https://www.instagram.com/p/${code}/`], resultsType: 'posts', resultsLimit: 1 });
   const result = json.find((r) => r && !r.error);
   if (!result) {
     const why = (json[0] && (json[0].errorDescription || json[0].error)) || 'empty answer';
@@ -59,4 +73,4 @@ async function fetchPost(url) {
   return post;
 }
 
-module.exports = { enabled, fetchPost, _test: { parsePost, apiError } };
+module.exports = { enabled, fetchPost, fetchShort, _test: { parsePost, apiError } };

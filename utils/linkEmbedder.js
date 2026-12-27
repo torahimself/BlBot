@@ -251,7 +251,21 @@ async function instagramViaApify(url, maxBytes, tmp) {
   }
 }
 
-// Downloads a TikTok/Instagram post. Returns { kind: 'video'|'photos', file|files, info }.
+// A Short through Apify, for when yt-dlp can't get it: YouTube refuses many hosting servers. Returns null when it fails.
+async function shortViaApify(url, out, maxBytes) {
+  try {
+    const short = await apify.fetchShort(/\/shorts\/([\w-]{11})/i.exec(url)[1]);
+    cookieAlert.ok('apify_limit'); cookieAlert.ok('apify_token');
+    await downloadFile(short.url, out, { maxBytes: maxBytes * 3 });
+    return { kind: 'video', file: out, info: { uploader: short.uploader, title: short.title } };
+  } catch (err) {
+    console.warn(`[LinkEmbed] apify failed for the Short (${String(err.message).slice(0, 300)})`);
+    if (err.kind) cookieAlert.alert(err.kind, err.message);
+    return null;
+  }
+}
+
+// Downloads a TikTok, Instagram or Shorts post. Returns { kind: 'video'|'photos', file|files, info }.
 async function downloadShortVideo(det, maxBytes, tmp) {
   let url = det.url;
   if (det.platform === 'tiktok') {
@@ -307,6 +321,12 @@ async function downloadShortVideo(det, maxBytes, tmp) {
     if (pr && !pr.hasVideo && det.platform === 'tiktok') throw Object.assign(new Error('audio only'), { slideshow: true });
     return { kind: 'video', file: out, info: info && { uploader: info.uploader || info.channel, title: info.title || info.description } };
   } catch (err) {
+    if (det.platform === 'youtube' && apify.enabled() && !/over the size limit/.test(err.message)) {
+      console.warn(`[LinkEmbed] youtube yt-dlp failed (${String(err.message).slice(0, 160)}) — trying Apify`);
+      media.rm(out);
+      const viaApify = await shortViaApify(url, out, maxBytes);
+      if (viaApify) return viaApify;
+    }
     if (det.platform !== 'tiktok') throw err;
     console.warn(`[LinkEmbed] tiktok yt-dlp failed (${String(err.message).slice(0, 160)}) — trying tikwm`);
     media.rm(out);

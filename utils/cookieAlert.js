@@ -17,12 +17,12 @@ const NAMES = {
   // Instagram through Apify (utils/social/apify.js): not cookies, but the same person has to act.
   apify_limit: {
     label: 'Apify limit', repeatMs: 7 * 24 * 60 * 60 * 1000,
-    text: '⚠️ **The monthly Apify limit is used up.**\nInstagram posts may come out incomplete, or as a plain preview link, until it resets.\n\n' +
+    text: '⚠️ **The monthly Apify limit is used up.**\nInstagram posts may come out incomplete, or as a plain preview link, until it resets. YouTube Shorts may stay as normal links.\n\n' +
       '**Fix:** wait for the next monthly cycle, or upgrade the plan at <https://console.apify.com/billing>. The bot starts using Apify again by itself.',
   },
   apify_token: {
     label: 'Apify token',
-    text: '⚠️ **Apify refused the bot\'s token.**\nInstagram posts may come out incomplete, or as a plain preview link, until this is fixed.\n\n' +
+    text: '⚠️ **Apify refused the bot\'s token.**\nInstagram posts may come out incomplete, or as a plain preview link, until this is fixed. YouTube Shorts may stay as normal links.\n\n' +
       '**Fix:** copy the API token from <https://console.apify.com/settings/integrations>, put it in `.env` on PebbleHost as `APIFY_TOKEN`, and restart the bot.',
   },
 };

@@ -429,6 +429,28 @@ for (const [why, message, alerts] of [
     assert.deepStrictEqual(seen.alerts, alerts);
   })));
 }
+// YouTube Shorts when yt-dlp is refused (here: missing). A local server stands in for Apify's file storage.
+const shortDet = { platform: 'youtube', url: 'https://youtube.com/shorts/VQgzo3-aIjA?si=abc' };
+async function withShort(status, row, fn) {
+  const server = require('http').createServer((req, res) => res.end(Buffer.alloc(5000))).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  if (row && row.status === 'success') row.downloadUrl = `http://127.0.0.1:${server.address().port}/x.mp4`;
+  const PATH = process.env.PATH; process.env.PATH = '/nonexistent';
+  try { await withApify({ status, json: status === 201 ? [row] : row }, fn); } finally { process.env.PATH = PATH; server.close(); }
+}
+t('Shorts: refused by YouTube → downloaded through Apify and uploaded as a video', () => withShort(201, { status: 'success', uploader: 'Chan', title: 'T' }, async (seen, tmp) => {
+  const payload = (await E.prepare(shortDet, { premiumTier: 0 }, tmp, []))('hi');
+  assert.strictEqual(payload.files.length, 1); assert(/@Chan/.test(payload.content) && !/si=abc/.test(payload.content));
+  assert(/maxTotalChargeUsd=0\.07/.test(seen.request.url) && !seen.request.url.includes('test-token'));
+  const input = JSON.parse(seen.request.body);
+  assert.deepStrictEqual(input.urls, [{ url: 'https://www.youtube.com/shorts/VQgzo3-aIjA' }]); assert.strictEqual(input.residentialProxyMode, 'disabled');
+}));
+t('Shorts: Apify fails too → the first error, no alert, nothing is sent', () => withShort(201, { status: 'failed', errorCode: 'BOT_DETECTION', downloadUrl: '' }, async (seen, tmp) => {
+  await assert.rejects(E.downloadShortVideo(shortDet, 10 * 1024 * 1024, tmp), /yt_dlp|ENOENT/); assert.deepStrictEqual(seen.alerts, []);
+}));
+t('Shorts: the Apify limit is used up → alert', () => withShort(403, { error: { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' } }, async (seen, tmp) => {
+  await assert.rejects(E.downloadShortVideo(shortDet, 10 * 1024 * 1024, tmp)); assert.deepStrictEqual(seen.alerts, ['apify_limit']);
+}));
 t('Apify alerts: one DM to the owner, not repeated while the limit lasts, sent again after it worked', async () => {
   const store = path.join(root, 'data/cookie_alerts.json');
   const before = fs.existsSync(store) ? fs.readFileSync(store) : null;
