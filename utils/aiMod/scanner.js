@@ -2,7 +2,7 @@
 // Queue in front of the picture checker (worker.js). One item at a time; the checker process starts when there is
 // something to check and stops after a quiet while, which gives its memory back.
 
-const { fork } = require('child_process');
+const { fork, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const config = require('../../config.js');
@@ -26,9 +26,28 @@ function freeMemory() {
   return Math.round(free / MB);
 }
 
+// npm skips an optional package quietly when it fails, and only a changed package.json makes the start command install
+// again, so the bot checks for itself.
+const ROOT = path.join(__dirname, '../..');
+const installed = () => fs.existsSync(path.join(ROOT, 'node_modules/onnxruntime-node/package.json'));
+/** Runs npm install in the bot's folder. → what went wrong, or ''. */
+function install() {
+  return new Promise((resolve) => {
+    const { BOT_TOKEN, ...env } = process.env;
+    execFile('npm', ['install', '--no-audit', '--no-fund', '--include=optional'], { cwd: ROOT, timeout: 10 * 60000, maxBuffer: 20 * MB, env: { ...env, ONNXRUNTIME_NODE_INSTALL: 'skip' } },
+      (err, out, errOut) => resolve(err ? (String(errOut || '').split('\n').filter((l) => /npm (error|ERR!)/.test(l)).slice(0, 8).join(' | ') || err.message) : ''));
+  });
+}
+
 async function start() {
   if (!cfg().enabled) return (status = 'off');
-  try { require.resolve('onnxruntime-node'); } catch (_) { console.error('[AiMod] onnxruntime-node is not installed: pictures are NOT checked. Run npm install.'); return (status = 'onnxruntime-node is not installed'); }
+  if (!installed()) {
+    status = 'installing onnxruntime-node';
+    console.log('[AiMod] onnxruntime-node is missing, installing it now (about 300 MB, once)…');
+    const problem = await install();
+    if (!installed()) { console.error(`[AiMod] the install failed, so pictures are NOT checked: ${problem || 'npm did not say why'}`); return (status = 'onnxruntime-node could not be installed (see the console)'); }
+    console.log('[AiMod] onnxruntime-node is installed');
+  }
   if (freeMemory() < (cfg().minFreeMb || 900)) { console.error(`[AiMod] only ${freeMemory()} MB of memory free, ${cfg().minFreeMb || 900} MB needed: pictures are NOT checked.`); return (status = `not enough memory (${freeMemory()} MB free, ${cfg().minFreeMb || 900} MB needed)`); }
   status = 'downloading models';
   try { await models.ensure(); } catch (e) {
@@ -84,7 +103,7 @@ const key = (url) => String(url).split('?')[0];
 function check(item) {
   const hit = seen.get(key(item.url));
   if (hit) return Promise.resolve(hit);
-  if (!/^(on|downloading models)$/.test(status) || queue.length >= (cfg().maxQueue || 300)) { stats.skipped++; return Promise.resolve(null); }
+  if (!/^(on|downloading models|installing onnxruntime-node)$/.test(status) || queue.length >= (cfg().maxQueue || 300)) { stats.skipped++; return Promise.resolve(null); }
   return new Promise((resolve) => { queue.push({ id: ++seq, item, resolve }); next(); });
 }
 
