@@ -1,5 +1,5 @@
 'use strict';
-// The bot answers a member's FIRST message of the day (Riyadh time) with their streak: "🔥 5" / "ستريك 5 🔥".
+// The bot puts a 🔥 reaction on a member's FIRST message of the day (Riyadh time). Nothing is written in the chat.
 // On trial. To turn it off: config.js → streakReplies.enabled = false. The streak itself is counted in
 // utils/economy/engine/streaks.js and keeps working either way.
 
@@ -7,7 +7,6 @@ const config = require('../config.js');
 const dbx = require('./economy/engine/dbx.js');
 const time = require('./economy/engine/time.js');
 const streaks = require('./economy/engine/streaks.js');
-const i18n = require('./i18n.js');
 
 let ready = null;
 function ensure() {
@@ -18,14 +17,9 @@ function ensure() {
   return ready;
 }
 
-function text(current, lang) {
-  if (current <= 1) return i18n.tr(lang, '🔥 You started your streak: **1**', '🔥 بدأت الستريك: **1**');
-  return i18n.tr(lang, `🔥 Streak: **${current}**`, `🔥 ستريك: **${current}**`);
-}
+const done = new Map();      // userId → day already done (saves a DB read on every message)
 
-const done = new Map();      // userId → day already answered (saves a DB read on every message)
-
-/** Call for every member message. Returns true when it answered. Never throws. */
+/** Call for every member message. Returns true when it reacted. Never throws. */
 async function onMessage(message, now = Date.now()) {
   try {
     const cfg = config.streakReplies;
@@ -44,13 +38,12 @@ async function onMessage(message, now = Date.now()) {
     await streaks.touch(id, now);
     const { current } = await streaks.get(id, now);
     if (!(current > 0)) return false;
-    // `textEmbeds`: stays plain text in the game channels too.
-    await message.reply({ content: text(current, i18n.of(id)), allowedMentions: { parse: [], repliedUser: false }, textEmbeds: true });
+    await message.react('🔥');
     return true;
   } catch (err) {
-    console.error('[Streak] reply failed:', err.message);
+    console.error('[Streak] reaction failed:', err.message);
     return false;
   }
 }
 
-module.exports = { onMessage, text, _forget: () => done.clear() };
+module.exports = { onMessage, _forget: () => done.clear() };

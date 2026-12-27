@@ -7,8 +7,8 @@ module.exports = {
   // Gets the private records by DM: /givecoins and /removecoins, and the end of an event or seasonal shop.
   ownerUserId: '1498610562819690616',
 
-  // The bot answers a member's first message of the day with their streak and a 🔥 (utils/streakReply.js).
-  // enabled: false turns it off. It never answers in skipChannelIds (or their threads).
+  // The bot reacts with 🔥 to a member's first message of the day (utils/streakReply.js).
+  // enabled: false turns it off. It never reacts in skipChannelIds (or their threads).
   streakReplies: {
     enabled: true,
     skipChannelIds: ['1562287693533290586'],

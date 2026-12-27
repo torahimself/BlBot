@@ -1,5 +1,5 @@
 'use strict';
-// /daily, /quest, /trade, /topcoins, the streak reply, the weekly summary, cleaning old records, refunds after a
+// /daily, /quest, /trade, /topcoins, the streak 🔥, the weekly summary, cleaning old records, refunds after a
 // restart, the /commands themselves. Everything in memory.
 //   node dev/test-refinements.js
 process.env.BL_ECONOMY_DB = ':memory:';
@@ -8,7 +8,7 @@ sqlite3.Database = function (_file, ...rest) { return new RealDb(':memory:', ...
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const u = (p) => require(path.join(__dirname, '..', p));
 const db = u('utils/economy/database.js'), dbx = u('utils/economy/engine/dbx.js'), time = u('utils/economy/engine/time.js');
-const i18n = u('utils/i18n.js'), daily = u('utils/economy/daily.js'), trades = u('utils/economy/trades.js');
+const daily = u('utils/economy/daily.js'), trades = u('utils/economy/trades.js');
 const quests = u('utils/economy/engine/quests.js'), streak = u('utils/streakReply.js'), { timeLeft } = u('utils/timeLeft.js');
 
 let passed = 0, failed = 0;
@@ -81,16 +81,13 @@ const DAY = 86400000;
     await quests.add('Q', q.kind, q.goal, { now }); await quests.add('Q', q.kind, q.goal, { now }); assert.strictEqual(await bal('Q'), quests.REWARD);
     assert((await quests.today('Q', now)).done);
   });
-  await t('streak: first message of the day only, never in the chosen channel, Arabic for Arabic', async () => {
-    const now = Date.now(), said = []; const m = (id, channelId) => ({ guild: {}, author: { id }, channelId, channel: { id: channelId }, reply: async (x) => said.push(x.content) });
-    const real = i18n.of; i18n.of = (x) => (x === 'S2' ? 'ar' : 'en');
-    try {
-      assert.strictEqual(await streak.onMessage(m('S1', '1562287693533290586'), now), false);
-      assert.strictEqual(await streak.onMessage(m('S1', '5'), now), true); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 5000), false);
-      streak._forget(); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 6000), false, 'also after a restart');
-      assert.strictEqual(await streak.onMessage(m('S1', '5'), now + DAY), true); await streak.onMessage(m('S2', '5'), now);
-    } finally { i18n.of = real; }
-    assert.deepStrictEqual(said, ['🔥 You started your streak: **1**', '🔥 Streak: **2**', '🔥 بدأت الستريك: **1**']);
+  await t('streak: a 🔥 on the first message of the day only, never in the chosen channel, nothing written', async () => {
+    const now = Date.now(), said = []; const m = (id, channelId) => ({ guild: {}, author: { id }, channelId, channel: { id: channelId }, react: async (e) => said.push(e), reply: async () => said.push('reply') });
+    assert.strictEqual(await streak.onMessage(m('S1', '1562287693533290586'), now), false);
+    assert.strictEqual(await streak.onMessage(m('S1', '5'), now), true); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 5000), false);
+    streak._forget(); assert.strictEqual(await streak.onMessage(m('S1', '5'), now + 6000), false, 'also after a restart');
+    assert.strictEqual(await streak.onMessage(m('S1', '5'), now + DAY), true); await streak.onMessage(m('S2', '5'), now);
+    assert.deepStrictEqual(said, ['🔥', '🔥', '🔥']);
   });
 
   console.log('other');
