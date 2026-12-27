@@ -224,6 +224,13 @@ const SOURCE = '1562287532820009021';
     await mod.onMessage(msg(room('5'), '', { files: [pic('z.png')] })); assert.strictEqual(sent.length, 0, 'allowed elsewhere');
     scans({ action: 'ok', score: 0, sexual: 0.1 }); await mod.onMessage(msg(room('1524029928285274112'), '', { files: [pic('y.png')] })); assert.strictEqual(sent.length, 0); scans({ action: 'ok' });
   });
+  await t('the AI sees which messages react to a picture or video', async () => {
+    reset(); label('fine'); const ch = DAILY; await mod.onMessage(msg(ch, 'هلا', { user: 'a' }));
+    const post = msg(ch, '', { files: [pic('v.mp4', 'video/mp4')], user: 'c' }); await mod.onMessage(post);
+    for (let i = 0; i < 9; i++) await mod.onMessage(msg(ch, `كلام ${i}`, { user: i % 2 ? 'a' : 'b', replyTo: i ? null : post.id }));
+    const seen = JSON.parse(requests[0].messages[1].content).items[0].conversation;
+    assert.deepStrictEqual(seen.slice(0, 4), ['A: هلا', 'post: [picture or video]', 'B: (reply to a picture or video) كلام 0', 'A: كلام 1']);
+  });
   await t('few messages, one person alone, role play, no AI, other rooms: nothing', async () => {
     reset(); offTopic(['A', 'B']); await talk(6, ['a', 'b']); await talk(15, ['a'], { ch: room('x') }); assert.strictEqual(requests.length, 0);
     reset(); await talk(15, ['a']); assert.strictEqual(requests.length, 0);
@@ -256,6 +263,15 @@ const SOURCE = '1562287532820009021';
     assert.strictEqual((await ai.ask({ task: 'source', text: 'x' })).label, 'keep'); assert.strictEqual(requests.length, 2); assert.strictEqual(ai.available().length, 2);
     for (const m of C.text.providers[0].models) for (let i = 0; i < m.perDay; i++) state.usage()[m.id] = m.perDay;
     assert.strictEqual(await ai.ask({ task: 'source', text: 'x' }), null); assert.strictEqual(requests.length, 2);
+  });
+  await t('the self-check says what is wrong with each model and room', async () => {
+    const ch = (id, name, no = []) => [id, { ...room(id), name, guild: { members: { me: {} } }, permissionsFor: () => ({ has: (p) => !no.includes(p) }) }];
+    const all = new Map([ch(SOURCE, 'sources', ['ManageMessages']), ch('1494784455871565904', 'chat')]), c = { channels: { cache: all, fetch: async () => null } };
+    const run = async () => (await mod.textReport(c)).map((r) => `${r.ok ? 'ok' : 'NO'} ${r.line}`).join('\n');
+    label('off_topic'); const good = await run();
+    assert.ok(/ok text AI openai\/gpt-oss-120b: works/.test(good) && /NO room #sources \(source\): .*Manage Messages/.test(good) && /ok room #chat \(clean\): being read/.test(good), good);
+    global.fetch = async () => new Response(JSON.stringify({ error: { message: 'model `x` does not exist', code: 'model_not_found' } }), { status: 404 }); all.clear(); ai._reset();
+    const bad = await run(); assert.ok(/NO text AI openai\/gpt-oss-120b: HTTP 404 \(model `x` does not exist\)/.test(bad) && /NO room 1562287532820009021 \(source\): the bot can't see it/.test(bad), bad);
   });
 
   console.log('/aimod rooms');

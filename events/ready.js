@@ -95,7 +95,7 @@ module.exports = {
 
     // AI moderator (config.aiMod)
     try {
-      require('../utils/aiMod').start();
+      require('../utils/aiMod').start(client);
     } catch (error) {
       console.error('❌ Error starting the AI moderator:', error);
     }

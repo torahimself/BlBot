@@ -264,8 +264,8 @@ module.exports = {
         everyMinutes: 12,            // at most one look in this time (saves the free limit)
         repeatHours: 3,              // the same people are reported once in this time
       },
-      // 🍁chat: jokes, flirting and light NSFW talk are fine. Staff are told about extreme talk (stricter for new
-      // members) and NSFW pictures.
+      // 🍁chat: jokes, flirting and talk about NSFW topics are fine. Staff are told about sexual harassment, truly
+      // disgusting talk, new members asking for sexual content, and NSFW pictures.
       "1494784455871565904": { task: "clean", minMessages: 10, minPeople: 1, minMessagesEach: 3, everyMinutes: 15, repeatHours: 3, cleanPictures: true },
       // 🍁profile: staff are told about NSFW pictures.
       "1524029928285274112": { cleanPictures: true },

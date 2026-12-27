@@ -25,7 +25,7 @@ function roomList(guild) {
 
 const ago = (ms) => (ms ? `<t:${Math.floor(ms / 1000)}:R>` : 'none since the restart');
 const pct = (n) => `${Math.round((n || 0) * 100)}%`;
-const SAYS = { keep: 'belongs there, kept', off_topic: 'off topic, would be deleted', wants_adult_rooms: 'wants the +18 rooms, would get the guide', other: 'something else, nothing happens', harmful: 'looks harmful', harmless: 'looks harmless', unclear: 'not sure', fine: 'fine, nothing happens', off_topic_conversation: 'off-topic conversation, staff would be told', nsfw_talk: 'extreme NSFW talk, staff would be told' };
+const SAYS = { keep: 'belongs there, kept', off_topic: 'off topic, would be deleted', wants_adult_rooms: 'wants the +18 rooms, would get the guide', other: 'something else, nothing happens', harmful: 'looks harmful', harmless: 'looks harmless', unclear: 'not sure', fine: 'fine, nothing happens', off_topic_conversation: 'everyday small talk, staff would be told', nsfw_talk: 'harassment or disgusting talk, staff would be told' };
 
 /** /aimod test: what the AI really answers, right now. */
 async function runTest(interaction) {
@@ -73,14 +73,15 @@ module.exports = {
     const c = config.aiMod || {}, scan = require('../../utils/aiMod/scanner.js'), m = scan.info();
     const used = require('../../utils/aiMod/state.js').usage(), ai = require('../../utils/aiMod/textAi.js');
     const models = (c.text.providers || []).flatMap((p) => p.models.map((x) => `${x.id}: ${used[x.id] || 0} of ${x.perDay} today`));
+    const report = await require('../../utils/aiMod').textReport(interaction.client);
     await interaction.editReply(staff.reply({
-      title: '🛡️ AI moderator', color: c.enabled && m.status === 'on' && ai.configured() ? staff.COLORS.green : staff.COLORS.orange,
+      title: '🛡️ AI moderator', color: report.every((r) => r.ok) && c.enabled && m.status === 'on' && ai.configured() ? staff.COLORS.green : staff.COLORS.orange,
       lines: [
         ['Pictures and videos', c.enabled ? m.status : 'off'],
         ['Checked since restart', `${m.checked} (${m.failed} could not be read, ${m.skipped} skipped, ${m.waiting} waiting)`],
         ['Videos and GIFs', m.ffmpeg ? 'several frames of each' : 'cover only (ffmpeg is missing)'],
         ['Free memory', `${scan.freeMemory()} MB`],
-        ['Text AI', ai.configured() ? 'key found' : 'no key: add GROQ_API_KEY to .env and restart'],
+        ['Text check', '\n' + report.map((r) => `${r.ok ? '✅' : '❌'} ${r.line}`).join('\n')],
         ['Last answer from the text AI', ago(ai.lastAnswer())],
         ['Last picture checked', ago(m.last)],
         ['Free requests used', '\n' + models.join('\n')],

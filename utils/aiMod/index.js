@@ -9,7 +9,7 @@
 //      18 never gets it: staff are told instead.
 //   4. Rooms with a purpose (config.aiMod.rooms). The source room: messages that don't belong are deleted. The daily
 //      naughty chat: staff hear about a conversation that is neither role play nor adult. Clean rooms: staff hear
-//      about extreme NSFW talk and NSFW pictures.
+//      about sexual harassment, disgusting talk and NSFW pictures.
 //
 // No warnings and no punishments are given here. When the AI can't answer, nothing is deleted because of text.
 
@@ -27,13 +27,15 @@ const DAY = 24 * 60 * 60 * 1000;
 const parentOf = (ch) => (ch && ch.isThread && ch.isThread() ? ch.parentId : null);
 const isStarter = (m) => !!(m.channel && m.channel.isThread && m.channel.isThread() && m.id === m.channel.id);
 
-function isExempt(message) {
-  if ((cfg().testUserIds || []).includes(message.author.id)) return false;      // tries the rules like a normal member
+/** Why the text rules skip this member, or null. */
+function exemptReason(message) {
+  if ((cfg().testUserIds || []).includes(message.author.id)) return null;      // tries the rules like a normal member
   const m = message.member;
-  if (!m) return false;
-  if (m.permissions && m.permissions.has && m.permissions.has('Administrator')) return true;
-  return (cfg().exemptRoleIds || []).some((id) => m.roles && m.roles.cache && m.roles.cache.has(id));
+  if (!m) return null;
+  if (m.permissions && m.permissions.has && m.permissions.has('Administrator')) return 'administrator';
+  return (cfg().exemptRoleIds || []).some((id) => m.roles && m.roles.cache && m.roles.cache.has(id)) ? 'staff role' : null;
 }
+const isExempt = (message) => !!exemptReason(message);
 // Tickets, staff and log categories, by name: private matters there are never sent to the text AI.
 const plain = (s) => String(s || '').normalize('NFKC').toLowerCase();
 const inPrivateCategory = (ch) => {
@@ -285,10 +287,12 @@ async function checkRoom(message, text) {
   const rule = roomRule(message.channel);
   if (!rule) return null;
   if (rule.task === 'chat' || rule.task === 'clean') return checkConversation(message, text, rule);
-  if (rule.task !== 'source' || isExempt(message)) return null;
+  if (rule.task !== 'source') return null;
+  const skip = exemptReason(message);
+  if (skip) { log(message, `source room: skipped, the writer has the ${skip === 'administrator' ? 'Administrator permission' : 'staff role'} (add their ID to testUserIds in config.js to test)`); return null; }
   // Files, stickers and links are part of asking for or giving a source, and so is naming one: no AI needed.
   if (mediaOf(message).length || (message.attachments && message.attachments.size) || words.looksLikeSource(text)) { log(message, 'source room: kept (a file, a link or a source word)'); return 'keep'; }
-  if (!/[\p{L}\p{N}]/u.test(words.stripMarkup(text))) return null;                      // only an emoji
+  if (!/[\p{L}\p{N}]/u.test(words.stripMarkup(text))) { log(message, 'source room: kept (only an emoji)'); return null; }
   const verdict = await textAi.ask({ task: rule.task, text, ...(await context(message)) });
   if (!verdict || verdict.label !== 'off_topic') { log(message, `source room: ${verdict ? 'kept' : 'no AI answer, kept'}`); return 'keep'; }
   const how = await remove(message, 'Not a source question or answer (auto)');
@@ -299,6 +303,18 @@ async function checkRoom(message, text) {
 // Naughty chat and the clean rooms: single comments are always fine. Only a lively stretch of messages is read, all of it together, and at
 // most once every few minutes. The last messages are kept in memory only.
 const talks = new Map();                // room → { lines: [{ user, text, at, message }], fresh, checkedAt }
+/** The talk as the AI sees it. Pictures and videos in between are marked, so a reaction to one doesn't look like small talk. */
+function transcript(lines, channel, letter) {
+  const cached = channel.messages && channel.messages.cache, hasMedia = (m) => !!m && mediaOf(m).length > 0;
+  const rows = lines.map((l) => {
+    const ref = l.message.reference && cached && cached.get(l.message.reference.messageId);
+    return { id: l.message.id, who: letter(l.user), text: `${hasMedia(ref) ? '(reply to a picture or video) ' : ''}${hasMedia(l.message) ? '[picture or video] ' : ''}${l.text}` };
+  });
+  const ids = new Set(rows.map((r) => r.id)), from = BigInt(rows[0].id), to = BigInt(rows[rows.length - 1].id);
+  // Posts without text, and links the bot reposted.
+  for (const m of cached ? cached.values() : []) if (!ids.has(m.id) && BigInt(m.id) > from && BigInt(m.id) < to && hasMedia(m)) rows.push({ id: m.id, who: 'post', text: '[picture or video]' });
+  return rows.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)).map(({ who, text }) => ({ who, text }));
+}
 async function checkConversation(message, text, rule, now = Date.now()) {
   const room = message.channelId, talk = talks.get(room) || { lines: [], fresh: 0, checkedAt: 0 };
   if (!talks.has(room)) { if (talks.size > 20) talks.clear(); talks.set(room, talk); }
@@ -313,7 +329,7 @@ async function checkConversation(message, text, rule, now = Date.now()) {
   talk.checkedAt = now; talk.fresh = 0;
 
   const lines = talk.lines, users = [...new Set(lines.map((l) => l.user))], letter = (id) => String.fromCharCode(65 + users.indexOf(id));
-  const verdict = await textAi.ask({ task: rule.task, conversation: lines.map((l) => ({ who: letter(l.user), text: l.text })),
+  const verdict = await textAi.ask({ task: rule.task, conversation: transcript(lines, message.channel, letter),
     newMembers: rule.task === 'clean' ? users.filter((id) => isNewcomer(lines.find((l) => l.user === id).message)).map(letter) : null });
   log(message, `conversation: ${verdict ? verdict.label : 'no AI answer'}`);
   const kind = verdict && CONVERSATION[verdict.label];
@@ -334,7 +350,7 @@ async function checkConversation(message, text, rule, now = Date.now()) {
   return who;
 }
 const reported = new Map();              // room + member → when staff last heard about them
-const CONVERSATION = { off_topic_conversation: '💬 Off-topic conversation', nsfw_talk: '🔞 Extreme NSFW talk in the general chat' };
+const CONVERSATION = { off_topic_conversation: '💬 Everyday small talk in the naughty chat', nsfw_talk: '🔞 Sexual harassment or disgusting talk in the general chat' };
 
 // ─── Trying it out (/aimod test) ────────────────────────────────────────────
 /** Asks the AI what it thinks of a text, for every task. Nothing is deleted or sent. */
@@ -377,11 +393,30 @@ function onRepost(sent, userId) {
   return quiet('media check', checkMedia(sent, { userId, repost: true }));
 }
 
-function start() {
+/** What the text side can and can't do right now, in plain lines. Asks every AI model one real question (one free request each). */
+async function textReport(client) {
+  const out = [];
+  if (!textAi.configured()) out.push({ ok: false, line: 'text AI: no GROQ_API_KEY in .env' });
+  for (const r of await textAi.probe()) out.push({ ok: r.ok, line: `text AI ${r.model}: ${r.ok ? 'works' : r.error}` });
+  for (const [id, rule] of Object.entries(cfg().rooms || {})) {
+    if (!/^\d+$/.test(id) || !rule.task) continue;
+    const ch = client.channels.cache.get(id) || await client.channels.fetch(id).catch(() => null);
+    if (!ch) { out.push({ ok: false, line: `room ${id} (${rule.task}): the bot can't see it` }); continue; }
+    const can = ch.permissionsFor && ch.guild.members.me ? ch.permissionsFor(ch.guild.members.me) : null, problems = [];
+    if (can && !can.has('ViewChannel')) problems.push("the bot can't see its messages (View Channel)");
+    if (can && rule.task === 'source' && !can.has('ManageMessages')) problems.push("the bot can't delete there (Manage Messages)");
+    if (isStaffRoom(ch)) problems.push('its category or room is on the ignore list in config.js');
+    out.push({ ok: !problems.length, line: `room #${ch.name} (${rule.task}): ${problems.join(', ') || 'being read'}` });
+  }
+  return out;
+}
+
+function start(client) {
   if (!cfg().enabled) return;
   scanner.start().catch((e) => console.error('[AiMod] start failed:', e.message));
   if (!textAi.configured()) console.warn('[AiMod] No free AI key in .env (GROQ_API_KEY): the source room is not filtered, and newcomers and flagged words use simple rules only.');
+  if (client) textReport(client).then((list) => { for (const r of list) (r.ok ? console.log : console.warn)(`[AiMod] ${r.line}`); }).catch((e) => console.error('[AiMod] text self-check failed:', e.message));
 }
 
-module.exports = { tryText, start, onMessage, onEdit, onRepost, handleButton, guideText, mediaOf, roomRule,
+module.exports = { tryText, textReport, start, onMessage, onEdit, onRepost, handleButton, guideText, mediaOf, roomRule,
   _test: { checkMedia, checkWords, checkNewcomer, checkRoom, checkConversation, talks, reported, lastPing, done } };

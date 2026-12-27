@@ -27,12 +27,13 @@ Each item has a "task". Give exactly one label for it:
   "harmless" = ordinary talk (family, childhood, news), an insult like calling someone childish, objecting to such content, or another meaning of the word (seeds, piety).
   "unclear" = you cannot tell.
 - task "chat": "conversation" holds the latest messages, oldest first, from a room for adults that is meant for role play and adult topics. "A", "B"… are the writers.
-  "off_topic_conversation" = two or more people keep up a real back-and-forth conversation about something else (games, school, work, news, the server, daily life) with no role play and no adult, flirting or teasing side to it.
-  "fine" = role play in any form, looking for a role play partner, adult talk, flirting, or only a few passing comments, greetings, questions or jokes. When unsure, use "fine".
+  "[picture or video]" marks a post without text; "(reply to a picture or video)" marks a reaction to one.
+  "off_topic_conversation" = two or more people keep up plain everyday small talk with each other as themselves ("how are you", "are you fine", "what are you doing today", school, work, games, news, the server) and nothing in the whole conversation is role play, adult, flirting, teasing or about a posted picture or video.
+  "fine" = everything else: role play in any form, also indirect or without saying so (speaking as a character, pet names, acting out a scene or a relationship, caring or bossy lines between partners, even when they contain "how are you"); looking for a role play partner; adult talk; flirting; reactions to and talk about a picture or video; a few passing comments, greetings, questions or jokes. When unsure, use "fine".
   For "off_topic_conversation" also give "writers": the letters of those who are carrying on that conversation. Leave out people who role play or only made a passing comment.
-- task "clean": "conversation" holds the latest messages, oldest first, from the general chat of an adult community. Joking, teasing, flirting, innuendo, swearing and light sexual talk are all normal there.
-  "nsfw_talk" = only the extreme: someone goes on and on with graphic descriptions of sexual acts, or keeps pushing sexual talk on a person who does not want it. For the writers listed in "new_members" (they just joined) be stricter: also when they ask for or offer sexual content or a sexual chat. Give "writers": the letters of those who do it.
-  "fine" = everything else. Judge by the whole conversation: if people are joking around or flirting with each other, it is "fine". When unsure, use "fine".
+- task "clean": "conversation" holds the latest messages, oldest first, from the general chat of an adult community. Joking, teasing, flirting, innuendo, swearing and sexual topics are all normal there.
+  "nsfw_talk" = only one of these: someone harasses a person sexually (keeps pushing sexual talk or requests on someone who does not want it, sexual threats or humiliation), or someone writes truly disgusting content (graphic, detailed descriptions of sexual acts sent to the chat, or rape, incest, animals, bodily waste described with approval). For the writers listed in "new_members" (they just joined) also when they ask for or offer sexual content or a sexual chat. Give "writers": the letters of those who do it.
+  "fine" = everything else. Talking about hentai, adult manga, episodes, characters, who had a child with whom, plots, kinks or porn as a topic, giving opinions on them or recommending them is "fine", even over many messages and also for new members. Example of "fine": "I read a lot of hentai manga and liked it, but why do they always put cheating in it", "I saw a hentai episode of these two characters, now I know how they had their son". When unsure, use "fine".
 
 Also set "minor": true if the writer says that they themselves are under 18, otherwise false.
 
@@ -57,7 +58,7 @@ function available(now = Date.now()) {
 }
 const configured = () => (cfg().providers || []).some((p) => String(process.env[p.keyEnv] || '').trim());
 
-async function call({ provider, model, key }, items) {
+async function call({ provider, model, key }, items, own = false) {
   state.countRequest(model.id);
   const res = await fetch(provider.url, {
     method: 'POST',
@@ -70,10 +71,11 @@ async function call({ provider, model, key }, items) {
   });
   if (!res.ok) {
     const retry = Number(res.headers.get('retry-after'));
-    await res.text().catch(() => '');           // never logged: some services quote the request back
+    const reply = await res.text().catch(() => '');       // some services quote the request back, so it is only shown for the bot's own test question
     // 429: wait as told. Wrong key or a model that is gone: leave it alone for an hour.
     blockedUntil.set(model.id, Date.now() + (res.status === 429 ? Math.min(24 * 3600, retry > 0 ? retry : 60) * 1000 : res.status < 500 && res.status !== 400 ? 3600000 : 30000));
-    throw new Error(`HTTP ${res.status}`);
+    let why = ''; try { const e = JSON.parse(reply).error; why = own ? String(e.message || '') : String(e.code || e.type || ''); } catch (_) { /* no details */ }
+    throw new Error(`HTTP ${res.status}${why ? ` (${why.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`);
   }
   const body = await res.json();
   return parse(body && body.choices && body.choices[0] && body.choices[0].message && body.choices[0].message.content, items);
@@ -100,6 +102,16 @@ async function classify(items) {
     try { return await call(a, items); } catch (e) { console.warn(`[AiMod] ${a.model.id}: ${e.message}`); }
   }
   return new Map();
+}
+
+/** One harmless question to every model. → [{ model, ok, error }] */
+async function probe() {
+  const out = [];
+  for (const a of available()) {
+    try { const r = await call(a, [{ id: 1, task: 'source', text: 'هلا كيفكم اليوم' }], true); out.push({ model: a.model.id, ok: r.has('1'), error: 'no usable answer' }); }
+    catch (e) { out.push({ model: a.model.id, ok: false, error: e.message }); }
+  }
+  return out;
 }
 
 // ─── Grouping ───────────────────────────────────────────────────────────────
@@ -138,4 +150,4 @@ function ask({ task, text, replyingTo, before, conversation, newMembers }) {
   });
 }
 
-module.exports = { lastAnswer: () => lastAnswer, ask, clean, parse, classify, available, configured, flush, delay, SYSTEM, _reset: () => { blockedUntil.clear(); waiting = []; clearTimeout(timer); timer = null; } };
+module.exports = { lastAnswer: () => lastAnswer, ask, probe, clean, parse, classify, available, configured, flush, delay, SYSTEM, _reset: () => { blockedUntil.clear(); waiting = []; clearTimeout(timer); timer = null; } };
