@@ -28,6 +28,7 @@ const parentOf = (ch) => (ch && ch.isThread && ch.isThread() ? ch.parentId : nul
 const isStarter = (m) => !!(m.channel && m.channel.isThread && m.channel.isThread() && m.id === m.channel.id);
 
 function isExempt(message) {
+  if ((cfg().testUserIds || []).includes(message.author.id)) return false;      // tries the rules like a normal member
   const m = message.member;
   if (!m) return false;
   if (m.permissions && m.permissions.has && m.permissions.has('Administrator')) return true;
@@ -40,6 +41,9 @@ const inPrivateCategory = (ch) => {
   return !!name && (cfg().ignoreCategoryNames || []).some((n) => name.includes(plain(n)));
 };
 const isStaffRoom = (ch) => inPrivateCategory(ch) || [cfg().staffChannelId, ...(cfg().ignoreChannelIds || [])].some((id) => id && (ch.id === id || parentOf(ch) === id));
+
+// One console line for every decision, without the text, so the log shows that it works.
+const log = (message, what) => console.log(`[AiMod] ${what} · member ${message.author.id} · #${(message.channel && message.channel.name) || message.channelId}`);
 
 // ─── Telling staff ──────────────────────────────────────────────────────────
 const lastPing = new Map();             // member + reason → ms: ten files in a row ping once
@@ -132,6 +136,7 @@ async function checkMedia(message, { userId = message.author.id, repost = false 
   let maybe = null, nude = null;
   for (const item of items) {
     const r = await scanner.check(item);
+    if (r) log({ author: { id: userId }, channel: message.channel, channelId: message.channelId }, `${item.what} checked: ${{ ok: 'fine', alert: 'not sure', delete: 'underage' }[r.action]}${r.frames > 1 ? ` (${r.frames} frames)` : ''}`);
     if (r && r.action === 'ok' && !nude && r.sexual >= 0.8 && (roomRule(message.channel) || {}).cleanPictures) nude = { item, r };
     if (!r || r.action === 'ok') continue;
     if (r.action === 'delete' && c.deleteAutomatically !== false) { await onUnderage(message, item, r, userId, repost); return 'deleted'; }
@@ -177,6 +182,7 @@ async function checkWords(message, text) {
   const ctx = await context(message);
   const verdict = await textAi.ask({ task: 'word', text, ...ctx });
   const label = verdict ? verdict.label : 'none';
+  log(message, `flagged word: ${label === 'none' ? 'no AI answer' : label}`);
   if (label === 'harmless' && !c.reportHarmless) return label;
   await tellStaff(message.client, {
     title: label === 'harmful' ? '🚩 Flagged word: looks harmful' : '🚩 Flagged word',
@@ -261,6 +267,7 @@ async function checkNewcomer(message, text) {
   if (words.saysMinor(text)) { await tellMinor(message, text); return 'minor'; }
   if (!words.maybeLost(text)) return null;
   const verdict = await textAi.ask({ task: 'newcomer', text, ...(await context(message)) });
+  log(message, `new member: ${verdict ? verdict.label : 'no AI answer'}`);
   if (verdict && verdict.minor) { await tellMinor(message, text); return 'minor'; }
   if (verdict ? verdict.label === 'wants_adult_rooms' : words.clearlyWantsAdult(text)) return sendGuide(message);
   return null;
@@ -279,11 +286,13 @@ async function checkRoom(message, text) {
   if (rule.task === 'chat' || rule.task === 'clean') return checkConversation(message, text, rule);
   if (rule.task !== 'source' || isExempt(message)) return null;
   // Files, stickers and links are part of asking for or giving a source, and so is naming one: no AI needed.
-  if (mediaOf(message).length || (message.attachments && message.attachments.size) || words.looksLikeSource(text)) return 'keep';
+  if (mediaOf(message).length || (message.attachments && message.attachments.size) || words.looksLikeSource(text)) { log(message, 'source room: kept (a file, a link or a source word)'); return 'keep'; }
   if (!/[\p{L}\p{N}]/u.test(words.stripMarkup(text))) return null;                      // only an emoji
   const verdict = await textAi.ask({ task: rule.task, text, ...(await context(message)) });
-  if (!verdict || verdict.label !== 'off_topic') return 'keep';
-  return remove(message, `Not a source question or answer (auto)`);
+  if (!verdict || verdict.label !== 'off_topic') { log(message, `source room: ${verdict ? 'kept' : 'no AI answer, kept'}`); return 'keep'; }
+  const how = await remove(message, 'Not a source question or answer (auto)');
+  log(message, `source room: off topic, ${{ deleted: 'deleted', gone: 'already gone', failed: 'could NOT be deleted (does the bot have Manage Messages there?)' }[how]}`);
+  return how;
 }
 
 // Naughty chat and the clean rooms: single comments are always fine. Only a lively stretch of messages is read, all of it together, and at
@@ -305,6 +314,7 @@ async function checkConversation(message, text, rule, now = Date.now()) {
   const lines = talk.lines, users = [...new Set(lines.map((l) => l.user))], letter = (id) => String.fromCharCode(65 + users.indexOf(id));
   const verdict = await textAi.ask({ task: rule.task, conversation: lines.map((l) => ({ who: letter(l.user), text: l.text })),
     newMembers: rule.task === 'clean' ? users.filter((id) => isNewcomer(lines.find((l) => l.user === id).message)).map(letter) : null });
+  log(message, `conversation: ${verdict ? verdict.label : 'no AI answer'}`);
   const kind = verdict && CONVERSATION[verdict.label];
   if (!kind) return 'fine';
   const who = users.filter((id) => count[id] >= need && verdict.writers.includes(letter(id)) && !isExempt(lines.find((l) => l.user === id).message));

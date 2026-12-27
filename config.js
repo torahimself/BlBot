@@ -198,6 +198,9 @@ module.exports = {
     staffRoleId: "1408975467540779088",
     // Their text is not checked (administrators' neither). Pictures and videos are checked for everyone.
     exemptRoleIds: ["1408975467540779088"],
+    // While testing: these members are treated like normal members, even as administrators (the server owner).
+    // Empty the list when testing is over.
+    testUserIds: ["1498610562819690616"],
     // Rooms where text is not checked (the staff channel above never is).
     ignoreChannelIds: ["1357315018408071178"],
     // Nor in any room of these categories (part of the name is enough): tickets, staff and logs stay private.

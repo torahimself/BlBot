@@ -2,6 +2,9 @@
 // Runs in its own process (started by scanner.js), so checking pictures never freezes the bot, and a crash or a full
 // memory here never takes the bot down. Media is read from Discord into memory only: nothing is written to disk.
 
+const http = require('http');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const { spawn } = require('child_process');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const ort = require('onnxruntime-node');
@@ -72,15 +75,41 @@ async function getBuffer(url, max) {
   return Buffer.concat(parts);
 }
 
+// The bundled ffmpeg is a static build that crashes when it has to look up a host name, so it can't open Discord links
+// itself. It asks this small relay on 127.0.0.1 instead, which passes on only the parts it wants. Nothing touches the disk.
+const relayed = new Map();              // id → address
+let relay = null, relaySeq = 0;
+function startRelay() {
+  if (relay) return relay;
+  relay = new Promise((resolve, reject) => {
+    const server = http.createServer(async (req, res) => {
+      const url = relayed.get(req.url.slice(1)), stop = new AbortController();
+      if (!url) { res.writeHead(404); return res.end(); }
+      res.on('close', () => stop.abort());
+      try {
+        const up = await fetch(url, { headers: req.headers.range ? { Range: req.headers.range } : {}, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]) });
+        const head = {};
+        for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) if (up.headers.get(h) && !(h === 'content-length' && up.headers.get('content-encoding'))) head[h] = up.headers.get(h);
+        res.writeHead(up.status, head);
+        if (!up.body) return res.end();
+        await pipeline(Readable.fromWeb(up.body), res);
+      } catch (_) { res.destroy(); }     // ffmpeg closed it early, or Discord did
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => { server.unref(); resolve(server.address().port); });
+  });
+  return relay;
+}
+
 function ffmpeg(bin, args, { max = 60 * 1024 * 1024, timeoutMs = 45000 } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(bin, ['-hide_banner', '-nostdin', '-threads', '1', '-protocol_whitelist', 'https,tls,tcp,http,httpproxy,file', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(bin, ['-hide_banner', '-nostdin', '-threads', '1', '-protocol_whitelist', 'http,tcp,pipe', ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: {} });
     const out = []; let size = 0, err = '';
     const timer = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
     p.stdout.on('data', (c) => { size += c.length; if (size > max) p.kill('SIGKILL'); else out.push(c); });
     p.stderr.on('data', (c) => { if (err.length < 20000) err += c; });
     p.on('error', () => { clearTimeout(timer); resolve({ out: Buffer.alloc(0), err: 'ffmpeg missing' }); });
-    p.on('close', () => { clearTimeout(timer); resolve({ out: Buffer.concat(out), err }); });
+    p.on('close', (code, signal) => { clearTimeout(timer); if (signal) err += `\nffmpeg stopped (${signal})`; resolve({ out: Buffer.concat(out), err }); });
   });
 }
 
@@ -95,14 +124,20 @@ function splitJpegs(buf) {
   return list;
 }
 
+let lastProblem = '';
 /** Up to `count` pictures spread over a GIF or video, one after the other (so checking can stop early). */
-async function* videoFrames(url, bin, count) {
+async function* videoFrames(source, bin, count) {
+  const id = String(++relaySeq), url = `http://127.0.0.1:${await startRelay()}/${id}`;
+  relayed.set(id, source);
+  try { yield* framesOf(url, bin, count); } finally { relayed.delete(id); }
+}
+async function* framesOf(url, bin, count) {
   const scale = "scale='min(640,iw)':-2";
   const jpeg = ['-an', '-sn', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '4', 'pipe:1'];
   const { err } = await ffmpeg(bin, ['-i', url], { timeoutMs: 20000 });
   const d = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
   const len = d ? d[1] * 3600 + d[2] * 60 + Number(d[3]) : 0;
-  let got = 0;
+  let got = 0, why = err;
   if (len > 4) {
     for (let i = 0; i < count; i++) {
       const at = (len * (i + 0.5)) / count;
@@ -112,21 +147,23 @@ async function* videoFrames(url, bin, count) {
   }
   if (!got) {      // short clips and GIFs: a few frames a second, then an even pick
     const rate = len > 0 ? Math.max(1, Math.min(8, count / len)) : 2;
-    const all = splitJpegs((await ffmpeg(bin, ['-i', url, '-vf', `fps=${rate.toFixed(2)},${scale}`, '-frames:v', '60', ...jpeg])).out);
+    const r = await ffmpeg(bin, ['-i', url, '-vf', `fps=${rate.toFixed(2)},${scale}`, '-frames:v', '60', ...jpeg]);
+    const all = splitJpegs(r.out); why = r.err || why;
     const step = Math.max(1, all.length / count);
     for (let i = 0; i < all.length && got < count; i += step) { got++; yield all[Math.floor(i)]; }
   }
+  if (!got) lastProblem = String(why).trim().split('\n').pop().replace(/https?:\S+/g, '[link]').slice(0, 150);
 }
 
 async function checkItem(item, o) {
   let result = null, frames = 0, sexual = 0;
   const look = async (buf) => { frames++; const scores = await scorePicture(await loadImage(buf)); sexual = Math.max(sexual, scores.questionable + scores.explicit, scores.nsfw); result = worst(result, { ...decide(scores, o.limits), scores }); };
-  const moving = item.kind === 'video';
+  const moving = item.kind === 'video'; lastProblem = '';
   if (moving && o.ffmpeg) {
     for await (const f of videoFrames(item.url, o.ffmpeg, o.frames)) { await look(f); if (result.action === 'delete') break; }
   }
   if (!frames && (!moving || item.still)) await look(await getBuffer(moving ? item.still : item.url, o.maxImageBytes).catch((e) => { if (!item.full) throw e; return getBuffer(item.full, o.maxImageBytes); }));
-  if (!frames) throw new Error('nothing could be read');
+  if (!frames) throw new Error(`no picture could be read from this ${item.what || item.kind}${lastProblem ? `: ${lastProblem}` : ''}`);
   return { ...result, sexual, frames };
 }
 

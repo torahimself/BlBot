@@ -170,6 +170,10 @@ const SOURCE = '1562287532820009021';
     assert.strictEqual(requests.length, 0);
     const other = msg(room('5'), 'هلا كيفكم'); await mod.onMessage(other); assert.ok(!other.deleted);
   });
+  await t('administrators are skipped, except the ones on the test list', async () => {
+    label('off_topic'); const ch = room(SOURCE), admin = msg(ch, 'هلا كيفكم', { admin: true }), owner = msg(ch, 'هلا كيفكم', { admin: true, user: C.testUserIds[0] });
+    await mod.onMessage(admin); await mod.onMessage(owner); assert.ok(!admin.deleted && owner.deleted);
+  });
   await t('the AI sees what is being answered; no AI = nothing deleted', async () => {
     label('keep'); const ch = room(SOURCE), q = msg(ch, 'سورس هالصورة'), a = msg(ch, 'اظن انه جديد', { replyTo: q.id }); await mod.onMessage(a);
     assert.ok(!a.deleted && requests[0].messages[1].content.includes('سورس هالصورة'));
