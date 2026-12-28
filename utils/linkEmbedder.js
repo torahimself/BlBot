@@ -1,15 +1,15 @@
 'use strict';
 
 // Link embedder: when a member with EMBED_ROLE_ID posts an X/Twitter, TikTok
-// Instagram Reel or YouTube Shorts link, the bot reposts it so it plays right in Discord:
+// or YouTube Shorts link, the bot reposts it so it plays right in Discord:
 //   • X posts      → a full post card (avatar, text, photos/videos, stats)
-//   • TikTok/Reels/Shorts → the video uploaded as a file
+//   • TikTok/Shorts → the video uploaded as a file
 //   • TikTok photo slideshows → a video of the photos sliding left, with the sound
 //                    (or the photos as a gallery if ffmpeg isn't available)
 // The member's own words and @mentions are kept, mentioned people get pinged,
 // and replies stay replies. The original message is only deleted once the
 // repost is ready, so nothing is lost when a download fails. Pictures and files the member
-// attached themselves are sent along with the repost.
+// attached themselves are sent along with the repost. Instagram links are left to another bot.
 
 const fs   = require('fs');
 const path = require('path');
@@ -17,7 +17,6 @@ const { execFile } = require('child_process');
 const { AttachmentBuilder, PermissionFlagsBits, MessageFlags, TextDisplayBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const { fetchJson, resolveUrl, downloadFile } = require('./social/net.js');
 const media = require('./social/media.js');
-const ig = require('./social/instagram.js');
 const apify = require('./social/apify.js');
 const cookieAlert = require('./cookieAlert.js');
 const { fetchTweet } = require('./social/fxtwitter.js');
@@ -33,7 +32,6 @@ const URL_CHARS = `[^\\s<>"'|)\\]]+`;
 const PATTERNS = [
   { platform: 'twitter',   re: new RegExp(`https?:\\/\\/(?:www\\.|mobile\\.)?(?:twitter|x)\\.com\\/(?:[\\w]+|i(?:\\/web)?)\\/status(?:es)?\\/\\d+${URL_CHARS.replace('+', '*')}`, 'gi') },
   { platform: 'tiktok',    re: new RegExp(`https?:\\/\\/(?:(?:vm|vt)\\.tiktok\\.com\\/\\w+|(?:(?:www|m)\\.)?tiktok\\.com\\/(?:@[\\w.-]+\\/(?:video|photo)\\/\\d+|t\\/\\w+))${URL_CHARS.replace('+', '*')}`, 'gi') },
-  { platform: 'instagram', re: new RegExp(`https?:\\/\\/(?:www\\.)?instagram\\.com\\/(?:[\\w.]+\\/)?(?:p|reel|reels|tv)\\/${URL_CHARS}`, 'gi') },
   { platform: 'youtube',   re: new RegExp(`https?:\\/\\/(?:(?:www|m)\\.)?youtube\\.com\\/shorts\\/[\\w-]{11}${URL_CHARS.replace('+', '*')}`, 'gi') },
 ];
 
@@ -71,34 +69,11 @@ async function limited(fn) {
 }
 
 // ── yt-dlp ────────────────────────────────────────────────────────────────────
-// Two Instagram cookie files are supported and used in turns; if only the
-// first exists everything uses it.
-const IG_COOKIES_FILES = [
-  path.join(__dirname, '../data/instagram_cookies.txt'),
-  path.join(__dirname, '../data/instagram_cookies_2.txt'),
-];
-let igTurn = 0;
-// With Apify set up the owner's Instagram login is only used for age-restricted posts, which nobody can see without one.
-function igCookieFiles(ageRestricted = false) { return apify.enabled() && !ageRestricted ? [] : IG_COOKIES_FILES.filter((f) => fs.existsSync(f)); } // re-checked each time: no restart needed after uploading
-
 let workingPython = null;
-// yt-dlp saves its cookies back over the file it was given, and drops the login when Instagram refuses it.
-// It therefore gets a throwaway copy, so the uploaded file is never changed.
-async function runYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
-  if (!cookiesFile) return execYtDlp(url, outputPath, { maxBytes });
-  const copy = media.tmpPath('txt');
-  try {
-    fs.copyFileSync(cookiesFile, copy);
-    fs.chmodSync(copy, 0o600);
-    return await execYtDlp(url, outputPath, { cookiesFile: copy, maxBytes });
-  } finally { media.rm(copy); }
-}
-
-function execYtDlp(url, outputPath, { cookiesFile = null, maxBytes } = {}) {
+function runYtDlp(url, outputPath, { maxBytes } = {}) {
   const args = [
     '-m', 'yt_dlp', url,
     '-o', outputPath,
-    ...(cookiesFile ? ['--cookies', cookiesFile] : []),
     '--no-playlist',
     '-f', 'b[ext=mp4][vcodec!=none]/bv*[ext=mp4]+ba[ext=m4a]/b[vcodec!=none]/bv*+ba/b',
     '--merge-output-format', 'mp4',
@@ -200,57 +175,6 @@ function splitFiles(files, maxBytes) {
   return groups;
 }
 
-// Downloads every photo and video of a fetched Instagram post. Returns a downloadShortVideo result, or throws.
-// `missing` counts what couldn't be sent, so the repost can say so.
-async function downloadPost(post, maxBytes, tmp) {
-  const info = { uploader: post.username, title: post.caption };
-
-  if (post.items.length === 1 && post.items[0].type === 'video') {
-    const out = media.tmpPath('mp4'); tmp.push(out);
-    await ig.download(post.items[0], out, maxBytes * 3);
-    return { kind: 'video', file: out, info };
-  }
-
-  const files = [];
-  for (const item of post.items) {
-    let p = media.tmpPath(item.type === 'video' ? 'mp4' : 'jpg'); tmp.push(p);
-    try {
-      await ig.download(item, p, item.type === 'video' ? maxBytes * 3 : maxBytes - MESSAGE_ROOM);
-      if (fs.statSync(p).size > maxBytes - MESSAGE_ROOM) {
-        p = await media.shrinkToFit(p, maxBytes - MESSAGE_ROOM);
-        if (!p) throw new Error('video is too big and could not be shrunk');
-        tmp.push(p);
-      }
-      files.push(p);
-    } catch (err) { console.warn(`[LinkEmbed] instagram item skipped: ${err.message}`); }
-  }
-  if (!files.length) throw new Error('could not download any photo from the post');
-  return { kind: 'photos', files, slides: post.items.length, post: true, missing: post.items.length - files.length, partial: !!post.partial, info };
-}
-
-// Instagram post, reel or carousel through Instagram's web API (works for photos too, which yt-dlp can't do).
-async function instagramViaApi(url, maxBytes, tmp, { ageRestricted = false } = {}) {
-  return downloadPost(await ig.fetchPost(url, igCookieFiles(ageRestricted)), maxBytes, tmp);
-}
-
-// The same through Apify, without anyone's login. Returns { result, ageRestricted }; result is null when it fails,
-// after telling the owner if it's something only they can fix (monthly limit reached, bad token).
-async function instagramViaApify(url, maxBytes, tmp) {
-  let post;
-  try {
-    post = await apify.fetchPost(url);
-  } catch (err) {
-    console.warn(`[LinkEmbed] apify failed (${String(err.message).slice(0, 300)}) — trying Instagram ${err.ageRestricted ? 'with the cookies' : 'without a login'}`);
-    if (err.kind) cookieAlert.alert(err.kind, err.message);
-    return { result: null, ageRestricted: !!err.ageRestricted };
-  }
-  cookieAlert.ok('apify_limit'); cookieAlert.ok('apify_token');
-  try { return { result: await downloadPost(post, maxBytes, tmp), ageRestricted: false }; } catch (err) {
-    console.warn(`[LinkEmbed] apify post could not be downloaded (${err.message}) — trying Instagram without a login`);
-    return { result: null, ageRestricted: false };
-  }
-}
-
 // A Short through Apify, for when yt-dlp can't get it: YouTube refuses many hosting servers. Returns null when it fails.
 async function shortViaApify(url, out, maxBytes) {
   try {
@@ -265,7 +189,7 @@ async function shortViaApify(url, out, maxBytes) {
   }
 }
 
-// Downloads a TikTok, Instagram or Shorts post. Returns { kind: 'video'|'photos', file|files, info }.
+// Downloads a TikTok or Shorts post. Returns { kind: 'video'|'photos', file|files, info }.
 async function downloadShortVideo(det, maxBytes, tmp) {
   let url = det.url;
   if (det.platform === 'tiktok') {
@@ -276,45 +200,9 @@ async function downloadShortVideo(det, maxBytes, tmp) {
     }
   }
 
-  let ageRestricted = false;
-  if (det.platform === 'instagram') {
-    if (apify.enabled()) {
-      const viaApify = await instagramViaApify(url, maxBytes, tmp);
-      if (viaApify.result) return viaApify.result;
-      ageRestricted = viaApify.ageRestricted;
-    }
-    const viaApi = await instagramViaApi(url, maxBytes, tmp, { ageRestricted }).catch((err) => {
-      console.warn(`[LinkEmbed] instagram API failed (${String(err.message).slice(0, 1500)}) — trying yt-dlp`);
-      // Every cookie file was refused or has no login in it: tell the owner once.
-      if (!apify.enabled() && /no sessionid|login_required|answered 40[13]|Missing data\/instagram_cookies/i.test(err.message)) cookieAlert.alert('instagram', String(err.message).slice(0, 300));
-      // Age-restricted: only the login itself counts, since the tries without one always fail here.
-      if (ageRestricted && (!igCookieFiles(true).length || /no sessionid|login_required|media API answered 40[13]/i.test(err.message))) cookieAlert.alert('instagram_age', String(err.message).slice(0, 300));
-      return null;
-    });
-    if (viaApi && ageRestricted) cookieAlert.ok('instagram_age');
-    if (viaApi && !viaApi.partial) cookieAlert.ok('instagram');
-    if (viaApi) return viaApi;
-  }
-
   const out = media.tmpPath('mp4'); tmp.push(out);
   try {
-    let info;
-    if (det.platform === 'instagram' && (!apify.enabled() || ageRestricted)) {
-      const cookies = igCookieFiles(ageRestricted);
-      if (!cookies.length) throw new Error('Missing data/instagram_cookies.txt — upload your Instagram cookies via Pebble File Manager');
-      const first = cookies[igTurn++ % cookies.length];
-      try {
-        info = await runYtDlp(url, out, { cookiesFile: first, maxBytes });
-      } catch (err) {
-        const other = cookies.find((f) => f !== first);
-        if (!other) throw err;
-        console.warn(`[LinkEmbed] instagram failed with ${path.basename(first)} (${err.message}) — trying ${path.basename(other)}`);
-        media.rm(out);
-        info = await runYtDlp(url, out, { cookiesFile: other, maxBytes });
-      }
-    } else {
-      info = await runYtDlp(url, out, { maxBytes });
-    }
+    const info = await runYtDlp(url, out, { maxBytes });
     if (!fs.existsSync(out) || fs.statSync(out).size === 0) throw new Error('download produced no file (probably over the size limit)');
     // A TikTok slideshow can come back from yt-dlp as audio only.
     const pr = await media.probe(out);
@@ -372,20 +260,10 @@ async function prepare(det, guild, tmp, cleanups) {
     return (prelude) => buildTweetCard(tweet, prepared, { mode: 'link', prelude });
   }
 
-  let result;
-  try {
-    result = await downloadShortVideo(det, maxBytes, tmp);
-  } catch (err) {
-    if (det.platform !== 'instagram') throw err;
-    // Nothing could be downloaded (e.g. a photo post without a logged-in cookie): repost a link through an
-    // embed fixer, which Discord previews with the photo itself.
-    console.warn(`[LinkEmbed] instagram download failed (${String(err.message).slice(0, 300)}) — posting an embed-fixer link instead`);
-    const fix = cleanLink(det.url).replace(/^https?:\/\/(?:www\.)?instagram\.com/i, 'https://www.kkinstagram.com');
-    return (prelude) => ({ content: joinContent(prelude, det.spoiler ? `||${fix}||` : fix) });
-  }
+  const result = await downloadShortVideo(det, maxBytes, tmp);
   const label = TEXT.platform[det.platform];
   const by = result.info && result.info.uploader ? ` · @${result.info.uploader}` : '';
-  const source = `-# ${{ tiktok: '🎵', youtube: '▶️' }[det.platform] || '📸'} [${label}${by}](<${cleanLink(det.url)}>)`;
+  const source = `-# ${det.platform === 'youtube' ? '▶️' : '🎵'} [${label}${by}](<${cleanLink(det.url)}>)`;
   const sp = det.spoiler ? 'SPOILER_' : '';
 
   if (result.kind === 'video') {
@@ -402,13 +280,12 @@ async function prepare(det, guild, tmp, cleanups) {
     });
   }
 
-  // Photos (slideshow without ffmpeg): V2 galleries keep them together. A big post takes several messages.
+  // Photos (slideshow without ffmpeg): V2 galleries keep them together. A big one takes several messages.
   const groups = splitFiles(result.files, maxBytes);
-  const note = result.missing ? TEXT.itemsMissing(result.missing, result.slides) : (result.partial ? TEXT.maybeIncomplete : '');
   let n = 0;
-  const pages = groups.map((files) => files.map((f) => ({ file: f, name: `${sp}${result.post ? 'post' : 'slide'}_${++n}${path.extname(f) || '.jpg'}` })));
+  const pages = groups.map((files) => files.map((f) => ({ file: f, name: `${sp}slide_${++n}${path.extname(f) || '.jpg'}` })));
   return (prelude) => pages.map((page, i) => {
-    const head = [prelude, (result.post ? source : `${source} · ${TEXT.slideshowAlt(result.slides)}`), note && `-# ${note}`];
+    const head = [prelude, `${source} · ${TEXT.slideshowAlt(result.slides)}`];
     const text = i === 0 ? head.filter(Boolean).join('\n') : `-# ${i + 1}/${pages.length}`;
     return {
       flags: MessageFlags.IsComponentsV2,
@@ -549,4 +426,4 @@ async function handleLinkEmbed(message) {
 }
 
 module.exports = {
-  cleanLink, handleLinkEmbed, _test: { detectUrls, ownFiles, captionFor, mentionsFor, isTikTokPhotoUrl, instagramViaApi, downloadShortVideo, prepare, runYtDlp } };
+  cleanLink, handleLinkEmbed, _test: { detectUrls, ownFiles, captionFor, mentionsFor, isTikTokPhotoUrl, downloadShortVideo, prepare } };

@@ -118,7 +118,7 @@ function mediaOf(message) {
     else if (still) add('image', still, asStill(still), 'link preview');
     if (e.image) add('image', e.image.proxyURL || e.image.proxy_url, asStill(e.image.proxyURL || e.image.proxy_url), 'link preview');
   }
-  // Newer message layout (the bot's own reposts of X and Instagram posts).
+  // Newer message layout (the bot's own reposts of X posts).
   const walk = (c) => {
     const j = c && (typeof c.toJSON === 'function' ? c.toJSON() : c); if (!j) return;
     for (const m of [...(j.items || []).map((i) => i.media), j.media, j.file].filter(Boolean)) {

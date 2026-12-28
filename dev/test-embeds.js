@@ -21,9 +21,9 @@ const queue = [];
 function t(name, fn) { queue.push([name, fn]); }
 
 // ── Link detection ────────────────────────────────────────────────────────────
-t('finds X, TikTok and Reel links in order, with the right platform', () => {
-  const d = E.detectUrls('look https://x.com/user/status/123?s=20 and https://vm.tiktok.com/ZMabc123/ then https://www.instagram.com/reel/C1x_y-Z/?igsh=1');
-  assert.deepStrictEqual(d.map((x) => x.platform), ['twitter', 'tiktok', 'instagram']);
+t('finds X, TikTok and Shorts links in order, and leaves Instagram links alone', () => {
+  const d = E.detectUrls('look https://x.com/user/status/123?s=20 and https://vm.tiktok.com/ZMabc123/ then https://www.instagram.com/reel/C1x_y-Z/?igsh=1 https://www.instagram.com/p/C9abcDEF123/ https://youtube.com/shorts/VQgzo3-aIjA');
+  assert.deepStrictEqual(d.map((x) => x.platform), ['twitter', 'tiktok', 'youtube']);
   assert.strictEqual(d[0].url, 'https://x.com/user/status/123?s=20');
 });
 t('ignores X profile links, TikTok profile links and non-status pages', () => {
@@ -304,130 +304,23 @@ t('[ffmpeg] single-photo slideshow without sound', async () => {
   assert(out && (await media.probe(out)).hasVideo);
   media.rm(out);
 });
-// ── Instagram posts ───────────────────────────────────────────────────────────
-const ig = require(path.join(root, 'utils/social/instagram.js'));
-t('Instagram: /p/ post links are detected too, profile links are not', () => {
-  const d = E.detectUrls('https://www.instagram.com/p/C9abcDEF123/?igsh=xyz and https://www.instagram.com/someone/');
-  assert.deepStrictEqual(d.map((x) => x.platform), ['instagram']);
-  assert.strictEqual(ig.shortcodeOf(d[0].url), 'C9abcDEF123');
-  assert.strictEqual(ig.shortcodeOf('https://www.instagram.com/reels/ABC_d-1/'), 'ABC_d-1');
-});
-t('Instagram: shortcode → media id, cookies.txt → Cookie header', () => {
-  assert.strictEqual(ig.mediaIdOf('B'), '1');
-  assert.strictEqual(ig.mediaIdOf('BA'), '64');
-  assert.strictEqual(ig.mediaIdOf('_'), '63');
-  const f = path.join(os.tmpdir(), `igc_${process.pid}.txt`);
-  fs.writeFileSync(f, '﻿# Netscape HTTP Cookie File\n.instagram.com\tTRUE\t/\tTRUE\t0\tcsrftoken\tabc\n#HttpOnly_.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tdef\n.x.com\tTRUE\t/\tTRUE\t0\tct0\tzzz\n');
-  assert.strictEqual(ig.cookieHeader(f), 'csrftoken=abc; sessionid=def');
-  fs.unlinkSync(f);
-});
-t('Instagram: a photo carousel becomes a gallery, a single video becomes a video', async () => {
-  const cookie = path.join(root, 'data/instagram_cookies.txt');
-  const made = !fs.existsSync(cookie);
-  if (made) { fs.mkdirSync(path.dirname(cookie), { recursive: true }); fs.writeFileSync(cookie, '.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tx\n'); }
-  const orig = { fetchPost: ig.fetchPost, download: ig.download };
-  try {
-    let post = { username: 'someone', caption: 'hi', items: [{ type: 'photo', url: 'p1' }, { type: 'photo', url: 'p2' }, { type: 'video', url: 'v1' }] };
-    ig.fetchPost = async () => post;
-    ig.download = async (item, dest) => fs.writeFileSync(dest, Buffer.alloc(1000));
-    const tmp = [];
-    let r = await E.instagramViaApi('https://www.instagram.com/p/C9abcDEF123/', 10 * 1024 * 1024, tmp);
-    assert.strictEqual(r.kind, 'photos'); assert.strictEqual(r.files.length, 3); assert.strictEqual(r.post, true);
-    assert.deepStrictEqual(r.files.map((f) => path.extname(f)), ['.jpg', '.jpg', '.mp4']);
-    assert.strictEqual(r.info.uploader, 'someone');
-    post = { username: 'someone', items: [{ type: 'video', url: 'v1' }] };
-    r = await E.instagramViaApi('https://www.instagram.com/reel/C9abcDEF123/', 10 * 1024 * 1024, tmp);
-    assert.strictEqual(r.kind, 'video');
-    tmp.forEach((f) => { try { fs.unlinkSync(f); } catch {} });
-  } finally {
-    Object.assign(ig, orig);
-    if (made) fs.unlinkSync(cookie);
-  }
-});
-
-// Runs fn with Apify switched on, Instagram and the owner's DMs replaced by stand-ins. `answer` is Apify's reply.
-const apify = require(path.join(root, 'utils/social/apify.js'));
+// ── YouTube Shorts through Apify ──────────────────────────────────────────────
+// Runs fn with Apify switched on, its server and the owner's DMs replaced by stand-ins. `answer` is Apify's reply.
 const cookieAlert = require(path.join(root, 'utils/cookieAlert.js'));
 async function withApify(answer, fn) {
-  const orig = { fetchPost: ig.fetchPost, download: ig.download, request: ig.request };
+  const origRequest = net.request;
   const origAlert = { alert: cookieAlert.alert, ok: cookieAlert.ok };
-  const seen = { alerts: [], cookies: null, request: null };
+  const seen = { alerts: [], request: null };
   const tmp = [];
   process.env.APIFY_TOKEN = 'test-token';
-  ig.request = async (url, opts) => { seen.request = { url, ...opts }; return answer; };
-  ig.fetchPost = async (url, cookies) => { seen.cookies = cookies; return { username: 'someone', items: [{ type: 'photo', url: 'first' }], partial: true }; };
-  ig.download = async (item, dest) => { if (item.url === 'broken') throw new Error('HTTP 403'); fs.writeFileSync(dest, Buffer.alloc(item.size || 1000)); };
+  net.request = async (url, opts) => { seen.request = { url, ...opts }; return answer; };
   cookieAlert.alert = async (kind) => { seen.alerts.push(kind); };
   cookieAlert.ok = () => {};
   try { await fn(seen, tmp); } finally {
-    Object.assign(ig, orig); Object.assign(cookieAlert, origAlert);
+    net.request = origRequest; Object.assign(cookieAlert, origAlert);
     delete process.env.APIFY_TOKEN;
     media.rm(...tmp);
   }
-}
-const igDet = { platform: 'instagram', url: 'https://www.instagram.com/p/C9abcDEF123/?igsh=x' };
-const carousel = (n) => ({ type: 'Sidecar', ownerUsername: 'someone', childPosts: Array.from({ length: n }, (_, i) => (i === 1 ? { type: 'Video', displayUrl: `t${i}`, videoUrl: `v${i}` } : { type: 'Image', displayUrl: `p${i}` })) });
-const textOf = (payload) => payload.components[0].toJSON().content;
-
-t('Apify: a 20-item carousel is sent whole, in order, 10 per message', () => withApify({ status: 201, json: [carousel(20)] }, async (seen, tmp) => {
-  const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hello');
-  assert.deepStrictEqual(pages.map((p) => p.files.length), [10, 10]);
-  assert.deepStrictEqual(pages.flatMap((p) => p.files.map((f) => f.name)).slice(0, 3), ['post_1.jpg', 'post_2.mp4', 'post_3.jpg']);
-  assert(textOf(pages[0]).startsWith('hello') && !/couldn't|may have/.test(textOf(pages[0])));
-  assert.strictEqual(seen.request.headers.Authorization, 'Bearer test-token');
-  assert(!seen.request.url.includes('test-token'));
-  assert.deepStrictEqual(JSON.parse(seen.request.body).directUrls, ['https://www.instagram.com/p/C9abcDEF123/']);
-  assert.strictEqual(seen.cookies, null);
-}));
-t('Apify: items that do not fit together go to the next message, failed ones are mentioned', () => withApify({ status: 201, json: [carousel(4)] }, async (seen, tmp) => {
-  const dl = ig.download;
-  ig.download = (item, dest) => dl(item.url === 'p3' ? { url: 'broken' } : { ...item, size: 4 * 1024 * 1024 }, dest);
-  const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hi');
-  assert.deepStrictEqual(pages.map((p) => p.files.length), [2, 1]);
-  assert(/1 of 4 photos\/videos couldn't be sent/.test(textOf(pages[0])));
-}));
-t('Apify: a reel is one video', () => withApify({ status: 201, json: [{ type: 'Video', displayUrl: 't', videoUrl: 'v', ownerUsername: 'someone' }] }, async (seen, tmp) => {
-  assert.strictEqual((await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp)).kind, 'video');
-}));
-for (const [what, status, error, alerts] of [
-  ['monthly limit', 403, { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' }, ['apify_limit']],
-  ['not enough usage left', 402, { type: 'not-enough-usage-to-run-paid-actor', message: 'By launching this job you will exceed your remaining usage' }, ['apify_limit']],
-  ['bad token', 401, { type: 'user-or-token-not-found', message: 'User was not found or authentication token is not valid' }, ['apify_token']],
-  ['a passing problem', 429, { type: 'rate-limit-exceeded', message: 'Too many requests' }, []],
-]) {
-  t(`Apify: ${what} → ${alerts[0] || 'no'} alert, falls back without cookies and says the post may be incomplete`, () => withApify({ status, json: { error } }, async (seen, tmp) => {
-    const pages = (await E.prepare(igDet, { premiumTier: 0 }, tmp, []))('hi');
-    assert.deepStrictEqual(seen.alerts, alerts);
-    assert.deepStrictEqual(seen.cookies, []);
-    assert(/may have more photos/.test(textOf(pages[0])));
-  }));
-}
-const ageError = { status: 201, json: [{ error: 'restricted_page', errorDescription: 'Restricted access, only partial data available. Reason: This content is age-restricted based on your age or account settings.' }] };
-async function withCookieFile(fn) {
-  const cookie = path.join(root, 'data/instagram_cookies.txt');
-  const made = !fs.existsSync(cookie);
-  if (made) { fs.mkdirSync(path.dirname(cookie), { recursive: true }); fs.writeFileSync(cookie, '.instagram.com\tTRUE\t/\tTRUE\t0\tsessionid\tx\n'); }
-  try { await fn(cookie); } finally { if (made) fs.unlinkSync(cookie); }
-}
-t('Apify: an age-restricted post is fetched with the cookies', () => withCookieFile((cookie) => withApify(ageError, async (seen, tmp) => {
-  assert.strictEqual((await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp)).kind, 'photos');
-  assert(seen.cookies.includes(cookie));
-  assert.deepStrictEqual(seen.alerts, []);
-})));
-t('Apify: any other unreadable post (private, deleted) never uses the cookies', () => withCookieFile(() => withApify({ status: 201, json: [{ error: 'not_found', errorDescription: 'Post does not exist' }] }, async (seen, tmp) => {
-  await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp);
-  assert.deepStrictEqual(seen.cookies, []);
-})));
-for (const [why, message, alerts] of [
-  ['the login is gone', 'instagram_cookies.txt: no sessionid cookie (found: mid) | GraphQL without cookies: GraphQL answered 403', ['instagram_age']],
-  ['the login works but the post is gone', 'instagram_cookies.txt media API: media API answered 404 | GraphQL without cookies: GraphQL answered 403', []],
-]) {
-  t(`Apify: age-restricted and ${why} → ${alerts.length ? 'cookie alert' : 'no alert'}`, () => withCookieFile(() => withApify(ageError, async (seen, tmp) => {
-    ig.fetchPost = async () => { throw new Error(message); };
-    const PATH = process.env.PATH; process.env.PATH = '/nonexistent';   // no yt-dlp
-    try { await E.downloadShortVideo(igDet, 10 * 1024 * 1024, tmp).catch(() => {}); } finally { process.env.PATH = PATH; }
-    assert.deepStrictEqual(seen.alerts, alerts);
-  })));
 }
 // YouTube Shorts when yt-dlp is refused (here: missing). A local server stands in for Apify's file storage.
 const shortDet = { platform: 'youtube', url: 'https://youtube.com/shorts/VQgzo3-aIjA?si=abc' };
@@ -447,6 +340,9 @@ t('Shorts: refused by YouTube → downloaded through Apify and uploaded as a vid
 }));
 t('Shorts: Apify fails too → the first error, no alert, nothing is sent', () => withShort(201, { status: 'failed', errorCode: 'BOT_DETECTION', downloadUrl: '' }, async (seen, tmp) => {
   await assert.rejects(E.downloadShortVideo(shortDet, 10 * 1024 * 1024, tmp), /yt_dlp|ENOENT/); assert.deepStrictEqual(seen.alerts, []);
+}));
+t('Shorts: Apify refuses the token → alert', () => withShort(401, { error: { type: 'user-or-token-not-found', message: 'authentication token is not valid' } }, async (seen, tmp) => {
+  await assert.rejects(E.downloadShortVideo(shortDet, 10 * 1024 * 1024, tmp)); assert.deepStrictEqual(seen.alerts, ['apify_token']);
 }));
 t('Shorts: the Apify limit is used up → alert', () => withShort(403, { error: { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' } }, async (seen, tmp) => {
   await assert.rejects(E.downloadShortVideo(shortDet, 10 * 1024 * 1024, tmp)); assert.deepStrictEqual(seen.alerts, ['apify_limit']);
@@ -469,20 +365,6 @@ t('Apify alerts: one DM to the owner, not repeated while the limit lasts, sent a
     assert.strictEqual(sent.length, 2);
   } finally { if (before) fs.writeFileSync(store, before); else fs.rmSync(store, { force: true }); }
 });
-t('yt-dlp gets a copy of the cookie file, so it cannot overwrite the uploaded one', async () => {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fakepy-'));
-  const cookies = path.join(bin, 'c.txt'), PATH = process.env.PATH;
-  fs.writeFileSync(cookies, 'original');
-  fs.writeFileSync(path.join(bin, 'python3'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --cookies ] && { cat "$2" > "$0.saw"; echo changed > "$2"; echo "$2" > "$0.path"; }; shift; done\necho "{}"\n', { mode: 0o755 });
-  process.env.PATH = `${bin}:${PATH}`;
-  try {
-    await E.runYtDlp('https://example.com', path.join(bin, 'out.mp4'), { cookiesFile: cookies });
-    assert.strictEqual(fs.readFileSync(path.join(bin, 'python3.saw'), 'utf8'), 'original');
-    assert.strictEqual(fs.readFileSync(cookies, 'utf8'), 'original');
-    assert(!fs.existsSync(fs.readFileSync(path.join(bin, 'python3.path'), 'utf8').trim()));
-  } finally { process.env.PATH = PATH; fs.rmSync(bin, { recursive: true, force: true }); }
-});
-
 t('[ffmpeg] shrinkToFit brings a big video under the limit', async () => {
   if (!haveFfmpeg) return;
   const src = path.join(dir, 'noisy.mp4');

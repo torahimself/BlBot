@@ -29,7 +29,7 @@ module.exports = {
     // Each step is isolated: a game error must not stop link embeds or coins (and the other way round).
     try { await partyGames.handleMessage(message); } catch (err) { console.error('[Games] message handling failed:', err); }
 
-    // ── Link embed (Twitter / TikTok / Instagram / YouTube Shorts) ──────────────────────────
+    // ── Link embed (Twitter / TikTok / YouTube Shorts) ──────────────────────────
     // If a supported link is found and the user has the embed role,
     // the original message is deleted and reposted with a proxy URL.
     // We return early so the deleted message doesn't earn coins.

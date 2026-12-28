@@ -96,7 +96,7 @@ function sections(lang) {
       id: 'more', emoji: '🔗', name: T('Links & more', 'الروابط والمزيد'),
       tagline: T('Video links, X posts and more', 'روابط الفيديو ومنشورات X والمزيد'),
       items: [
-        [T('Video links', 'روابط الفيديو'), T('Post a TikTok, Instagram or YouTube Shorts link and the bot reposts the video in the chat.', 'ضع رابط تيك توك أو إنستغرام أو يوتيوب شورتس وسيعيد البوت نشر الفيديو في الشات.')],
+        [T('Video links', 'روابط الفيديو'), T('Post a TikTok or YouTube Shorts link and the bot reposts the video in the chat.', 'ضع رابط تيك توك أو يوتيوب شورتس وسيعيد البوت نشر الفيديو في الشات.')],
         [T('X posts', 'منشورات X'), T('New posts from tracked accounts appear by themselves.', 'المنشورات الجديدة للحسابات المتابَعة تظهر تلقائيًا.')],
         ['/ping', T('Check that the bot is online.', 'تأكد أن البوت يعمل.')],
       ],

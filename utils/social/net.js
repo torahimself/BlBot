@@ -95,4 +95,21 @@ function downloadFile(url, destPath, { referer, maxBytes = Infinity, timeoutMs =
   });
 }
 
-module.exports = { UA, fetchJson, resolveUrl, downloadFile };
+/** One HTTPS request with any method and body → { status, json } (json is null when the answer isn't JSON, e.g. a login page). */
+function request(url, { method = 'GET', headers = {}, body = null, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, timeout: timeoutMs, headers: { 'User-Agent': UA, ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, (res) => {
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { data += c; if (data.length > 5 * 1024 * 1024) req.destroy(new Error('response too large')); });
+      res.on('end', () => { let json = null; try { json = JSON.parse(data); } catch { /* not JSON */ } resolve({ status: res.statusCode, json }); });
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+module.exports = { UA, fetchJson, request, resolveUrl, downloadFile };
