@@ -23,12 +23,7 @@ function createGame(type, hostId, betAmount) {
     rrShooter: null,     // current shooter ID (random each round)
     rrBullets: 1,        // bullet count, increments on miss, resets on kill
     rrTurnTimeout: null, // 15s AFK timeout for current shooter
-    // Hot Potato
-    potatoHolder: null,
-    potatoTimeout: null,
-    exploded: false,
     _lobbyTimeout: null,
-    _totalPot: 0,
   };
   games.set(id, game);
   return game;
@@ -41,7 +36,6 @@ function getGame(id) { return games.get(id); }
 function deleteGame(id) {
   const g = games.get(id);
   if (g) {
-    if (g.potatoTimeout) clearTimeout(g.potatoTimeout);
     if (g._lobbyTimeout) clearTimeout(g._lobbyTimeout);
     if (g.rrTurnTimeout) clearTimeout(g.rrTurnTimeout);
     games.delete(id);

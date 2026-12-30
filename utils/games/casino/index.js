@@ -1,6 +1,6 @@
 'use strict';
 // The casino games as «.» commands (they used to be slash commands):
-//   .نرد 3 500 · .روليت احمر 500 · .عملة @member 500 · .بلاك @member · .ارقام @member · .الناجين · .روسية · .بطاطا
+//   .نرد 3 500 · .روليت احمر 500 · .عملة @member 500 · .بلاك @member · .ارقام @member · .الناجين · .روسية
 // The words that start them are in ../config.js (trigger.casino). Each game file has execute(ctx), where ctx is
 // built here from the chat message: the member, the options they typed and editReply() for the game's own message.
 
@@ -15,7 +15,6 @@ const GAMES = {
   numberduel:      { run: () => require('./numberduel.js'),      args: 'member' },
   lastmanstanding: { run: () => require('./lastmanstanding.js'), args: 'bet' },
   russianroulette: { run: () => require('./russianroulette.js'), args: 'bet' },
-  hotpotato:       { run: () => require('./hotpotato.js'),       args: 'bet' },
 };
 const has = (type) => Object.prototype.hasOwnProperty.call(GAMES, type);
 

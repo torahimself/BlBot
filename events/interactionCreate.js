@@ -14,7 +14,7 @@ const processingBuyRole = new Set();
 const { createCustomRole, editRole, getBalance, ROLE_PRICE } = shopManager;
 
 // Game button/modal prefixes — routed to gameHandler
-const GAME_BUTTON_PREFIXES = ['coinflip_', 'numberduel_', 'bj_', 'lms_', 'rr_', 'hp_'];
+const GAME_BUTTON_PREFIXES = ['coinflip_', 'numberduel_', 'bj_', 'lms_', 'rr_'];
 const GAME_MODAL_PREFIXES = ['numberduel_pick_'];
 
 module.exports = {

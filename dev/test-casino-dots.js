@@ -106,7 +106,7 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ✓', na
     assert([...dm.duels.values()][0].targetId === '200' && m.components.length);
   });
   await t('group games open a lobby with the bet, and .توقف refunds it', async () => {
-    for (const [word, type] of [['الناجين', 'lms'], ['آخر الناجين', 'lms'], ['روسية', 'rr'], ['بطاطا', 'hotpotato'], ['hot potato', 'hotpotato']]) {
+    for (const [word, type] of [['الناجين', 'lms'], ['آخر الناجين', 'lms'], ['روسية', 'rr']]) {
       const w = world(); await setBal('100', 1000);
       const m = await w.say('100', `.${word} 400`);
       const g = [...gm.games.values()][0];
@@ -115,6 +115,9 @@ async function t(name, fn) { try { await fn(); passed++; console.log('  ✓', na
       await w.say('100', '.توقف');
       assert.strictEqual(await getBalance('100'), 1000); assert.strictEqual(gm.games.size, 0);
     }
+  });
+  await t('hot potato is gone: its words start nothing', () => {
+    for (const s of ['.بطاطا', '.بطاطا ساخنة 500', '.potato', '.hot potato 500']) assert(!games.parseTrigger(s), s);
   });
   await t('outside the game channels the game does not run', async () => {
     const w = world('some-chat'); await setBal('100', 1000);

@@ -1,5 +1,5 @@
 'use strict';
-// The shared start of the three group games (.lastmanstanding, .russianroulette, .hotpotato):
+// The shared start of the two group games (.lastmanstanding, .russianroulette):
 // channel check, the host's stake, the 30-second lobby and what happens when it closes.
 // Public messages use the host's language (game.lang).
 
@@ -16,7 +16,6 @@ const LOBBY_MS = 30000;
 const TITLES = {
   lms: ['🎲 **Last Man Standing**', '🎲 **آخر الناجين**'],
   rr: ['🔫 **Russian Roulette**', '🔫 **الروليت الروسية**'],
-  hotpotato: ['🥔 **Hot Potato**', '🥔 **البطاطا الساخنة**'],
 };
 const titleOf = (type, lang) => (TITLES[type] || TITLES.lms)[lang === 'ar' ? 1 : 0];
 

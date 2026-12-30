@@ -121,7 +121,6 @@ function helpEmbed(lang = 'ar') {
       c('🔢', T('Number duel', 'تحدي الأرقام'), 'ارقام @عضو', 'numbers @member', duo, T('You both pick a number, the closest wins.', 'كل لاعب يختار رقمًا سرًا، والأقرب يفوز.')),
       c('🏆', T('Last man standing', 'آخر الناجين'), 'الناجين', 'lms', group, T('Everyone rolls, the lowest is out each round.', 'الكل يرمي النرد، وصاحب أقل رقم يخرج كل جولة.')),
       c('🔫', T('Russian roulette', 'الروليت الروسية'), 'روسية', 'russian', group, T('Pick who to shoot, the last survivor wins.', 'اختر من تطلق عليه، وآخر ناجٍ يفوز.')),
-      c('🥔', T('Hot potato', 'البطاطا الساخنة'), 'بطاطا', 'potato', group, T('Pass the potato before it explodes.', 'مرّر البطاطا قبل أن تنفجر.')),
     ].join('\n\n') + T(`\n\n💰 Add a bet at the end: \`${sg}flag 500\` or \`${sg}dice 3 500\` · ⏹️ \`${sg}stop\` stops your game\n🌐 Answers count in Arabic **and** English · language: **/settings**`,
                          `\n\n💰 أضف رهانًا في النهاية: \`${sg}علم 500\` أو \`${sg}نرد 3 500\` · ⏹️ \`${sg}توقف\` يوقف لعبتك\n🌐 الإجابات تُقبل بالعربية **و**الإنجليزية · اللغة: **/settings**`));
 }

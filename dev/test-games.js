@@ -265,7 +265,7 @@ async function playCoinflip(w, bet, rnd) {
   await t('lobby with <2 players refunds the host (bet) / nothing (free)', async () => {
     for (const bet of [200, 0]) {
       const w = world(); await reset('A'); gameManager.games.clear();
-      const { game, fire } = await startLobby('hotpotato', w, 'A', bet);
+      const { game, fire } = await startLobby('russianroulette', w, 'A', bet);
       assert.strictEqual(await bal('A'), 10000 - bet);
       await fire();
       assert.strictEqual(await bal('A'), 10000); assert.strictEqual(gameManager.games.size, 0);
@@ -325,7 +325,7 @@ async function playCoinflip(w, bet, rnd) {
     }
   });
 
-  await t('hot potato / russian roulette free: payWinner moves nothing', async () => {
+  await t('russian roulette free: payWinner moves nothing', async () => {
     const w = world(); await reset('A', 'B'); gameManager.games.clear();
     const g = gameManager.createGame('rr', 'A', 0); g.players = ['A', 'B']; g.allPlayers = ['A', 'B'];
     const r = await gameManager.payWinner(g, 'A', 0);

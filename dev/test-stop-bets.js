@@ -84,8 +84,8 @@ const SESSION_GAMES = [['كتابة', 2], ['حساب', 2], ['سلسلة', 2], ['
     });
   }
 
-  // slash lobby games (Last Man Standing / Russian Roulette / Hot Potato) share gameManager
-  for (const type of ['lms', 'rr', 'hotpotato']) {
+  // slash lobby games (Last Man Standing / Russian Roulette) share gameManager
+  for (const type of ['lms', 'rr']) {
     for (const who of ['host', 'staff']) {
       await t(`slash ${type}: ${who} stops → stakes refunded, nothing paid later`, async () => {
         const ch = mkChannel();

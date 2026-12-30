@@ -67,7 +67,7 @@ function sections(lang) {
         [ar ? `${s}نرد 3` : `\`${s}dice 3\``, T('Guess a number from 1 to 4. A win pays ×4.', 'خمّن رقمًا من 1 إلى 4. الفوز يعطيك ×4.')],
         [ar ? `${s}روليت احمر` : `\`${s}roulette red\``, T('Red or black. A win pays ×2.', 'أحمر أو أسود. الفوز يعطيك ×2.')],
         [ar ? `${s}عملة @عضو · ${s}ارقام @عضو · ${s}بلاك @عضو` : `\`${s}coinflip @member\` · \`${s}numbers @member\` · \`${s}blackjack @member\``, T('Challenge another member.', 'تحدَّ عضوًا آخر.')],
-        [ar ? `${s}الناجين · ${s}روسية · ${s}بطاطا` : `\`${s}lms\` · \`${s}russian\` · \`${s}potato\``, T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
+        [ar ? `${s}الناجين · ${s}روسية` : `\`${s}lms\` · \`${s}russian\``, T('Group games. The last one standing takes the pot.', 'ألعاب جماعية. آخر من يبقى يأخذ الجائزة.')],
       ],
       note: T(`Add a bet at the end, like \`${s}dice 3 500\`, or leave it out to play for free.\nWeekly betting limit: ${fmt.num(bet.weeklySoloCap)} in solo games (dice and red/black roulette) and ${fmt.num(bet.weeklyGroupCap)} against other members.`, `أضف الرهان في النهاية، مثل ${s}نرد 3 500، أو اتركه لتلعب مجانًا.\nحد الرهان الأسبوعي: ${fmt.num(bet.weeklySoloCap)} في الألعاب الفردية (النرد وروليت أحمر وأسود) و${fmt.num(bet.weeklyGroupCap)} ضد الأعضاء.`),
     },

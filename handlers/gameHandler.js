@@ -57,7 +57,7 @@ async function cancelDuelNoFunds(interaction, duel, brokeId) {
 }
 
 // Shared "Join Game" logic for the lobby games (Last Man Standing, Russian
-// Roulette, Hot Potato). The stake is taken atomically FIRST; everything is
+// Roulette). The stake is taken atomically FIRST; everything is
 // then re-checked, because the lobby can change while the payment is in
 // flight (double-click, lobby closing, lobby filling up). If the join can't
 // go ahead after all, the stake is handed straight back.
@@ -199,90 +199,6 @@ async function resolveBJ(duel, channel) {
   const msg = await channel.messages.fetch(duel.messageId).catch(() => null);
   if (msg) await msg.edit({ content: finalContent, components: [], allowedMentions: { parse: [] } }).catch(() => {});
   else await channel.send({ content: finalContent, allowedMentions: { parse: [] } }).catch(() => {});
-}
-
-// ─── Hot Potato helpers ───────────────────────────────────────────────────────
-
-async function startHotPotato(game, client) {
-  // The game may have been stopped during the pause between two holders.
-  const gone = () => !getGame(game.id) || game.paidOut;
-  if (gone()) return;
-  const channel = client.channels.cache.get(game.channelId);
-  if (!channel) return refundGame(game, client);
-
-  game.status = 'active';
-  game.exploded = false;
-  // Remember everyone who paid in (the first round only) so a crash can refund them all.
-  if (!game.allPlayers.length) game.allPlayers = [...game.players];
-  game.potatoHolder = game.players[Math.floor(Math.random() * game.players.length)];
-
-  const explodeIn = Math.floor(Math.random() * 25000) + 20000;
-  const pot = game._totalPot;
-
-  const T = TD(game);
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`hp_pass_${game.id}`).setLabel(T('Pass 🥔', 'مرّر 🥔')).setStyle(ButtonStyle.Primary),
-  );
-
-  const msg = await channel.messages.fetch(game.messageId).catch(() => null);
-  if (gone()) return;
-  if (msg) {
-    await msg.edit({
-      content: `${T('🥔 **Hot Potato!**', '🥔 **البطاطا الساخنة!**')}${potText(game, pot)}\n` + T(`<@${game.potatoHolder}> is holding the potato — pass it before it explodes!`, `<@${game.potatoHolder}> يحمل البطاطا — مرّرها قبل أن تنفجر!`) + `\n${T('Remaining', 'المتبقون')}: ${game.players.map(p => `<@${p}>`).join(', ')}`,
-      components: [row],
-      allowedMentions: { users: [game.potatoHolder] },
-    });
-  } else {
-    return refundGame(game, client, T('The game message was deleted', 'حُذفت رسالة اللعبة'));
-  }
-
-  if (gone()) return void await msg.edit({ components: [] }).catch(() => {});
-  game.potatoTimeout = setTimeout(async () => {
-    try {
-      const g = getGame(game.id);
-      if (!g || g.exploded) return;
-
-      g.exploded = true;
-
-      const loserId = g.potatoHolder;
-      g.players = g.players.filter(p => p !== loserId);
-
-      const ch = client.channels.cache.get(g.channelId);
-      if (!ch) return refundGame(g, client);
-
-      if (g.players.length === 1) {
-        const winnerId = g.players[0];
-        const res = await payWinner(g, winnerId, g._totalPot);
-        const finalMsg = await ch.messages.fetch(g.messageId).catch(() => null);
-        if (finalMsg) {
-          await finalMsg.edit({
-            content: T(`💥 **BOOM!** <@${loserId}> was holding the potato and is eliminated!\n\n🏆 <@${winnerId}> is the last one standing and`, `💥 **بووم!** <@${loserId}> كان يحمل البطاطا وخرج من اللعبة!\n\n🏆 <@${winnerId}> هو آخر الناجين و`) + `${winText(g, res, g._totalPot)}${noteText(res)}`,
-            components: [],
-            allowedMentions: { parse: [] },
-          });
-        }
-        deleteGame(g.id);
-        return;
-      }
-
-      const elimMsg = await ch.messages.fetch(g.messageId).catch(() => null);
-      if (elimMsg) {
-        await elimMsg.edit({
-          content: T(`💥 **BOOM!** <@${loserId}> was holding the potato and is eliminated!`, `💥 **بووم!** <@${loserId}> كان يحمل البطاطا وخرج من اللعبة!`) + `\n${T('Remaining', 'المتبقون')}: ${g.players.map(p => `<@${p}>`).join(', ')}\n\n` + T('🥔 Picking a new holder…', '🥔 نختار حاملًا جديدًا…'),
-          components: [],
-          allowedMentions: { parse: [] },
-        });
-      }
-
-      await new Promise(r => setTimeout(r, 2500));
-      await startHotPotato(g, client);
-    } catch (err) {
-      // Without this, a failed message edit left the game stuck forever with
-      // everyone's stake gone and everyone blocked by "already in a game".
-      console.error('[Games] Hot Potato crashed:', err);
-      await refundGame(game, client, T('Hot Potato hit an error', 'حدث خطأ في البطاطا الساخنة'));
-    }
-  }, explodeIn);
 }
 
 // ─── Russian Roulette: resolve one shot ───────────────────────────────────────
@@ -433,7 +349,7 @@ async function handleButton(interaction) {
   }
 
   // ── Cancel: the host closes a group game's lobby ───────────────────────────
-  const cancelLobby = /^(?:lms|rr|hp)_cancel_(\d+)$/.exec(id);
+  const cancelLobby = /^(?:lms|rr)_cancel_(\d+)$/.exec(id);
   if (cancelLobby) {
     const game = getGame(cancelLobby[1]);
     if (!game || game.status !== 'lobby') return interaction.reply({ content: U('⏳ This lobby is already closed.', '⏳ هذا اللوبي مغلق بالفعل.'), flags: 64 });
@@ -642,7 +558,6 @@ async function handleButton(interaction) {
   // ── Group games: Join ─────────────────────────────────────────────────────
   if (id.startsWith('lms_join_')) return handleLobbyJoin(interaction, id.slice('lms_join_'.length));
   if (id.startsWith('rr_join_')) return handleLobbyJoin(interaction, id.slice('rr_join_'.length));
-  if (id.startsWith('hp_join_')) return handleLobbyJoin(interaction, id.slice('hp_join_'.length));
 
   // ── Russian Roulette: Shoot ───────────────────────────────────────────────
   if (id.startsWith('rr_shoot_')) {
@@ -671,31 +586,6 @@ async function handleButton(interaction) {
     } finally {
       game.busy = false;
     }
-  }
-
-  // ── Hot Potato: Pass ──────────────────────────────────────────────────────
-  if (id.startsWith('hp_pass_')) {
-    const game = getGame(id.slice('hp_pass_'.length));
-    if (!game || game.status !== 'active' || game.exploded) return interaction.reply({ content: U('💥 The potato already exploded!', '💥 البطاطا انفجرت بالفعل!'), flags: 64 });
-    if (interaction.user.id !== game.potatoHolder) return interaction.reply({ content: U('❌ You are not holding the potato!', '❌ أنت لا تحمل البطاطا!'), flags: 64 });
-
-    const others = game.players.filter(p => p !== game.potatoHolder);
-    if (!others.length) return interaction.reply({ content: U('❌ Nobody to pass to.', '❌ لا يوجد من تمرر له.'), flags: 64 });
-    game.potatoHolder = others[Math.floor(Math.random() * others.length)];
-
-    const T = TD(game);
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`hp_pass_${game.id}`).setLabel(T('Pass 🥔', 'مرّر 🥔')).setStyle(ButtonStyle.Primary),
-    );
-    const msg = await interaction.channel.messages.fetch(game.messageId).catch(() => null);
-    if (msg) {
-      await msg.edit({
-        content: `${T('🥔 **Hot Potato!**', '🥔 **البطاطا الساخنة!**')}${potText(game, game._totalPot)}\n` + T(`<@${game.potatoHolder}> now has the potato!`, `البطاطا الآن مع <@${game.potatoHolder}>!`) + `\n${T('Remaining', 'المتبقون')}: ${game.players.map(p => `<@${p}>`).join(', ')}`,
-        components: [row],
-        allowedMentions: { users: [game.potatoHolder] },
-      }).catch(() => {});
-    }
-    return interaction.reply({ content: U(`✅ You passed the potato to <@${game.potatoHolder}>!`, `✅ مرّرت البطاطا إلى <@${game.potatoHolder}>!`), flags: 64 });
   }
 }
 
@@ -772,4 +662,4 @@ async function handleModal(interaction) {
   }
 }
 
-module.exports = { handleButton, handleModal, startHotPotato, handValue };
+module.exports = { handleButton, handleModal, handValue };
