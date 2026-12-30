@@ -120,7 +120,7 @@ const SESSION_GAMES = [['كتابة', 2], ['حساب', 2], ['سلسلة', 2], ['
   Object.assign(cfg.chain, { introMs: 5, turnMs: 120, minTurnMs: 120 });
   Object.assign(cfg.guess, { rounds: 1, roundMs: 150, hintAfterMs: 60 });
   Object.assign(cfg.roulette, { pickMs: 60, pauseMs: 5, revealPadMs: 5 });
-  Object.assign(cfg.mafia, { nightMs: 30, talkMs: 30, voteMs: 30 });
+  Object.assign(cfg.mafia, { nightMs: 30, talkMs: 30, voteMs: 30, revealMs: 30 });
   Object.assign(cfg.categories, { turnMs: 30, voteMs: 30 });
   for (const [word, n] of SESSION_GAMES) {
     await t(`${word}: plays to the end with a bet and conserves every coin`, async () => {

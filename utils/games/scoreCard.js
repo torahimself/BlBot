@@ -183,4 +183,4 @@ async function rulesCard(s) {
 /** "a & b" winners line. */
 const winnersLine = (s, winners) => (winners.length ? `🏆 ${winners.map(i => `<@${i}>`).join(s.T(' & ', ' و '))}` : s.T('No winner', 'لا يوجد فائز'));
 
-module.exports = { render, sendScores, rulesCard, rowsFor, textBoard, winnersLine };
+module.exports = { render, sendScores, rulesCard, rowsFor, textBoard, winnersLine, panel, header, C, W, PAD, IN };

@@ -388,6 +388,14 @@ async function lobby(def, host, bet, ch) {
     assert.strictEqual(s.status, 'lobby'); assert(it.replies.length === 1);
     await s.abort('x');
   });
+  await t('mafia vote results: grouped by target, with skips and silent players; text fallback', () => {
+    const vc = require(path.join(root, 'utils/games/voteCard.js'));
+    const g = vc.group(['A', 'B', 'C', 'D', 'E'], new Map([['A', 'B'], ['C', 'B'], ['B', 'A'], ['D', 'skip']]));
+    assert.deepStrictEqual(g.players.slice(0, 3), [{ id: 'B', voters: ['A', 'C'] }, { id: 'A', voters: ['B'] }, { id: 'C', voters: [] }]);
+    assert.deepStrictEqual([g.skipped, g.silent], [['D'], ['E']]);
+    const txt = vc.textVotes({ mention: (i) => `<@${i}>` }, g, { skip: 'S', silent: 'N' });
+    assert.strictEqual(txt, '<@B> (**2**) ← <@A> <@C>\n<@A> (**1**) ← <@B>\n⏭️ S: <@D>\n💤 N: <@E>');
+  });
   await t('full mafia game with bots: runs to a result, pays once, no stake left behind', async () => {
     const ids = ['A', 'B', 'C', 'D', 'E'];
     await resetPlayers(...ids);
@@ -404,6 +412,42 @@ async function lobby(def, host, bet, ch) {
     const total = (await Promise.all(ids.map(bal))).reduce((a, b) => a + b, 0);
     assert.strictEqual(total, 50000, 'coins conserved');
     assert.strictEqual((await dbx.all('SELECT * FROM party_stakes WHERE sessionId = ?', [s.id])).length, 0);
+  });
+  await t('mafia: a doctor save names the target, and votes stay secret until the results picture', async () => {
+    const ids = ['A', 'B', 'C', 'D', 'E'];
+    await resetPlayers(...ids);
+    const m = cfg.mafia; const keep = { ...m }; Object.assign(m, { nightMs: 5000, talkMs: 20, voteMs: 5000, revealMs: 20 });
+    const realTimeout = global.setTimeout;
+    global.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms === 12000 ? 10 : ms, ...a);   // skip the role-reading pause
+    const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (fn()) return; await sleep(10); } throw new Error('timed out: ' + what); };
+    const ch = mkChannel(); await games.handleMessage(mkMessage(ch, 'A', '.مافيا'));
+    const s = session.sessionInChannel(ch.id);
+    try {
+      for (const id of ids.slice(1)) await click(id, s, 'join');
+      cfg.lobby.fullStartMs = 20; cfg.lobby.autoStartMs = 20; s.checkAutoStart();
+      const pick = async (id, action, value) => { const it = mkClick(id, `pg:${s.id}:${action}`, { values: [value] }); await games.handleInteraction(it); return it; };
+      await until(() => s.data && s.data.night && s.data.night.done, 'night');
+      const by = (role) => ids.find(id => s.data.roles.get(id) === role);
+      const [maf, doc, det, cit] = ['mafia', 'doctor', 'detective', 'citizen'].map(by);
+      await pick(maf, 'nsel', cit); await pick(doc, 'nsel', cit); await pick(det, 'nsel', cit);
+      await until(() => s.data.vote && s.data.vote.done, 'vote');
+      const news = ch.sent.find(x => /الطبيب أنقذ|doctor protected/.test(x.content || ''));
+      assert(news && news.content.includes(`<@${cit}>`), 'the saved player is named');
+      assert(!news.content.includes(`<@${doc}>`), 'the doctor is not exposed');
+      assert.deepStrictEqual(news.allowedMentions, { parse: [] });
+
+      const before = ch.sent.length;
+      const votes = [[cit, det], [cit, maf], [det, 'skip'], [doc, maf], ...ids.filter(i => ![cit, det, doc].includes(i)).map(i => [i, i === maf ? cit : maf])];
+      for (const [id, target] of votes.slice(0, -1)) assert.strictEqual((await pick(id, 'vsel', target)).replies[0].flags, 64, 'the voter alone sees it');
+      assert.strictEqual(ch.sent.length, before, 'nothing in the chat while voting');
+      await pick(...[votes[votes.length - 1][0], 'vsel', votes[votes.length - 1][1]]);
+      await until(() => ch.sent.length > before + 1, 'results');
+      const pic = ch.sent[before];
+      assert(pic.files ? pic.files[0].name === 'votes.webp' && pic.files[0].attachment.length > 1000 : pic.embeds, 'the results come first');
+      assert(/إقصاء|voted out/.test(ch.sent[before + 1].content), 'then who is out');
+      await until(() => !session.sessions.size, 'the end');
+      assert(!s.data.alive.has(maf), 'the last vote of each player counts');
+    } finally { global.setTimeout = realTimeout; Object.assign(m, keep); if (session.sessions.size) await s.abort('test stop'); }
   });
 
   console.log('إنسان حيوان نبات جماد بلاد');

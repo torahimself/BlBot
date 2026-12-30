@@ -78,7 +78,7 @@ module.exports = {
   typing: { min: 1, max: 10, rounds: 6, roundMs: 25 * 1000, introMs: 2500, pauseMs: 2000, minMsPerChar: 70 },
   math:   { min: 1, max: 10, rounds: 8, roundMs: 15 * 1000, introMs: 2500, pauseMs: 1800 },
   chain:  { min: 1, max: 8, turnMs: 20 * 1000, minTurnMs: 9 * 1000, speedUpMs: 500, maxWords: 60, soloWinAt: 5, introMs: 3000 },
-  mafia:      { min: 5, max: 20, nightMs: 35 * 1000, talkMs: 45 * 1000, voteMs: 30 * 1000 },
+  mafia:      { min: 5, max: 20, nightMs: 35 * 1000, talkMs: 45 * 1000, voteMs: 30 * 1000, revealMs: 4 * 1000 },
   categories: {
     min: 1, max: 20,
     rounds: 5,                    // letters per game (one letter per round, all 5 categories each)

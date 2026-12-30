@@ -5,10 +5,12 @@
 //     doctor protects someone, the detective investigates. Citizens get a
 //     look-alike menu that does nothing, so clicking it gives nothing away.
 //   • Day: the dead player is announced, everyone talks, then votes with a menu.
+//     Votes are secret until the vote ends, then a picture shows who voted for whom.
 // Winners: the town when no mafia is left; the mafia when they are as many as the rest.
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, EmbedBuilder } = require('discord.js');
 const cfg = require('./config.js');
+const voteCard = require('./voteCard.js');
 
 const m = cfg.mafia;
 const ROLES = {
@@ -111,7 +113,7 @@ async function night(s, n) {
   const res = resolveNight({ kill, save: d.night.save });
   d.lastSave = d.night.save;
   d.night = null;
-  return res;
+  return { ...res, target: kill };
 }
 
 async function day(s, n, res) {
@@ -123,7 +125,7 @@ async function day(s, n, res) {
     const r = d.roles.get(res.dead);
     text = `${head}\n` + s.T(`💀 ${s.mention(res.dead)} was found dead… they were **${ROLES[r].emoji} ${roleName(s, r)}**.`, `💀 وُجد ${s.mention(res.dead)} مقتولًا... وكان **${ROLES[r].emoji} ${roleName(s, r)}**.`);
   } else if (res.saved) {
-    text = `${head}\n` + s.T('🩺 The mafia tried to kill, but **the doctor saved the victim**! Nobody died.', '🩺 حاولت المافيا القتل لكن **الطبيب أنقذ الضحية**! لم يمت أحد.');
+    text = `${head}\n` + s.T(`🩺 The mafia tried to kill ${s.mention(res.target)}, but **the doctor protected them**! Nobody died.`, `🩺 حاولت المافيا قتل ${s.mention(res.target)} لكن **الطبيب أنقذ الضحية**! لم يمت أحد.`);
   } else {
     text = `${head}\n` + s.T('😴 A quiet night — nobody died.', '😴 مرّت الليلة بسلام — لم يمت أحد.');
   }
@@ -142,7 +144,7 @@ async function day(s, n, res) {
 
   d.vote = { votes: new Map(), done: null };
   const vmsg = await s.channel.send({
-    embeds: [new EmbedBuilder().setColor(0xED4245).setTitle(s.T('🗳️ The vote', '🗳️ التصويت')).setDescription(s.T('Pick who to vote out (you can change your vote). A tie = nobody is out.', 'اختر من تريد إقصاءه (تستطيع تغيير صوتك). التعادل = لا أحد يُقصى.')).setFooter({ text: s.T(`${Math.round(m.voteMs / 1000)} seconds`, `${Math.round(m.voteMs / 1000)} ثانية`) })],
+    embeds: [new EmbedBuilder().setColor(0xED4245).setTitle(s.T('🗳️ The vote', '🗳️ التصويت')).setDescription(s.T('Pick who to vote out (you can change your vote). Votes stay secret until the vote ends. A tie = nobody is out.', 'اختر من تريد إقصاءه (تستطيع تغيير صوتك). الأصوات سرّية حتى ينتهي التصويت. التعادل = لا أحد يُقصى.')).setFooter({ text: s.T(`${Math.round(m.voteMs / 1000)} seconds`, `${Math.round(m.voteMs / 1000)} ثانية`) })],
     components: [playerMenu(s, `pg:${s.id}:vsel`, s.T('Vote someone out…', 'صوّت لإقصاء...'), aliveIds(s), [{ label: s.T('Skip (nobody)', 'تخطّي (لا أحد)'), value: 'skip' }])],
   }).catch(() => null);
   await waitFor(s, m.voteMs, d.vote, 'done');
@@ -150,8 +152,16 @@ async function day(s, n, res) {
   if (vmsg) await vmsg.edit({ components: [] }).catch(() => {});
   if (s.status !== 'running') return null;
 
-  const out = voteResult([...d.vote.votes.values()]);
+  const votes = d.vote.votes;
+  const out = voteResult([...votes.values()]);
   d.vote = null;
+  if (votes.size) {
+    // Who voted for whom, then a short pause before the result is announced.
+    await voteCard.sendVotes(s, { alive: aliveIds(s), votes, out, day: n }).catch((err) => console.error('[Party] vote results failed:', err.message));
+    if (s.status !== 'running') return null;
+    await new Promise((resolve) => { const t = setTimeout(resolve, m.revealMs); s.timers.add(t); s.data.waiting = resolve; });
+    if (s.status !== 'running') return null;
+  }
   if (out) {
     d.alive.delete(out);
     const r = d.roles.get(out);
@@ -270,9 +280,11 @@ async function onComponent(s, interaction, action) {
     if (!d.alive.has(uid)) return interaction.reply({ content: T('💀 The dead do not vote.', '💀 الأموات لا يصوّتون.'), flags: 64 });
     const target = interaction.values[0];
     if (target !== 'skip' && !d.alive.has(target)) return interaction.reply({ content: T('❌ That player is not in the game.', '❌ هذا اللاعب غير موجود.'), flags: 64 });
-    d.vote.votes.set(uid, target);
+    const vote = d.vote;                    // the vote may end while the reply is being sent
+    vote.votes.set(uid, target);
+    // Secret until the vote ends; then the picture shows who voted for whom.
     await interaction.reply({ content: target === 'skip' ? T('✅ You voted to skip.', '✅ صوّتّ للتخطّي.') : T(`✅ You voted against ${s.name(target)}.`, `✅ صوّتّ ضد ${s.name(target)}.`), flags: 64 });
-    if (aliveIds(s).every(id => d.vote.votes.has(id))) d.vote.done();
+    if (d.vote === vote && aliveIds(s).every(id => vote.votes.has(id))) vote.done();
   }
 }
 
