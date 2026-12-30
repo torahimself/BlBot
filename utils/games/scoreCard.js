@@ -74,17 +74,20 @@ function header(g, { title, subtitle, rtl, emoji, subtitleImg }) {
 /**
  * The score picture. rows: [{ name, avatar, points, delta?, note?, out? }] already sorted best first.
  * subtitleEmoji / row.noteEmoji: an emoji (e.g. a country flag) drawn after that text.
+ * table: optional answers under the scores, see drawTable(). With it the scores use two columns from 4 players on,
+ * so the picture stays readable in the chat.
  * Returns a PNG/WebP Buffer, or null when canvas is not available.
  */
-async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit = '', subtitleEmoji = null }) {
+async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit = '', subtitleEmoji = null, table = null }) {
   if (!R.available()) return null;
   const rtl = lang === 'ar';
-  const cols = rows.length > 6 ? 2 : 1;
+  const cols = rows.length > (table ? 3 : 6) ? 2 : 1;
   const per = Math.ceil(rows.length / cols) || 1;
   const rowH = cols === 2 ? 86 : 96, GAP = 12;
   const { g: mg } = R.newCard(10, 10);
   const headH = header(mg, { title, subtitle, rtl });
-  const H = Math.ceil(headH + per * (rowH + GAP) - GAP + 34 + PAD);
+  const tableY = headH + per * (rowH + GAP) - GAP + 24;
+  const H = Math.ceil((table ? tableY + tableHeight(table) : tableY - 24) + 34 + PAD);
   const { c, g } = R.newCard(W, H);
   panel(g, H);
   const em = emoji ? await R.emoji(emoji) : null;
@@ -127,8 +130,47 @@ async function render({ title, subtitle, rows, lang = 'ar', emoji = '🏆', unit
       if (noteImgs[i]) R.drawEmoji(g, noteImgs[i], rtl ? nameX - w - 10 - 28 : nameX + w + 10, y + rowH / 2 + 4, 28);
     }
   });
+  if (table) await drawTable(g, table, { x: x0, y: tableY, w: innerW, rtl, avatars: new Map(rows.map(r => [r.id, r])) });
   return c.toBuffer('image/webp', 92);
 }
+
+const TH = 50, TR = 60;
+const tableHeight = (t) => TH + t.rows.length * TR + 10;
+
+/**
+ * Answers as a grid: table = { cols: [{ emoji, label }], rows: [{ head, now?, cells: [{ text, id } | null] }] }.
+ * Each answer has the small profile picture of the player who gave it; null = nobody answered. now = the newest row.
+ */
+async function drawTable(g, table, { x, y, w, rtl, avatars }) {
+  const { emojiImg } = require('../ui/embedCard');
+  const icons = await Promise.all(table.cols.map(col => emojiImg(col.emoji)));
+  const headW = 70, cw = (w - headW - 8) / table.cols.length, dir = rtl ? -1 : 1;
+  const side = rtl ? x + w : x;                                 // the reading side
+  const cellX = (i) => side + dir * (headW + i * cw);
+  const align = rtl ? 'right' : 'left';
+  R.fillRR(g, x, y, w, tableHeight(table), 22, C.card, C.faint, 1.5);
+  table.cols.forEach((col, i) => {
+    const ix = cellX(i) + dir * 6;
+    R.drawEmoji(g, icons[i], rtl ? ix - 28 : ix, y + 13, 28);
+    R.text(g, col.label, ix + dir * 36, y + 36, { size: 22, color: C.muted, align, maxW: cw - 50 });
+  });
+  table.rows.forEach((r, k) => {
+    const ry = y + TH + k * TR, mid = ry + TR / 2;
+    if (r.now) R.fillRR(g, x + 8, ry + 3, w - 16, TR - 6, 16, R.rgba(C.accent, 0.13), R.rgba(C.accent, 0.45), 2);
+    else if (k) { g.fillStyle = C.faint; g.fillRect(x + 18, ry, w - 36, 1.5); }
+    R.text(g, r.head, side + dir * (headW / 2 + 2), mid + 11, { size: 34, bold: true, color: r.now ? C.accent : C.text, align: 'center' });
+    r.cells.forEach((cell, i) => {
+      const cx = cellX(i);
+      if (!cell) { R.text(g, '—', cx + dir * 23, mid + 8, { size: 24, color: C.muted, align: 'center' }); return; }
+      const who = avatars.get(cell.id) || {};
+      R.avatar(g, who.avatar, cx + dir * 23, mid, 34, { ring: 'rgba(255,255,255,0.35)', ringW: 2, label: who.name });
+      R.text(g, cell.text, cx + dir * 48, mid + 9, { size: 25, bold: true, color: C.text, align, maxW: cw - 56 });
+    });
+  });
+}
+
+/** Text version of the same grid. */
+const textTable = (t) => t.rows.map(r => `\u200e**\u2068${r.head}\u2069** — \u2068${r.cells.map(x => (x ? x.text : '❌')).join(' · ')}\u2069`).join('\n');
 
 /** Text version of the same scores (used when the picture can't be drawn). */
 function textBoard(s, list) {
@@ -139,14 +181,14 @@ function textBoard(s, list) {
  * Posts the scores as a picture: list = [{ id, points, delta?, note?, out? }] sorted best first.
  * content: text shown with it (winners, pot, badges…). files/embeds: extra things for the same message.
  */
-async function sendScores(s, { title, subtitle, list, content = '', emoji, subtitleEmoji, embeds, files = [] }) {
+async function sendScores(s, { title, subtitle, list, content = '', emoji, subtitleEmoji, embeds, files = [], table = null }) {
   let buf = null;
-  try { buf = await render({ title, subtitle, rows: await rowsFor(s, list), lang: s.lang, emoji, subtitleEmoji }); } catch (err) { console.error('[Party] score picture failed:', err.message); }
+  try { buf = await render({ title, subtitle, rows: await rowsFor(s, list), lang: s.lang, emoji, subtitleEmoji, table }); } catch (err) { console.error('[Party] score picture failed:', err.message); }
   const base = { allowedMentions: { parse: [] } };
   if (buf) {
     return s.channel.send({ ...base, content: content || undefined, embeds, files: [{ attachment: buf, name: 'scores.webp' }, ...files] });
   }
-  const e = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(`${subtitle ? `-# ${subtitle}${subtitleEmoji ? ` ${subtitleEmoji}` : ''}\n` : ''}${textBoard(s, list)}`);
+  const e = new EmbedBuilder().setColor(0x5865F2).setTitle(title).setDescription(`${subtitle ? `-# ${subtitle}${subtitleEmoji ? ` ${subtitleEmoji}` : ''}\n` : ''}${textBoard(s, list)}${table ? `\n\n${textTable(table)}` : ''}`.slice(0, 4096));
   return s.channel.send({ ...base, content: content || undefined, embeds: [e, ...(embeds || [])], files });
 }
 

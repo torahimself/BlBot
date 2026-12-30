@@ -331,13 +331,30 @@ const text = (s) => s.channel.sent.map(m => (m.content || '') + ' ' + (m.embeds 
     await play(['A', 'B', 'C'], good, { hook: (i, s) => { if (i.letterIdx === 1 && i.ci === 2 && !snap) snap = cats.boardEmbed(s).toJSON(); } });
     restore();
     assert(snap, 'board captured in round 2');
-    const d = snap.description;
-    assert(/الحرف الحالي/.test(d) && /⏳/.test(d), 'current letter and the live turn');
-    assert(/الجولات السابقة/.test(d), 'previous rounds listed');
-    assert(/\(\+10\)/.test(d) && /<@[ABC]>/.test(d), 'answer, player and points of finished categories');
-    assert(/✅/.test(d) && /⬜/.test(d), 'done and upcoming categories');
-    assert(snap.fields[0].value.includes('**'), 'score table');
-    assert(/▶️/.test(d) && /⬜/.test(d), 'letter progress');
+    const d = snap.description, [points] = snap.fields;
+    assert(/حرف [سمبجك]$/.test(snap.title), 'the letter is in the title');
+    const rows = d.split('\n');
+    assert.strictEqual(rows.length, 5, 'one line per category');
+    assert(/\*\*.+\*\* · \u2068[ABC]\u2069$/.test(rows[0]) && !/<@/.test(rows[0]), 'finished: answer + plain name');
+    assert(/⏳ <@[ABC]>$/.test(rows[2]), 'the live turn is the only mention'); assert.strictEqual((JSON.stringify(snap).match(/<@/g) || []).length, 1);
+    assert(!/—/.test(rows[3] + rows[4]), 'upcoming categories are bare');
+    assert.strictEqual(points.value.split('\n').length, 3, 'one line per medal'); assert(/🥇.*\*\*\d+\*\*/.test(points.value));
+    assert.strictEqual(snap.fields.length, 1, 'earlier letters are in the round picture, not here');
+    assert(/الجولة 2 من 5 · التالي/.test(snap.footer.text), 'round and coming letters');
+  });
+  await t('board: 20 players with long / markdown names fit Discord limits, quitters are crossed out', () => {
+    const s = fakeSession(Array.from({ length: 20 }, (_, i) => 'u' + i));
+    for (const [id, p] of s.players) p.name = `**_x_** ${id} `.repeat(4);
+    const letters = [...LETTERS];
+    s.data = { letters, letterIdx: 4, left: new Set(['u19']), turn: null, totals: new Map(s.ids.map(id => [id, 250])),
+      board: letters.map(letter => ({ letter, cats: rules.CATS.map((_, i) => (i ? { status: 'done', answer: 'كوالالمبور', userId: 'u1', points: 10 } : { status: 'failed' })) })) };
+    for (const lang of ['ar', 'en']) {
+      s.lang = lang;
+      const e = cats.boardEmbed(s).toJSON();
+      e.fields.forEach(f => assert(f.value.length < 1024, `${f.name}: ${f.value.length}`));
+      assert(/~~.*u19|~~/.test(e.fields[0].value), 'the quitter is crossed out'); assert(/❌/.test(e.description));
+      assert(/\\\*/.test(e.fields[0].value), 'markdown in names is escaped');
+    }
   });
   await t('end of each letter: round summary + running totals; end of game: final board and winner', async () => {
     tune();
@@ -352,6 +369,10 @@ const text = (s) => s.channel.sent.map(m => (m.content || '') + ' ' + (m.embeds 
     assert.strictEqual(summaries.length, 5, 'one summary per letter');
     assert(summaries.every(o => o.list.every(r => r.delta != null)), 'each row shows this round\'s points');
     summaries.forEach(o => assert.strictEqual(o.list.reduce((a, r) => a + r.delta, 0), 50, 'each letter hands out 5 × 10'));
+    summaries.forEach((o, n) => {
+      assert.strictEqual(o.table.rows.length, n + 1, 'every letter so far'); assert(o.table.rows[n].now && o.table.rows.filter(r => r.now).length === 1);
+      o.table.rows.forEach((r, k) => r.cells.forEach((x, i) => { assert.strictEqual(x.text, BANK[s.data.letters[k]][i]); assert(s.players.has(x.id)); }));
+    });
     const last = summaries[4].list;
     assert(last.every((r, i) => !i || last[i - 1].points >= r.points), 'sorted by total');
     assert(s.channel.sent.some(m => m.files && m.files.some(f => f.name === 'scores.webp')) || s.channel.sent.some(m => (m.embeds || []).some(e => /نتائج حرف/.test((e.toJSON ? e.toJSON() : e).title || ''))), 'posted');

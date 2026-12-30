@@ -10,12 +10,13 @@
 //   • correct → +10 points and the category is done; out of time (or a vote that says no) → the turn
 //     ends and ANOTHER random player gets the SAME category and letter. Every player gets ONE attempt
 //     per category; when all have had theirs nobody scores and the game moves on («لم يُجَب»);
-//   • a live board («لوحة اللعبة») shows letters, categories, answers and scores.
+//   • a live board shows this letter's categories and the points; after each letter a picture shows
+//     the ranks and every word so far.
 // Answer rules live in categoryRules.js. A word that is in the category's list counts at once; a
 // PLAUSIBLE word that is not listed (a real Arabic word, or a name) goes to a 12 s vote of the OTHER
 // players (✅/❌ buttons). The majority decides; with no votes or a tie the dictionary decides.
 
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, escapeMarkdown } = require('discord.js');
 const scoreCard = require('./scoreCard.js');
 const cfg = require('./config.js');
 const rules = require('./categoryRules.js');
@@ -47,36 +48,70 @@ function boardRows(s) {
   )];
 }
 
+// Discord lays every embed line out left-to-right, so Arabic words, names and numbers on one line swap places.
+// Each piece is isolated (FSI … PDI) and each line starts with a left-to-right mark, so the order stays as written.
+const iso = (x) => `\u2068${x}\u2069`;
+const line = (...parts) => '\u200e' + parts.join(' ');
+const CAT_ICON = ['🧑', '🐫', '🍃', '📦', '🌍'];
+
+/** A player's name as plain text: a row of blue @mentions is what made the board hard to read. */
+function plainName(s, id) {
+  const p = s.players.get(id);
+  const name = String((p && p.name) || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  if (!name) return s.mention(id);
+  const chars = [...name];
+  return iso(escapeMarkdown(chars.length > 20 ? chars.slice(0, 19).join('') + '…' : name));
+}
+
+/** Medals for the first three, everybody else together on one short line. Players who quit are crossed out. */
+function scoreLines(s) {
+  const d = s.data;
+  const rows = eligibleSorted(s);
+  const one = (r) => { const n = plainName(s, r.id); return `${d.left.has(r.id) ? `~~${n}~~` : n} **${r.pts}**`; };
+  const out = rows.slice(0, 3).map((r, i) => line(['🥇', '🥈', '🥉'][i], one(r)));
+  if (rows.length > 3) out.push(line(rows.slice(3).map(one).join('  ·  ')));
+  return out.join('\n') || '—';
+}
+
 function boardEmbed(s) {
   const d = s.data;
-  const cur = d.board[d.letterIdx];
-  const lettersRow = d.letters.map((l, i) => (i < d.letterIdx ? `✅ ${l}` : i === d.letterIdx ? `▶️ **${l}**` : `⬜ ${l}`)).join('   ');
-
   const T = (en, ar) => s.T(en, ar);
-  const lines = [`**${T('Letters', 'الحروف')}:** ${lettersRow}`, ''];
+  const cur = d.board[d.letterIdx];
+  const total = d.letters.length;
+  const e = new EmbedBuilder().setColor(0xEB459E)
+    .setTitle(cur ? T(`🔤 Replica — letter ${iso(cur.letter)}`, `🔤 ريبليكا — حرف ${cur.letter}`) : T('🔤 Replica', '🔤 ريبليكا'));
+
+  // This round: one line per category. Only the player whose turn it is gets a real @mention.
   if (cur) {
-    lines.push(`**${T('Current letter', 'الحرف الحالي')}: ${cur.letter}**`);
-    cur.cats.forEach((cell, i) => {
-      const live = d.turn && !d.turn.resolved && d.turn.ci === i && d.letterIdx === d.board.indexOf(cur);
-      if (cell.status === 'done') lines.push(`✅ ${catName(s, i)}: **${cell.answer}** — <@${cell.userId}> (+${cell.points})`);
-      else if (cell.status === 'failed') lines.push(`⛔ ${catName(s, i)}: ${T('not answered', 'لم يُجَب')}`);
-      else if (live) lines.push(`⏳ ${catName(s, i)}: ${T('turn of', 'دور')} <@${d.turn.userId}>`);
-      else lines.push(`⬜ ${catName(s, i)}`);
-    });
+    e.setDescription(cur.cats.map((cell, i) => {
+      const head = [CAT_ICON[i], iso(catName(s, i))];
+      const live = d.turn && !d.turn.resolved && d.turn.ci === i;
+      if (cell.status === 'done') return line(...head, '—', `**${iso(cell.answer)}**`, '·', plainName(s, cell.userId));
+      if (cell.status === 'failed') return line(...head, '—', '❌', iso(T('not answered', 'لم يُجَب')));
+      if (live) return line(...head, '—', '⏳', s.mention(d.turn.userId));
+      return line(...head);
+    }).join('\n'));
   }
-  const past = d.board.slice(0, d.letterIdx);
-  if (past.length) {
-    lines.push('', `**${T('Earlier rounds', 'الجولات السابقة')}:**`);
-    for (const r of past) {
-      const parts = r.cats.map((cell, i) => (cell.status === 'done' ? `${cell.answer} (<@${cell.userId}> +${cell.points})` : `⛔ ${catName(s, i)}`));
-      lines.push(`**${r.letter}** — ${parts.join(' · ')}`);
-    }
-  }
-  const scores = eligibleSorted(s).map((r, i) => `${['🥇', '🥈', '🥉'][i] || '▫️'} <@${r.id}> — **${r.pts}**${d.left.has(r.id) ? ' 🚪' : ''}`).join('\n') || '—';
-  return new EmbedBuilder().setColor(0xEB459E).setTitle(T('🔤 Replica — game board', '🔤 ريبليكا — لوحة اللعبة'))
-    .setDescription(lines.join('\n').slice(0, 4000))
-    .addFields({ name: T('🏆 Points', '🏆 النقاط'), value: scores.slice(0, 1000) })
-    .setFooter({ text: T(`Round ${Math.min(d.letterIdx + 1, d.letters.length)}/${d.letters.length} · answers in Arabic`, `الجولة ${Math.min(d.letterIdx + 1, d.letters.length)}/${d.letters.length}`) });
+
+  e.addFields({ name: T('🏆 Points', '🏆 النقاط'), value: scoreLines(s).slice(0, 1024) });
+
+  const next = d.letters.slice(d.letterIdx + 1);
+  const round = Math.min(d.letterIdx + 1, total);
+  return e.setFooter({
+    text: T(`Round ${round} of ${total}${next.length ? ` · next: ${iso(next.join(' '))}` : ''} · answers in Arabic`,
+            `الجولة ${round} من ${total}${next.length ? ` · التالي: ${next.join('، ')}` : ''}`),
+  });
+}
+
+/** Every letter played so far, for the picture after a round. n = the letter that just finished. */
+function wordsTable(s, n) {
+  return {
+    cols: CATS.map((cat, i) => ({ emoji: CAT_ICON[i], label: s.T(CATS_EN[i].replace(' (name)', ''), cat) })),
+    rows: s.data.board.slice(0, n + 1).map((r, k) => ({
+      head: r.letter, now: k === n,
+      cells: r.cats.map(cell => (cell.status === 'done' ? { text: cell.answer, id: cell.userId } : null)),
+    })),
+  };
 }
 
 function eligibleSorted(s) {
@@ -351,6 +386,7 @@ async function start(s) {
     await scoreCard.sendScores(s, {
       title: s.T(`Results for ${letter}`, `نتائج حرف ${letter}`), subtitle: s.T(`Round ${n + 1}/${d.letters.length}`, `الجولة ${n + 1}/${d.letters.length}`), emoji: '📋',
       list: eligibleSorted(s).map(r => ({ id: r.id, points: r.pts, delta: d.roundPts.get(r.id) || 0, out: d.left.has(r.id) })),
+      table: wordsTable(s, n),
     }).catch(() => {});
     if (n + 1 < d.letters.length) d.letterIdx = n + 1;       // so the next board shows the next letter
     else d.letterIdx = d.letters.length;
@@ -374,5 +410,5 @@ module.exports = {
   type: 'categories', title: 'ريبليكا', titleEn: 'Replica (human, animal, plant…)', emoji: '🔤', min: c.min, max: c.max,
   blurb: 'إنسان حيوان نبات جماد بلاد: خمسة حروف، وخمس فئات لكل حرف. يُختار لاعب عشوائي لكل فئة وعنده 15 ثانية ليكتب إجابته — الصحيحة بـ10 نقاط!',
   blurbEn: 'Human, animal, plant, object, country: five letters, five categories each. A random player gets each category and has 15 seconds to type an Arabic answer — 10 points if right!',
-  start, onMessage, onComponent, cleanup, leave, validAnswer, boardEmbed, CATS, LETTERS,
+  start, onMessage, onComponent, cleanup, leave, validAnswer, boardEmbed, wordsTable, CATS, LETTERS,
 };
